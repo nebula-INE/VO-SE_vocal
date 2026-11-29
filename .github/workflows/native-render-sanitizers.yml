@@ -94,5 +94,9 @@ jobs:
         run: |
           set -euo pipefail
           export ENGINE_PATH="$PWD/bin/libvose_core.so"
-          export LD_PRELOAD="$(gcc -print-file-name=libasan.so)${LD_PRELOAD:+:$LD_PRELOAD}"
+          # The Python process imports ONNX Runtime, a third-party C++
+          # extension, before ctypes loads our instrumented engine. Load the
+          # matching C++ runtime before ASan so its __cxa_throw interceptor is
+          # initialized and does not fail during ONNX Runtime module import.
+          export LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)${LD_PRELOAD:+:$LD_PRELOAD}"
           python -m pytest tests/test_multi_pitch_render_playback.py             -v -s -m integration -k "341_note" --maxfail=1
