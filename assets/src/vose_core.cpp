@@ -19,6 +19,7 @@
 #include <cstring>
 #include <cstdint>
 #include <cstddef>
+#include <limits>
 #include <cstdio>
 #include <cerrno>
 #include <future>
@@ -126,6 +127,7 @@ static VoseMutex g_timeline_mutex;
 // synchronous native call, so thread-local storage is sufficient and race-free.
 static thread_local char g_last_render_error[1024] = {};
 static thread_local int g_last_render_worker_count = 0;
+static thread_local int g_last_render_legato_run_count = 0;
 
 static void record_render_error(const char* message) noexcept
 {
@@ -612,9 +614,11 @@ static constexpr bool   kMorphOverlapToPrevious = true;
 // true: オーバーラップで繋がるノート列を 1 本の f0/スペクトル/非周期性の時系列に
 //       まとめて WORLD を 1 回だけ回す（波形クロスフェードが不要になる）。
 // false: 従来のノート単位合成＋波形クロスフェード。
-// Stage 1 isolation: verify boundary/fade fixes and 10-30ms parameter interpolation
-// before re-enabling shared-Synthesis legato runs in Stage 4.
-static constexpr bool   kContinuousLegatoRuns = true;
+// The shared-Synthesis path is not enabled in production until it passes the
+// full-size ASan/UBSan render suite. It can be enabled explicitly for developer
+// comparisons with VOSE_CONTINUOUS_LEGATO_RUNS=1.
+// This keeps the established per-note WORLD renderer as the safe fallback.
+
 // 1グループの最大長。長いほど滑らかだが、ワーカー1本あたりのメモリが増える
 // （約 1025bin × 2 × 8B × 200フレーム/秒 ≒ 3.3MB/秒）。超えたら次のグループに分け、
 // グループ間は従来の波形クロスフェードで繋ぐ。
@@ -2260,18 +2264,47 @@ static void synthesize_legato_run(
     const std::vector<double>& note_global_time,
     int fft_size, int spec_bins, std::vector<double>& out_buf)
 {
-    const NotePrepass& hp = prepass[head];
+    if (head < 0 || static_cast<size_t>(head) >= prepass.size() ||
+        !notes || note_global_time.size() < prepass.size())
+        throw std::runtime_error("legato run head or input arrays are outside their valid range");
+    const NotePrepass& hp = prepass[static_cast<size_t>(head)];
     if (!hp.ev) throw std::runtime_error("legato run head has no voice");
     const int fs = hp.ev->fs;
     const double frame_samples = static_cast<double>(fs) * kFramePeriod / 1000.0;
     const int64_t run_samples = hp.run_samples;
-    if (run_samples <= 0) throw std::runtime_error("legato run has no samples");
+    if (run_samples <= 0 || run_samples > std::numeric_limits<int>::max())
+        throw std::runtime_error("legato run sample count is outside WORLD's supported range");
+    if (fs <= 0 || spec_bins <= 0 || !std::isfinite(frame_samples) || frame_samples <= 0.0)
+        throw std::runtime_error("legato run has invalid audio format dimensions");
 
+    // The linked list is built from sorted note indices, but validate it before
+    // following pointers/indices so a corrupted run cannot read outside prepass
+    // or loop forever.
     std::vector<int> members;
-    for (int i = head; i >= 0; i = prepass[i].run_next) members.push_back(i);
+    std::vector<uint8_t> visited(prepass.size(), 0);
+    int member_index = head;
+    while (member_index >= 0) {
+        if (static_cast<size_t>(member_index) >= prepass.size() ||
+            visited[static_cast<size_t>(member_index)] != 0)
+            throw std::runtime_error("legato run contains an invalid or cyclic note index");
+        visited[static_cast<size_t>(member_index)] = 1;
+        const NotePrepass& member = prepass[static_cast<size_t>(member_index)];
+        if (member.state != NoteState::RENDERABLE || !member.ev)
+            throw std::runtime_error("legato run member is not renderable or has no voice");
+        members.push_back(member_index);
+        const int next = member.run_next;
+        if (next >= 0 && (next <= member_index || static_cast<size_t>(next) >= prepass.size()))
+            throw std::runtime_error("legato run next index is outside the forward note range");
+        member_index = next;
+    }
+    if (members.empty()) throw std::runtime_error("legato run has no members");
 
-    int run_frames = static_cast<int>(std::ceil(
-        static_cast<double>(run_samples) / frame_samples)) + 1;
+    const double requested_run_frames = std::ceil(
+        static_cast<double>(run_samples) / frame_samples) + 1.0;
+    if (!std::isfinite(requested_run_frames) || requested_run_frames < 1.0 ||
+        requested_run_frames > static_cast<double>(std::numeric_limits<int>::max()))
+        throw std::runtime_error("legato run frame count is outside the supported range");
+    int run_frames = static_cast<int>(requested_run_frames);
     for (int idx : members) {
         const NotePrepass& pp = prepass[idx];
         const int lead = static_cast<int>(std::ceil(
@@ -2281,6 +2314,8 @@ static void synthesize_legato_run(
     }
 
     const size_t bins = static_cast<size_t>(spec_bins);
+    if (static_cast<size_t>(run_frames) > std::numeric_limits<size_t>::max() / bins)
+        throw std::runtime_error("legato run spectrum allocation would overflow size_t");
     std::vector<double> f0_run(run_frames, 0.0);
     std::vector<double> gain_run(run_frames, 1.0);
     std::vector<double> spec_run(static_cast<size_t>(run_frames) * bins, 0.0);
@@ -2303,9 +2338,16 @@ static void synthesize_legato_run(
                            pidx >= 0 ? &notes[pidx]   : nullptr,
                            &sink };
         synthesize_note_impl(p, dummy);
-        if (sink.frames <= 0) continue;
+        if (sink.frames <= 0 || sink.bins != spec_bins ||
+            static_cast<size_t>(sink.frames) > std::numeric_limits<size_t>::max() / bins ||
+            sink.f0.size() != static_cast<size_t>(sink.frames) ||
+            sink.spec.size() != static_cast<size_t>(sink.frames) * bins ||
+            sink.ap.size() != static_cast<size_t>(sink.frames) * bins)
+            throw std::runtime_error("legato parameter sink has inconsistent frame/buffer dimensions");
 
         const int off = pp.run_frame_offset;
+        if (off < 0 || off > run_frames || sink.frames > run_frames - off)
+            throw std::runtime_error("legato note frame range exceeds the shared run buffer");
         // Guard: if off > written_upto (frame rounding gap), bridge the gap from the last
         // written frame so f0_run/spec_run never contain 0.0 holes that trigger WORLD bursts.
         if (m > 0 && written_upto > 0 && off > written_upto) {
@@ -2718,7 +2760,11 @@ static void execute_render_impl(NoteEvent* notes, int note_count, const char* ou
         return env && env[0] == '1';
     }();
 
-    if (kContinuousLegatoRuns && active_max_legato_run_ms > 0.0) {
+    const bool continuous_legato_enabled = []() {
+        const char* value = std::getenv("VOSE_CONTINUOUS_LEGATO_RUNS");
+        return value && value[0] == '1' && value[1] == '\0';
+    }();
+    if (continuous_legato_enabled && active_max_legato_run_ms > 0.0) {
         const double frame_samples = kFs * kFramePeriod / 1000.0;
         auto nominal_of = [&](int i) {
             return static_cast<int64_t>(std::llround(prepass[i].start_time_ms * kFs / 1000.0));
@@ -2781,6 +2827,11 @@ static void execute_render_impl(NoteEvent* notes, int note_count, const char* ou
         if (runs > 0)
             fprintf(stderr, "[Render] legato runs: %d (%d notes merged into runs)\n",
                     runs, merged + runs);
+        g_last_render_legato_run_count = runs;
+    } else {
+        g_last_render_legato_run_count = 0;
+        if (active_max_legato_run_ms > 0.0)
+            fprintf(stderr, "[Render] Continuous legato runs disabled; using per-note WORLD synthesis.\n");
     }
 
     if (total_samples <= 0) return;
@@ -3688,6 +3739,7 @@ static void execute_render_guarded(
 {
     g_last_render_error[0] = '\0';
     g_last_render_worker_count = 0;
+    g_last_render_legato_run_count = 0;
     try {
         execute_render_impl(
             notes, note_count, output_path, mode_flag, progress_cb, cancel_cb);
@@ -3727,6 +3779,11 @@ DLLEXPORT const char* get_last_render_error(void)
 DLLEXPORT int get_last_render_worker_count(void)
 {
     return g_last_render_worker_count;
+}
+
+DLLEXPORT int get_last_render_legato_run_count(void)
+{
+    return g_last_render_legato_run_count;
 }
 
 // 🚀 【新規追加】PipelineBridgeから転送された構造体配列をC++のベクタにコピーする

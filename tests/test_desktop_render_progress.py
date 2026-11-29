@@ -103,3 +103,23 @@ def test_desktop_native_progress_is_polled_by_gui_timers():
     assert "timer.setInterval(100)" in main_window
     assert "def poll_native_mixdown_progress" in project_io
     assert "progress_timer.setInterval(100)" in project_io
+
+
+
+def test_shared_legato_world_synthesis_is_opt_in_and_bounds_checked():
+    source = (ROOT / "assets" / "src" / "vose_core.cpp").read_text(encoding="utf-8")
+    header = (ROOT / "include" / "vose_core.h").read_text(encoding="utf-8")
+    ffi = (ROOT / "modules" / "ffi" / "vose_api.py").read_text(encoding="utf-8")
+
+    # The crash-prone shared synthesis path is not the production default.
+    assert "VOSE_CONTINUOUS_LEGATO_RUNS" in source
+    assert "continuous_legato_enabled && active_max_legato_run_ms > 0.0" in source
+    assert "using per-note WORLD synthesis" in source
+
+    # A developer opt-in must still be protected from corrupt run indices and
+    # invalid frame/buffer dimensions before any shared-buffer writes occur.
+    assert "legato run contains an invalid or cyclic note index" in source
+    assert "legato parameter sink has inconsistent frame/buffer dimensions" in source
+    assert "legato note frame range exceeds the shared run buffer" in source
+    assert "get_last_render_legato_run_count" in header
+    assert "get_last_render_legato_run_count" in ffi

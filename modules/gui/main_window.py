@@ -7792,8 +7792,27 @@ class MainWindow(
                     getattr(timeline, "auto_scroll_enabled", True)
                 )
                 timeline.auto_scroll_enabled = False
+
+                # QWidget.setEnabled(False) blocks input but does not stop
+                # paintEvent(). Keep the note grid from rebuilding brushes and
+                # gradients while the native renderer is active; painting is
+                # resumed when the render succeeds, fails, or is cancelled.
+                updates_enabled = getattr(timeline, "updatesEnabled", None)
+                try:
+                    self._render_previous_timeline_updates_enabled = (
+                        bool(updates_enabled()) if callable(updates_enabled) else None
+                    )
+                except RuntimeError:
+                    self._render_previous_timeline_updates_enabled = None
+                set_updates_enabled = getattr(timeline, "setUpdatesEnabled", None)
+                if callable(set_updates_enabled):
+                    try:
+                        set_updates_enabled(False)
+                    except RuntimeError:
+                        pass
             else:
                 self._render_previous_auto_scroll_enabled = None
+                self._render_previous_timeline_updates_enabled = None
         else:
             previous_auto_scroll = getattr(
                 self, "_render_previous_auto_scroll_enabled", None
@@ -7804,7 +7823,17 @@ class MainWindow(
                 except RuntimeError:
                     # The timeline may already have been destroyed during shutdown.
                     pass
+            previous_updates_enabled = getattr(
+                self, "_render_previous_timeline_updates_enabled", None
+            )
+            set_updates_enabled = getattr(timeline, "setUpdatesEnabled", None)
+            if previous_updates_enabled is not None and callable(set_updates_enabled):
+                try:
+                    set_updates_enabled(bool(previous_updates_enabled))
+                except RuntimeError:
+                    pass
             self._render_previous_auto_scroll_enabled = None
+            self._render_previous_timeline_updates_enabled = None
 
         control_names = (
             "timeline_widget",

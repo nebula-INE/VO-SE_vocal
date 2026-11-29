@@ -98,6 +98,7 @@ def bind_all(lib: ctypes.CDLL) -> None:
     # different NoteEvent layout from receiving ctypes pointers.
     _bind(lib, "get_note_event_abi", [], ctypes.c_uint64)
     _bind(lib, "get_oto_entry_abi", [], ctypes.c_uint64)
+    _bind(lib, "get_last_render_legato_run_count", [], ctypes.c_int, warn_missing=False)
     _bind(lib, "clear_engine_cache", [], None)
     _bind(lib, "init_official_engine", [], None)
 
