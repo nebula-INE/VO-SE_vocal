@@ -2264,7 +2264,10 @@ static void synthesize_legato_run(
     const std::vector<double>& note_global_time,
     int fft_size, int spec_bins, std::vector<double>& out_buf)
 {
-    const NotePrepass& hp = prepass[head];
+    if (head < 0 || static_cast<size_t>(head) >= prepass.size() ||
+        !notes || note_global_time.size() < prepass.size())
+        throw std::runtime_error("legato run head or input arrays are outside their valid range");
+    const NotePrepass& hp = prepass[static_cast<size_t>(head)];
     if (!hp.ev) throw std::runtime_error("legato run head has no voice");
     const int fs = hp.ev->fs;
     const double frame_samples = static_cast<double>(fs) * kFramePeriod / 1000.0;
@@ -2759,7 +2762,7 @@ static void execute_render_impl(NoteEvent* notes, int note_count, const char* ou
 
     const bool continuous_legato_enabled = []() {
         const char* value = std::getenv("VOSE_CONTINUOUS_LEGATO_RUNS");
-        return value && value[0] == '1' && value[1] == '\\0';
+        return value && value[0] == '1' && value[1] == '\0';
     }();
     if (continuous_legato_enabled && active_max_legato_run_ms > 0.0) {
         const double frame_samples = kFs * kFramePeriod / 1000.0;
