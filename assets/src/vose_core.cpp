@@ -2828,7 +2828,7 @@ static void execute_render_impl(NoteEvent* notes, int note_count, const char* ou
     } else {
         g_last_render_legato_run_count = 0;
         if (active_max_legato_run_ms > 0.0)
-            fprintf(stderr, "[Render] Continuous legato runs disabled; using per-note WORLD synthesis.\\n");
+            fprintf(stderr, "[Render] Continuous legato runs disabled; using per-note WORLD synthesis.\n");
     }
 
     if (total_samples <= 0) return;
