@@ -64,13 +64,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p bin build/asan-world
+          # Mirror the release build layout so generated voice_data.h and
+          # project headers are resolved exactly as they are in production.
+          mkdir -p bin build/asan-world src/world
+          cp assets/src/*.cpp src/
+          cp assets/src/world/*.cpp src/world/
+          cp include/world/*.h src/world/
+          cp include/*.h src/
           FLAGS=(-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all)
-          for source in assets/src/world/*.cpp; do
+          for source in src/world/*.cpp; do
             object="build/asan-world/$(basename "${source%.cpp}").o"
-            g++ "${FLAGS[@]}" -fPIC -std=c++17 -D_USE_MATH_DEFINES               -I./assets/src -I./include -I./assets/src/world               -c "$source" -o "$object"
+            g++ "${FLAGS[@]}" -fPIC -std=c++17 -D_USE_MATH_DEFINES \
+              -I./src -I./include -I./src/world \
+              -c "$source" -o "$object"
           done
-          g++ "${FLAGS[@]}" -fPIC -shared -std=c++17             -Wl,-soname,libvose_core.so             -I./assets/src -I./include -I./assets/src/world             -o bin/libvose_core.so             assets/src/vose_core.cpp assets/src/vose_streaming_final.cpp             build/asan-world/*.o
+          g++ "${FLAGS[@]}" -fPIC -shared -std=c++17 \
+            -Wl,-soname,libvose_core.so \
+            -I./src -I./include -I./src/world \
+            -o bin/libvose_core.so \
+            src/vose_core.cpp src/vose_streaming_final.cpp \
+            build/asan-world/*.o
           test -s bin/libvose_core.so
           ldd bin/libvose_core.so
 
