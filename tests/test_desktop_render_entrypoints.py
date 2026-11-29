@@ -91,12 +91,19 @@ def test_render_freezes_playback_timer_and_timeline_auto_scroll():
         def __init__(self):
             self.enabled = True
             self.auto_scroll_enabled = True
+            self.updates_enabled = True
 
         def setEnabled(self, value):
             self.enabled = bool(value)
 
         def isEnabled(self):
             return self.enabled
+
+        def setUpdatesEnabled(self, value):
+            self.updates_enabled = bool(value)
+
+        def updatesEnabled(self):
+            return self.updates_enabled
 
     class FakeTimer:
         def __init__(self):
@@ -129,10 +136,12 @@ def test_render_freezes_playback_timer_and_timeline_auto_scroll():
     MainWindow._set_render_controls_enabled(cast(Any, window), True)
     assert timer.isActive() is False
     assert timeline.auto_scroll_enabled is False
+    assert timeline.updates_enabled is False
     assert timeline.enabled is False
 
     MainWindow._set_render_controls_enabled(cast(Any, window), False)
     assert timeline.auto_scroll_enabled is True
+    assert timeline.updates_enabled is True
     assert timeline.enabled is True
 
 
