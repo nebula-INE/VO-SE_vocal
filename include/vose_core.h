@@ -99,6 +99,8 @@ extern "C" {
     // Desktop-safe error reporting. Read immediately after execute_render[_cancelable].
     DLLEXPORT const char* get_last_render_error(void);
     DLLEXPORT int get_last_render_worker_count(void);
+    // Number of shared legato runs used by the last synchronous render call.
+    DLLEXPORT int get_last_render_legato_run_count(void);
 
     // 🚀 【新規追加】Python（PipelineBridge）からシリアライズされた連続フレームデータをC++メモリへ流し込む
     // このポインタを渡すだけのゼロコピー転送により、リアルタイム合成時でも一切の遅延が発生しません
