@@ -295,6 +295,80 @@ def test_large_note_batch_keeps_native_worker_memory_bounded(
     os.environ.get("VOSE_RUN_NATIVE_RENDER_TEST") != "1",
     reason="native render integration tests are opt-in; CI enables them after building vose_core",
 )
+def test_341_note_export_uses_safe_per_note_world_path(
+    multi_pitch_voicebank: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Stress the desktop native renderer at the note count from the crash log."""
+    from modules.audio.vo_se_engine import VO_SE_Engine
+    from modules.audio.vo_se_engine_patch import apply_patch
+
+    monkeypatch.delenv("VOSE_RENDER_WORKERS", raising=False)
+    monkeypatch.delenv("VOSE_CONTINUOUS_LEGATO_RUNS", raising=False)
+
+    engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
+    apply_patch(type(engine))
+    engine.refresh_voice_library_v2()
+
+    notes = [
+        NoteEvent(
+            note_number=60 if index % 2 == 0 else 65,
+            start_time=index * 0.06,
+            duration=0.08,
+            lyric="あ",
+        )
+        for index in range(341)
+    ]
+    output = tmp_path / "341_note_safe_render.wav"
+    params = {
+        "Pitch": [],
+        "Gender": [],
+        "Tension": [],
+        "Breath": [],
+    }
+
+    rendered = engine.export_to_wav_v2(
+        notes,
+        params,
+        str(output),
+        tempo_bpm=120.0,
+    )
+    assert rendered == str(output.resolve())
+    assert output.is_file()
+    assert output.stat().st_size > 44
+
+    import soundfile as sf
+
+    audio, sample_rate = sf.read(str(output), dtype="float32", always_2d=True)
+    assert sample_rate == 44100
+    assert audio.shape[0] / sample_rate >= 20.0
+    assert np.isfinite(audio).all()
+    assert float(np.max(np.abs(audio))) > 1e-4
+
+    native_lib = engine.lib
+    assert native_lib is not None
+    native_api = cast(Any, native_lib)
+    worker_count_getter = getattr(native_api, "get_last_render_worker_count", None)
+    assert callable(worker_count_getter)
+    worker_count_getter.restype = ctypes.c_int
+    assert int(cast(Any, worker_count_getter)()) == 1
+
+    legato_count_getter = getattr(native_api, "get_last_render_legato_run_count", None)
+    assert callable(legato_count_getter)
+    legato_count_getter.restype = ctypes.c_int
+    assert int(cast(Any, legato_count_getter)()) == 0
+
+    error_getter = getattr(native_api, "get_last_render_error", None)
+    assert callable(error_getter)
+    error_getter.restype = ctypes.c_char_p
+    assert error_getter() in (None, b"")
+
+
+@pytest.mark.skipif(
+    os.environ.get("VOSE_RUN_NATIVE_RENDER_TEST") != "1",
+    reason="native render integration tests are opt-in; CI enables them after building vose_core",
+)
 def test_ust_import_timeline_to_multi_pitch_wav_and_playback(
     multi_pitch_voicebank: Path,
     tmp_path: Path,
