@@ -29,6 +29,7 @@ from modules.data.ust_parser import UstParser, UstConverter
 from modules.data.vsqx_parser import parse_vsqx
 from modules.data.external_formats import export_svp_json, export_vsqx_xml, parse_svp_json
 from modules.audio.master_effects import normalize_effect_chain
+from modules.utils.project_autosave import AutosaveError, ProjectAutosaveStore, ProjectAutosaveExport
 
 logger = logging.getLogger(__name__)
 
@@ -1852,6 +1853,9 @@ class ProjectIOMixin:
                 self._capture_project_edit_state(),
                 "JSONプロジェクト読み込み",
             )
+            reset_autosave = getattr(self, "_reset_project_autosave_baseline", None)
+            if callable(reset_autosave):
+                reset_autosave(clear_recovery=True)
             return True
 
         except Exception as exc:
@@ -2342,6 +2346,294 @@ class ProjectIOMixin:
         """マルチトラック対応のVO-SEプロジェクト保存。"""
         return bool(self.on_save_project_clicked())
 
+    def _build_project_data(self: Any, file_path: str) -> Dict[str, Any]:
+        """Build the canonical VO-SE project payload for manual and automatic saves."""
+        tracks = list(getattr(self, "tracks", []) or [])
+        timeline = getattr(self, "timeline_widget", None)
+        current_idx = int(getattr(self, "current_track_idx", 0))
+        if timeline is not None and 0 <= current_idx < len(tracks):
+            tracks[current_idx].notes = list(getattr(timeline, "notes_list", []) or [])
+        tempo = float(getattr(timeline, "tempo", 120.0)) if timeline is not None else 120.0
+        serialized_tracks = []
+        for track in tracks:
+            serialized_tracks.append({
+                "name": str(getattr(track, "name", "Track")),
+                "type": str(getattr(track, "track_type", "vocal")),
+                "audio_path": str(getattr(track, "audio_path", "") or ""),
+                "volume": float(getattr(track, "volume", 1.0)),
+                "pan": float(getattr(track, "pan", 0.0)),
+                "is_muted": bool(getattr(track, "is_muted", False)),
+                "is_solo": bool(getattr(track, "is_solo", False)),
+                "engine_type": str(getattr(track, "engine_type", "Aural")),
+                "color_label": str(getattr(track, "color_label", "")),
+                "voicebank_id": str(getattr(track, "voicebank_id", "") or ""),
+                "voicebank_name": str(getattr(track, "voicebank_name", "") or ""),
+                "web_track_id": str(getattr(track, "web_track_id", "") or ""),
+                "effects": normalize_effect_chain(getattr(track, "effects", []) or []),
+                "notes": [n.to_dict() if hasattr(n, "to_dict") else dict(n)
+                          for n in (getattr(track, "notes", []) or [])],
+            })
+        graph = getattr(self, "graph_editor_widget", None)
+        all_parameters = getattr(graph, "all_parameters", {}) if graph is not None else {}
+        serialized_parameters = {
+            name: [
+                event.to_dict() if hasattr(event, "to_dict") else {
+                    "time": float(getattr(event, "time", 0.0)),
+                    "value": float(getattr(event, "value", 0.0)),
+                }
+                for event in (all_parameters.get(name, []) or [])
+            ]
+            for name in ("Pitch", "Gender", "Tension", "Breath")
+        }
+        current_voice_id = str(getattr(self, "current_voice_id", "NONE") or "NONE")
+        if current_voice_id == "NONE":
+            current_voice_id = ""
+        project_data = {
+            "app_id": "VO_SE_Pro_2026",
+            "version": "1.5.0",
+            "project_name": os.path.splitext(os.path.basename(file_path))[0],
+            "tempo": tempo,
+            "current_track_idx": max(0, current_idx),
+            "current_time": float(getattr(self, "current_playback_time", 0.0)),
+            "current_voice_id": current_voice_id,
+            "current_voice": str(getattr(self, "current_voice", "未選択") or "未選択"),
+            "effect_chain": _get_master_effect_chain(self),
+            "parameters": serialized_parameters,
+            "tracks": serialized_tracks,
+        }
+        return project_data
+
+    def _project_autosave_location(self: Any) -> tuple[str, bool]:
+        """Return a logical project path and whether it has been manually saved."""
+        current_path = str(getattr(self, "current_project_path", "") or "")
+        if current_path:
+            return os.path.abspath(os.path.expanduser(current_path)), True
+        return os.path.abspath(os.path.join(os.getcwd(), "Untitled.vose")), False
+
+    def _reset_project_autosave_baseline(
+        self: Any,
+        *,
+        clear_recovery: bool = True,
+    ) -> None:
+        """Mark the current project clean and optionally remove both recovery copies."""
+        store = getattr(self, "_project_autosave_store", None)
+        export_store = getattr(self, "_project_autosave_export", None)
+        if store is None and export_store is None:
+            return
+        try:
+            source_path, _was_saved = self._project_autosave_location()
+            project_data = self._build_project_data(source_path)
+            fingerprint = (
+                store.fingerprint(project_data)
+                if store is not None
+                else ProjectAutosaveStore.fingerprint(project_data)
+            )
+            self._last_project_autosave_fingerprint = fingerprint
+            self._last_project_download_autosave_fingerprint = fingerprint
+            if clear_recovery:
+                if store is not None:
+                    store.clear()
+                if export_store is not None:
+                    export_store.clear()
+        except (AutosaveError, OSError, TypeError, ValueError):
+            logger.exception("自動保存の基準状態を更新できませんでした")
+
+    def setup_project_autosave(self: Any) -> None:
+        """Start periodic crash-recovery snapshots after the editor is initialized."""
+        from PySide6.QtCore import QTimer
+
+        self._project_autosave_store = ProjectAutosaveStore()
+        self._project_autosave_export = ProjectAutosaveExport()
+        self._last_project_autosave_fingerprint = ""
+        self._last_project_download_autosave_fingerprint = ""
+        self._project_autosave_timer = QTimer(self)
+        self._project_autosave_timer.setInterval(30_000)
+        self._project_autosave_timer.timeout.connect(self._run_project_autosave)
+
+        smoke_test = os.environ.get("VOSE_STARTUP_SMOKE_TEST", "").lower() in {
+            "1", "true", "yes", "on",
+        }
+        disabled = os.environ.get("VOSE_DISABLE_AUTOSAVE", "").lower() in {
+            "1", "true", "yes", "on",
+        }
+        self._reset_project_autosave_baseline(clear_recovery=False)
+        if smoke_test or disabled:
+            return
+
+        self._project_autosave_timer.start()
+        QTimer.singleShot(750, self._check_project_autosave_recovery)
+
+    def _run_project_autosave(self: Any, force: bool = False) -> bool:
+        """Save changed project data internally and as a normal .vose in Downloads."""
+        store = getattr(self, "_project_autosave_store", None)
+        export_store = getattr(self, "_project_autosave_export", None)
+        if store is None and export_store is None:
+            return False
+
+        mixer = getattr(self, "audio_mixer", None)
+        if (
+            bool(getattr(self, "is_playing", False))
+            or bool(getattr(self, "is_playing_state", False))
+            or bool(getattr(self, "is_recording", False))
+            or bool(getattr(mixer, "is_playing", False))
+        ):
+            return False
+
+        try:
+            source_path, was_saved = self._project_autosave_location()
+            project_data = self._build_project_data(source_path)
+            fingerprint = (
+                store.fingerprint(project_data)
+                if store is not None
+                else ProjectAutosaveStore.fingerprint(project_data)
+            )
+        except (AutosaveError, OSError, TypeError, ValueError) as exc:
+            logger.exception("自動保存用プロジェクトデータを作成できません: %s", exc)
+            return False
+
+        saved_internal = False
+        saved_downloads = False
+        errors = []
+
+        internal_fingerprint = getattr(self, "_last_project_autosave_fingerprint", "")
+        if store is not None and (force or fingerprint != internal_fingerprint):
+            try:
+                store.write(project_data, source_path=source_path, was_saved=was_saved)
+                self._last_project_autosave_fingerprint = fingerprint
+                saved_internal = True
+            except (AutosaveError, OSError, TypeError, ValueError) as exc:
+                errors.append(f"復旧領域: {exc}")
+                logger.exception("アプリ専用領域への自動保存に失敗しました")
+
+        downloads_fingerprint = getattr(
+            self, "_last_project_download_autosave_fingerprint", ""
+        )
+        if export_store is not None and (force or fingerprint != downloads_fingerprint):
+            try:
+                export_store.write(project_data)
+                self._last_project_download_autosave_fingerprint = fingerprint
+                saved_downloads = True
+            except (AutosaveError, OSError, TypeError, ValueError) as exc:
+                errors.append(f"Downloads: {exc}")
+                logger.exception("DownloadsへのVO-SEプロジェクト自動保存に失敗しました")
+
+        if saved_internal or saved_downloads:
+            status_bar = getattr(self, "statusBar", lambda: None)()
+            if status_bar is not None:
+                if saved_downloads:
+                    status_bar.showMessage(
+                        "自動保存しました: ダウンロード / VO-SE Project / AutoSave",
+                        3000,
+                    )
+                elif errors:
+                    status_bar.showMessage(
+                        "復旧用には自動保存しましたが、Downloadsへのコピーに失敗しました",
+                        5000,
+                    )
+            return True
+
+        if errors:
+            status_bar = getattr(self, "statusBar", lambda: None)()
+            if status_bar is not None:
+                status_bar.showMessage("自動保存に失敗しました: " + " / ".join(errors), 5000)
+        return False
+
+    def _check_project_autosave_recovery(self: Any) -> None:
+        """Offer the last valid autosave only when it is newer than the source."""
+        store = getattr(self, "_project_autosave_store", None)
+        if store is None:
+            return
+        try:
+            record = store.read()
+        except AutosaveError as exc:
+            logger.warning("破損した自動保存ファイルを破棄します: %s", exc)
+            try:
+                store.clear()
+            except AutosaveError:
+                logger.exception("破損した自動保存ファイルを削除できません")
+            export_store = getattr(self, "_project_autosave_export", None)
+            if export_store is not None:
+                try:
+                    export_store.clear()
+                except AutosaveError:
+                    logger.exception("破損したDownloads自動保存ファイルを削除できません")
+            self.statusBar().showMessage("自動保存ファイルを読み込めませんでした", 5000)
+            return
+        if record is None:
+            return
+
+        source_path = str(record.get("source_path", "") or "")
+        if record.get("was_saved") and source_path and os.path.isfile(source_path):
+            try:
+                from datetime import datetime
+
+                saved_at = datetime.fromisoformat(str(record["saved_at"])).timestamp()
+                if os.path.getmtime(source_path) > saved_at + 1.0:
+                    store.clear()
+                    return
+            except (OSError, TypeError, ValueError):
+                logger.warning("自動保存と元プロジェクトの更新日時を比較できません")
+
+        reply = QMessageBox.question(
+            self,
+            "自動保存から復元",
+            "前回の作業内容の自動保存が見つかりました。\n"
+            "保存されていない変更を復元しますか？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            store.clear()
+            export_store = getattr(self, "_project_autosave_export", None)
+            if export_store is not None:
+                try:
+                    export_store.clear()
+                except AutosaveError:
+                    logger.exception("Downloads自動保存ファイルを削除できません")
+            return
+
+        logical_path = source_path or os.path.abspath(
+            os.path.join(os.getcwd(), "Untitled.vose")
+        )
+        if not self.load_json_project(logical_path, parsed_data=record["project"]):
+            return
+
+        if bool(record.get("was_saved")) and source_path and os.path.isfile(source_path):
+            self.current_project_path = source_path
+        else:
+            self.current_project_path = ""
+        try:
+            store.clear()
+        except AutosaveError:
+            logger.exception("復元後の自動保存ファイルを削除できません")
+        export_store = getattr(self, "_project_autosave_export", None)
+        if export_store is not None:
+            try:
+                export_store.clear()
+            except AutosaveError:
+                logger.exception("復元後のDownloads自動保存ファイルを削除できません")
+        self._reset_project_autosave_baseline(clear_recovery=False)
+        self.statusBar().showMessage("前回の自動保存からプロジェクトを復元しました", 6000)
+
+    def stop_project_autosave(self: Any, *, clear_recovery: bool = False) -> None:
+        """Stop the timer during a confirmed shutdown; optionally discard recovery."""
+        timer = getattr(self, "_project_autosave_timer", None)
+        if timer is not None:
+            timer.stop()
+        if clear_recovery:
+            store = getattr(self, "_project_autosave_store", None)
+            if store is not None:
+                try:
+                    store.clear()
+                except AutosaveError:
+                    logger.exception("終了時に自動保存ファイルを削除できません")
+            export_store = getattr(self, "_project_autosave_export", None)
+            if export_store is not None:
+                try:
+                    export_store.clear()
+                except AutosaveError:
+                    logger.exception("終了時にDownloads自動保存ファイルを削除できません")
+
     def on_save_project_clicked(self: Any, file_path: Optional[str] = None) -> bool:
         """Save the project; omit file_path to show the Save As dialog."""
         if not file_path:
@@ -2354,63 +2646,12 @@ class ProjectIOMixin:
         file_path = os.path.abspath(os.path.expanduser(str(file_path)))
         tmp_file_path = f"{file_path}.tmp"
         try:
-            tracks = list(getattr(self, "tracks", []) or [])
-            timeline = getattr(self, "timeline_widget", None)
-            current_idx = int(getattr(self, "current_track_idx", 0))
-            if timeline is not None and 0 <= current_idx < len(tracks):
-                tracks[current_idx].notes = list(getattr(timeline, "notes_list", []) or [])
-            tempo = float(getattr(timeline, "tempo", 120.0)) if timeline is not None else 120.0
-            serialized_tracks = []
-            for track in tracks:
-                serialized_tracks.append({
-                    "name": str(getattr(track, "name", "Track")),
-                    "type": str(getattr(track, "track_type", "vocal")),
-                    "audio_path": str(getattr(track, "audio_path", "") or ""),
-                    "volume": float(getattr(track, "volume", 1.0)),
-                    "pan": float(getattr(track, "pan", 0.0)),
-                    "is_muted": bool(getattr(track, "is_muted", False)),
-                    "is_solo": bool(getattr(track, "is_solo", False)),
-                    "engine_type": str(getattr(track, "engine_type", "Aural")),
-                    "color_label": str(getattr(track, "color_label", "")),
-                    "voicebank_id": str(getattr(track, "voicebank_id", "") or ""),
-                    "voicebank_name": str(getattr(track, "voicebank_name", "") or ""),
-                    "web_track_id": str(getattr(track, "web_track_id", "") or ""),
-                    "effects": normalize_effect_chain(getattr(track, "effects", []) or []),
-                    "notes": [n.to_dict() if hasattr(n, "to_dict") else dict(n)
-                              for n in (getattr(track, "notes", []) or [])],
-                })
-            graph = getattr(self, "graph_editor_widget", None)
-            all_parameters = getattr(graph, "all_parameters", {}) if graph is not None else {}
-            serialized_parameters = {
-                name: [
-                    event.to_dict() if hasattr(event, "to_dict") else {
-                        "time": float(getattr(event, "time", 0.0)),
-                        "value": float(getattr(event, "value", 0.0)),
-                    }
-                    for event in (all_parameters.get(name, []) or [])
-                ]
-                for name in ("Pitch", "Gender", "Tension", "Breath")
-            }
-            current_voice_id = str(getattr(self, "current_voice_id", "NONE") or "NONE")
-            if current_voice_id == "NONE":
-                current_voice_id = ""
-            project_data = {
-                "app_id": "VO_SE_Pro_2026",
-                "version": "1.5.0",
-                "project_name": os.path.splitext(os.path.basename(file_path))[0],
-                "tempo": tempo,
-                "current_track_idx": max(0, current_idx),
-                "current_time": float(getattr(self, "current_playback_time", 0.0)),
-                "current_voice_id": current_voice_id,
-                "current_voice": str(getattr(self, "current_voice", "未選択") or "未選択"),
-                "effect_chain": _get_master_effect_chain(self),
-                "parameters": serialized_parameters,
-                "tracks": serialized_tracks,
-            }
+            project_data = ProjectIOMixin._build_project_data(self, file_path)
             with open(tmp_file_path, "w", encoding="utf-8") as handle:
                 json.dump(project_data, handle, ensure_ascii=False, indent=2)
             os.replace(tmp_file_path, file_path)
             self.current_project_path = file_path
+            ProjectIOMixin._reset_project_autosave_baseline(self, clear_recovery=True)
             self.statusBar().showMessage(f"保存完了: {os.path.basename(file_path)}", 3000)
             return True
         except Exception as exc:
