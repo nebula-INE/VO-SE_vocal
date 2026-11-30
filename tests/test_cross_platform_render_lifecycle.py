@@ -4,6 +4,9 @@ from typing import Any, cast
 import pytest
 
 
+pytestmark = pytest.mark.smoke
+
+
 def test_audio_mixer_busy_detects_legacy_producer_without_is_busy():
     from modules.backend.audio_mixer import audio_mixer_is_busy
 
