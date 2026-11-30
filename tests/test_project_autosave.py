@@ -3,6 +3,8 @@ import os
 
 import pytest
 
+from modules.data.data_models import NoteEvent
+from modules.gui.mixins.project_io_mixin import ProjectIOMixin
 from modules.utils.project_autosave import (
     AutosaveError,
     ProjectAutosaveStore,
@@ -92,8 +94,10 @@ def test_downloads_autosave_is_a_regular_atomic_vose_file(tmp_path, monkeypatch)
     assert json.loads(path.read_text(encoding="utf-8")) == project
 
     original = path.read_text(encoding="utf-8")
+
     def fail_replace(*_args, **_kwargs):
         raise OSError("disk full")
+
     monkeypatch.setattr(os, "replace", fail_replace)
     with pytest.raises(AutosaveError, match="Downloadsへの自動保存に失敗"):
         export.write({"tempo": 140.0})
@@ -132,10 +136,6 @@ def test_default_autosave_path_honors_user_override(tmp_path, monkeypatch):
     monkeypatch.setenv("VOSE_AUTOSAVE_PATH", str(override))
 
     assert default_autosave_path() == override
-
-
-from modules.data.data_models import NoteEvent
-from modules.gui.mixins.project_io_mixin import ProjectIOMixin
 
 
 class _AutosaveTrack:
