@@ -57,6 +57,70 @@ def test_audio_mixer_busy_fails_closed_when_activity_state_cannot_be_read():
     assert audio_mixer_is_busy(UnreadableMixer()) is True
 
 
+def test_single_track_render_rejects_a_legacy_orphaned_mixer_producer():
+    from modules.gui.main_window import MainWindow
+
+    class FakeStatusBar:
+        def __init__(self):
+            self.messages = []
+
+        def showMessage(self, message, *_args):
+            self.messages.append(str(message))
+
+    status = FakeStatusBar()
+    window = SimpleNamespace(
+        current_worker=None,
+        _native_render_active=False,
+        _playback_preparing=False,
+        _playback_prepare_thread=None,
+        _audio_mixer_command_thread=None,
+        audio_mixer=SimpleNamespace(
+            is_playing=False,
+            _stream=SimpleNamespace(active=False),
+            _producer_thread=SimpleNamespace(is_alive=lambda: True),
+        ),
+        is_playing=False,
+        statusBar=lambda: status,
+    )
+
+    started = MainWindow._start_async_render(
+        cast(Any, window), [], {}, "must-not-start.wav", play_after_success=False
+    )
+
+    assert started is False
+    assert status.messages
+    assert "音声ミキサー処理中" in status.messages[-1]
+
+
+def test_project_mixdown_rejects_an_active_single_track_render():
+    from modules.gui.mixins.project_io_mixin import ProjectIOMixin
+
+    class FakeStatusBar:
+        def __init__(self):
+            self.messages = []
+
+        def showMessage(self, message, *_args):
+            self.messages.append(str(message))
+
+    status = FakeStatusBar()
+    window = SimpleNamespace(
+        timeline_widget=SimpleNamespace(notes_list=[]),
+        graph_editor_widget=SimpleNamespace(all_parameters={}),
+        current_worker=None,
+        _native_render_active=True,
+        _playback_prepare_thread=None,
+        _audio_mixer_command_thread=None,
+        _project_mixdown_worker=None,
+        statusBar=lambda: status,
+    )
+
+    started = ProjectIOMixin.export_project_mixdown(cast(Any, window))
+
+    assert started is False
+    assert status.messages
+    assert "別のミックスダウン" in status.messages[-1]
+
+
 def test_timeline_render_guard_observes_top_level_window_lock(qtbot):
     from PySide6.QtWidgets import QMainWindow
 
