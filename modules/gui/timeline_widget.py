@@ -846,28 +846,47 @@ class TimelineWidget(QWidget):
         "Formant":  QColor(200, 100, 255),
     }
 
+    def _is_render_paint_suspended(self) -> bool:
+        """Check both the local paint lock and the top-level render lifecycle."""
+        if bool(getattr(self, "_render_paint_suspended", False)):
+            return True
+        try:
+            owner = self.window()
+            return bool(getattr(owner, "_native_render_active", False))
+        except RuntimeError:
+            # A widget whose C++ owner is being torn down must not enter paint.
+            return True
+
     def paintEvent(self, event: QPaintEvent) -> None:
-        if self._render_paint_suspended:
+        # setUpdatesEnabled(False) cannot retract a paint event already queued
+        # by Qt. Check the top-level lifecycle flag before reading note data or
+        # creating QPainter, on Windows, macOS, and Linux alike.
+        if self._is_render_paint_suspended():
             return
         self._rebuild_note_rects_if_needed()
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        
-        p.drawPixmap(0, 0, self._ensure_grid_pixmap())
-        self._draw_audio_waveform(p)
-        self._draw_glow(p)
-        if self.show_ai_phonemes:
-            self._draw_ai_phoneme_ghosts(p)
-        if self.show_ghost_tracks:
-            self._draw_ghost_tracks(p)
+        try:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        self._draw_notes(p)
-        self._draw_parameter_curves(p)
-        self._draw_transient_flashes(p)  # 🌟 ノートの上に重ねてフラッシュを描画
-        
-        self._draw_selection_rect(p)
-        self._draw_playhead(p)
-        p.end()
+            p.drawPixmap(0, 0, self._ensure_grid_pixmap())
+            self._draw_audio_waveform(p)
+            self._draw_glow(p)
+            if self.show_ai_phonemes:
+                self._draw_ai_phoneme_ghosts(p)
+            if self.show_ghost_tracks:
+                self._draw_ghost_tracks(p)
+
+            self._draw_notes(p)
+            self._draw_parameter_curves(p)
+            self._draw_transient_flashes(p)
+
+            self._draw_selection_rect(p)
+            self._draw_playhead(p)
+        finally:
+            # An exception in a paint helper must not leave a live painter
+            # attached to the QWidget.
+            if p.isActive():
+                p.end()
 
     def trigger_flash(self, note: Any, flash_type: str = "add") -> None:
         """ノートの追加・削除時にグリッド同期型の美麗なフェードエフェクトを発生させる"""
@@ -953,6 +972,8 @@ class TimelineWidget(QWidget):
 
     def _draw_ai_phoneme_ghosts(self, p: QPainter) -> None:
         """onset をノート左側にグラデーションで可視化 [OPT-2: 可視範囲クリッピング]"""
+        if self._is_render_paint_suspended():
+            return
         vw = self.width()
         for n in self._visible_notes():
             rect = self.get_note_rect(n)
