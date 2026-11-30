@@ -152,6 +152,38 @@ def test_render_freezes_playback_timer_and_timeline_auto_scroll():
     assert timeline.enabled is True
 
 
+def test_project_mixdown_paint_suspension_restores_timeline_state():
+    from types import SimpleNamespace
+
+    from modules.gui.mixins.project_io_mixin import ProjectIOMixin
+
+    class FakeTimeline:
+        def __init__(self):
+            self._render_paint_suspended = False
+            self.updates_enabled = True
+
+        def updatesEnabled(self):
+            return self.updates_enabled
+
+        def setUpdatesEnabled(self, value):
+            self.updates_enabled = bool(value)
+
+    timeline = FakeTimeline()
+    window = SimpleNamespace(timeline_widget=timeline)
+
+    ProjectIOMixin._set_project_mixdown_paint_suspended(
+        cast(Any, window), True
+    )
+    assert timeline._render_paint_suspended is True
+    assert timeline.updates_enabled is False
+
+    ProjectIOMixin._set_project_mixdown_paint_suspended(
+        cast(Any, window), False
+    )
+    assert timeline._render_paint_suspended is False
+    assert timeline.updates_enabled is True
+
+
 def test_timeline_paint_event_short_circuits_during_native_render():
     source = (ROOT / "modules" / "gui" / "timeline_widget.py").read_text(
         encoding="utf-8"
