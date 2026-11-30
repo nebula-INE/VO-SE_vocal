@@ -7778,9 +7778,19 @@ class MainWindow(
     # ==============================================================================
 
     def _set_render_controls_enabled(self, rendering: bool) -> None:
-        """Freeze render inputs and transport-driven timeline motion during export."""
+        """Freeze render inputs and all timeline painting for the full export."""
         timeline = getattr(self, "timeline_widget", None)
         if rendering:
+            # A top-level guard is also observed by TimelineWidget.paintEvent.
+            # Make setup idempotent so a duplicate callback cannot overwrite
+            # the original enabled/paint state with an already-frozen state.
+            if bool(getattr(self, "_render_controls_active", False)):
+                return
+            self._render_controls_active = True
+            self._render_previous_native_render_active = bool(
+                getattr(self, "_native_render_active", False)
+            )
+            self._native_render_active = True
             # A stale Qt timer can keep moving the playhead/auto-scroll even
             # after audio output has stopped. The native render must operate on
             # a frozen snapshot, so stop transport UI ticks for the whole job.
@@ -7830,6 +7840,12 @@ class MainWindow(
                 self._render_previous_timeline_updates_enabled = None
                 self._render_previous_timeline_paint_suspended = None
         else:
+            if bool(getattr(self, "_render_controls_active", False)):
+                self._native_render_active = bool(
+                    getattr(self, "_render_previous_native_render_active", False)
+                )
+                self._render_controls_active = False
+                self._render_previous_native_render_active = None
             previous_auto_scroll = getattr(
                 self, "_render_previous_auto_scroll_enabled", None
             )
@@ -7944,6 +7960,12 @@ class MainWindow(
         if getattr(self, "current_worker", None) is not None:
             self.statusBar().showMessage("別のレンダリングが実行中です。", 4000)
             return False
+        if bool(getattr(self, "_native_render_active", False)):
+            self.statusBar().showMessage(
+                "別のネイティブ書き出し処理が実行中です。完了後に再実行してください。",
+                5000,
+            )
+            return False
         if bool(getattr(self, "_playback_preparing", False)):
             self.statusBar().showMessage("再生用の準備中は書き出しを開始できません。", 4000)
             return False
@@ -7971,9 +7993,8 @@ class MainWindow(
                 return False
 
         mixer = getattr(self, "audio_mixer", None)
-        mixer_busy = bool(
-            getattr(mixer, "is_busy", getattr(mixer, "is_playing", False))
-        )
+        from modules.backend.audio_mixer import audio_mixer_is_busy
+        mixer_busy = audio_mixer_is_busy(mixer)
         if bool(getattr(self, "is_playing", False)) or mixer_busy:
             self.statusBar().showMessage(
                 "再生中または音声ミキサー処理中は書き出しできません。停止後に再実行してください。",
