@@ -38,6 +38,14 @@ def _install_memory_sources(mixer, *pairs):
     mixer._total_frames = mixer._track_total_frames + mixer._effects.tail_frames
 
 
+def test_mixer_is_busy_while_background_producer_runs_without_active_stream():
+    mixer = AudioMixer()
+    mixer._producer_thread = SimpleNamespace(is_alive=lambda: True)
+
+    assert mixer.is_playing is False
+    assert mixer.is_busy is True
+
+
 def test_mute_and_solo_activity_rules():
     mixer = AudioMixer()
     normal = _track()

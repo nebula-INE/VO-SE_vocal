@@ -2856,6 +2856,59 @@ class ProjectIOMixin:
         if not started:
             logger.warning("WAV書き出しを開始できませんでした: %s", file_path)
 
+    def _set_project_mixdown_paint_suspended(self: Any, suspended: bool) -> None:
+        """Prevent queued TimelineWidget paint events during project mixdown."""
+        timeline = getattr(self, "timeline_widget", None)
+        if timeline is None:
+            return
+
+        state = getattr(self, "_project_mixdown_paint_state", None)
+        if suspended:
+            if state is not None:
+                return
+            updates_enabled = getattr(timeline, "updatesEnabled", None)
+            try:
+                previous_updates = (
+                    bool(updates_enabled()) if callable(updates_enabled) else None
+                )
+            except RuntimeError:
+                previous_updates = None
+            state = {
+                "paint_suspended": bool(
+                    getattr(timeline, "_render_paint_suspended", False)
+                ),
+                "updates_enabled": previous_updates,
+            }
+            self._project_mixdown_paint_state = state
+            set_updates = getattr(timeline, "setUpdatesEnabled", None)
+            try:
+                timeline._render_paint_suspended = True
+                if callable(set_updates):
+                    set_updates(False)
+            except (AttributeError, RuntimeError):
+                # Roll back a partially applied freeze so a failed start can
+                # never leave the editor permanently unpaintable.
+                try:
+                    timeline._render_paint_suspended = bool(state["paint_suspended"])
+                    if previous_updates is not None and callable(set_updates):
+                        set_updates(bool(previous_updates))
+                except (AttributeError, RuntimeError, KeyError):
+                    pass
+                self._project_mixdown_paint_state = None
+            return
+
+        if state is None:
+            return
+        try:
+            timeline._render_paint_suspended = bool(state["paint_suspended"])
+            set_updates = getattr(timeline, "setUpdatesEnabled", None)
+            if state["updates_enabled"] is not None and callable(set_updates):
+                set_updates(bool(state["updates_enabled"]))
+        except (AttributeError, RuntimeError, KeyError):
+            pass
+        finally:
+            self._project_mixdown_paint_state = None
+
     def export_project_mixdown(self: Any) -> bool:
         """Export every project track to one WAV without changing single-track export."""
         from modules.data.licensing import LicenseManager
@@ -2894,9 +2947,12 @@ class ProjectIOMixin:
             return False
 
         mixer = getattr(self, "audio_mixer", None)
-        if mixer is not None and bool(getattr(mixer, "is_playing", False)):
+        mixer_busy = bool(
+            getattr(mixer, "is_busy", getattr(mixer, "is_playing", False))
+        )
+        if mixer_busy:
             self.statusBar().showMessage(
-                "ミックスダウンの前に再生を停止してください。",
+                "ミックスダウンの前に再生・音声ミキサー処理を停止してください。",
                 5000,
             )
             return False
@@ -3044,6 +3100,7 @@ class ProjectIOMixin:
         progress_timer.timeout.connect(poll_native_mixdown_progress)
         self._project_mixdown_progress_timer = progress_timer
         progress_timer.start()
+        self._set_project_mixdown_paint_suspended(True)
         self._set_playback_preparation_ui(True)
         cancel_button = getattr(self, "cancel_render_btn", None)
         if cancel_button is not None:
@@ -3061,6 +3118,7 @@ class ProjectIOMixin:
             progress_timer.deleteLater()
             self._project_mixdown_progress_timer = None
             self._project_mixdown_worker = None
+            self._set_project_mixdown_paint_suspended(False)
             self._set_playback_preparation_ui(False)
             cancel_button = getattr(self, "cancel_render_btn", None)
             if cancel_button is not None:
@@ -3084,6 +3142,7 @@ class ProjectIOMixin:
 
     @Slot(str)
     def _on_project_mixdown_completed(self: Any, output_path: str) -> None:
+        self._set_project_mixdown_paint_suspended(False)
         self._set_playback_preparation_ui(False)
         cancel_button = getattr(self, "cancel_render_btn", None)
         if cancel_button is not None:
@@ -3100,6 +3159,7 @@ class ProjectIOMixin:
 
     @Slot(str)
     def _on_project_mixdown_failed(self: Any, message: str) -> None:
+        self._set_project_mixdown_paint_suspended(False)
         self._set_playback_preparation_ui(False)
         cancel_button = getattr(self, "cancel_render_btn", None)
         if cancel_button is not None:
@@ -3121,6 +3181,7 @@ class ProjectIOMixin:
 
     @Slot()
     def _on_project_mixdown_thread_finished(self: Any) -> None:
+        self._set_project_mixdown_paint_suspended(False)
         progress_timer = getattr(self, "_project_mixdown_progress_timer", None)
         if progress_timer is not None:
             try:

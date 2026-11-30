@@ -96,6 +96,20 @@ class AudioMixer:
         return bool(stream is not None and getattr(stream, "active", False))
 
     @property
+    def is_busy(self) -> bool:
+        """Return whether playback or its background producer is still active.
+
+        PortAudio can report an inactive stream while the producer thread is
+        still mixing or draining queued blocks. Native rendering must not
+        overlap that work.
+        """
+        stream = self._stream
+        if stream is not None and bool(getattr(stream, "active", False)):
+            return True
+        producer = self._producer_thread
+        return bool(producer is not None and producer.is_alive())
+
+    @property
     def position_sec(self) -> float:
         with self._lock:
             return self._position / float(self.sample_rate)

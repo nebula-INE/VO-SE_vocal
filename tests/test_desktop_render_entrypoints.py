@@ -53,17 +53,21 @@ def test_async_render_refuses_active_playback_and_audio_device_commands():
             return self.running
 
     cases = (
-        (True, False, "再生中"),
-        (False, True, "音声デバイス"),
+        (True, True, False, "再生中"),
+        (False, True, False, "音声ミキサー"),
+        (False, False, True, "音声デバイス"),
     )
-    for mixer_playing, command_running, expected_message in cases:
+    for mixer_playing, mixer_busy, command_running, expected_message in cases:
         status_bar = FakeStatusBar()
         window = SimpleNamespace(
             current_worker=None,
             _playback_preparing=False,
             _playback_prepare_thread=None,
             _audio_mixer_command_thread=FakeWorker(command_running),
-            audio_mixer=SimpleNamespace(is_playing=mixer_playing),
+            audio_mixer=SimpleNamespace(
+                is_playing=mixer_playing,
+                is_busy=mixer_busy,
+            ),
             is_playing=mixer_playing,
             statusBar=lambda: status_bar,
         )
@@ -92,6 +96,7 @@ def test_render_freezes_playback_timer_and_timeline_auto_scroll():
             self.enabled = True
             self.auto_scroll_enabled = True
             self.updates_enabled = True
+            self._render_paint_suspended = False
 
         def setEnabled(self, value):
             self.enabled = bool(value)
@@ -137,12 +142,59 @@ def test_render_freezes_playback_timer_and_timeline_auto_scroll():
     assert timer.isActive() is False
     assert timeline.auto_scroll_enabled is False
     assert timeline.updates_enabled is False
+    assert timeline._render_paint_suspended is True
     assert timeline.enabled is False
 
     MainWindow._set_render_controls_enabled(cast(Any, window), False)
     assert timeline.auto_scroll_enabled is True
     assert timeline.updates_enabled is True
+    assert timeline._render_paint_suspended is False
     assert timeline.enabled is True
+
+
+def test_project_mixdown_paint_suspension_restores_timeline_state():
+    from types import SimpleNamespace
+
+    from modules.gui.mixins.project_io_mixin import ProjectIOMixin
+
+    class FakeTimeline:
+        def __init__(self):
+            self._render_paint_suspended = False
+            self.updates_enabled = True
+
+        def updatesEnabled(self):
+            return self.updates_enabled
+
+        def setUpdatesEnabled(self, value):
+            self.updates_enabled = bool(value)
+
+    timeline = FakeTimeline()
+    window = SimpleNamespace(timeline_widget=timeline)
+
+    ProjectIOMixin._set_project_mixdown_paint_suspended(
+        cast(Any, window), True
+    )
+    assert timeline._render_paint_suspended is True
+    assert timeline.updates_enabled is False
+
+    ProjectIOMixin._set_project_mixdown_paint_suspended(
+        cast(Any, window), False
+    )
+    assert timeline._render_paint_suspended is False
+    assert timeline.updates_enabled is True
+
+
+def test_timeline_paint_event_short_circuits_during_native_render():
+    source = (ROOT / "modules" / "gui" / "timeline_widget.py").read_text(
+        encoding="utf-8"
+    )
+    paint_event = source.split("def paintEvent(self, event: QPaintEvent) -> None:", 1)[1].split(
+        "def trigger_flash", 1
+    )[0]
+    assert "if self._render_paint_suspended:" in paint_event
+    assert paint_event.index("if self._render_paint_suspended:") < paint_event.index(
+        "self._rebuild_note_rects_if_needed()"
+    )
 
 
 def test_render_outputs_are_staged_before_replacing_user_file():

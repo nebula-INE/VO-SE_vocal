@@ -160,6 +160,10 @@ class TimelineWidget(QWidget):
         self._current_playback_time: float = 0.0
 
         self.notes_list: List[Any] = []
+        # An already queued Qt paint event may be dispatched after QWidget
+        # updates are disabled. Render jobs set this guard so painting returns
+        # before touching note caches or allocating QPainter resources.
+        self._render_paint_suspended: bool = False
         self.parameters: Dict[str, Dict[float, float]] = {
             "Dynamics": {}, "Pitch": {}, "Vibrato": {}, "Formant": {}
         }
@@ -843,6 +847,8 @@ class TimelineWidget(QWidget):
     }
 
     def paintEvent(self, event: QPaintEvent) -> None:
+        if self._render_paint_suspended:
+            return
         self._rebuild_note_rects_if_needed()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
