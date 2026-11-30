@@ -2880,12 +2880,20 @@ class ProjectIOMixin:
                 "updates_enabled": previous_updates,
             }
             self._project_mixdown_paint_state = state
+            set_updates = getattr(timeline, "setUpdatesEnabled", None)
             try:
                 timeline._render_paint_suspended = True
-                set_updates = getattr(timeline, "setUpdatesEnabled", None)
                 if callable(set_updates):
                     set_updates(False)
             except (AttributeError, RuntimeError):
+                # Roll back a partially applied freeze so a failed start can
+                # never leave the editor permanently unpaintable.
+                try:
+                    timeline._render_paint_suspended = bool(state["paint_suspended"])
+                    if previous_updates is not None and callable(set_updates):
+                        set_updates(bool(previous_updates))
+                except (AttributeError, RuntimeError, KeyError):
+                    pass
                 self._project_mixdown_paint_state = None
             return
 
