@@ -7797,6 +7797,16 @@ class MainWindow(
                     getattr(timeline, "auto_scroll_enabled", True)
                 )
                 timeline.auto_scroll_enabled = False
+                # QWidget updates can already have a paint event queued. A
+                # synchronous paint guard makes that late event a no-op while
+                # the native renderer owns the worker thread.
+                try:
+                    self._render_previous_timeline_paint_suspended = bool(
+                        getattr(timeline, "_render_paint_suspended", False)
+                    )
+                    timeline._render_paint_suspended = True
+                except (AttributeError, RuntimeError):
+                    self._render_previous_timeline_paint_suspended = None
 
                 # QWidget.setEnabled(False) blocks input but does not stop
                 # paintEvent(). Keep the note grid from rebuilding brushes and
@@ -7818,6 +7828,7 @@ class MainWindow(
             else:
                 self._render_previous_auto_scroll_enabled = None
                 self._render_previous_timeline_updates_enabled = None
+                self._render_previous_timeline_paint_suspended = None
         else:
             previous_auto_scroll = getattr(
                 self, "_render_previous_auto_scroll_enabled", None
@@ -7828,6 +7839,15 @@ class MainWindow(
                 except RuntimeError:
                     # The timeline may already have been destroyed during shutdown.
                     pass
+            previous_paint_suspended = getattr(
+                self, "_render_previous_timeline_paint_suspended", None
+            )
+            if previous_paint_suspended is not None and timeline is not None:
+                try:
+                    timeline._render_paint_suspended = bool(previous_paint_suspended)
+                except (AttributeError, RuntimeError):
+                    pass
+
             previous_updates_enabled = getattr(
                 self, "_render_previous_timeline_updates_enabled", None
             )
@@ -7839,6 +7859,7 @@ class MainWindow(
                     pass
             self._render_previous_auto_scroll_enabled = None
             self._render_previous_timeline_updates_enabled = None
+            self._render_previous_timeline_paint_suspended = None
 
         control_names = (
             "timeline_widget",
@@ -7950,11 +7971,13 @@ class MainWindow(
                 return False
 
         mixer = getattr(self, "audio_mixer", None)
-        if bool(getattr(self, "is_playing", False)) or bool(
-            getattr(mixer, "is_playing", False)
-        ):
+        mixer_busy = bool(
+            getattr(mixer, "is_busy", getattr(mixer, "is_playing", False))
+        )
+        if bool(getattr(self, "is_playing", False)) or mixer_busy:
             self.statusBar().showMessage(
-                "再生中は書き出しできません。再生を停止してから実行してください。", 5000
+                "再生中または音声ミキサー処理中は書き出しできません。停止後に再実行してください。",
+                5000,
             )
             return False
 
