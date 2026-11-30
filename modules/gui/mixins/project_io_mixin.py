@@ -2857,57 +2857,57 @@ class ProjectIOMixin:
             logger.warning("WAV書き出しを開始できませんでした: %s", file_path)
 
     def _set_project_mixdown_paint_suspended(self: Any, suspended: bool) -> None:
-        """Prevent queued TimelineWidget paint events during project mixdown."""
+        """Apply the shared render lock while a project mixdown is active."""
         timeline = getattr(self, "timeline_widget", None)
-        if timeline is None:
-            return
-
         state = getattr(self, "_project_mixdown_paint_state", None)
         if suspended:
             if state is not None:
                 return
-            updates_enabled = getattr(timeline, "updatesEnabled", None)
-            try:
-                previous_updates = (
-                    bool(updates_enabled()) if callable(updates_enabled) else None
-                )
-            except RuntimeError:
-                previous_updates = None
+            previous_updates = None
+            if timeline is not None:
+                updates_enabled = getattr(timeline, "updatesEnabled", None)
+                try:
+                    previous_updates = (
+                        bool(updates_enabled()) if callable(updates_enabled) else None
+                    )
+                except RuntimeError:
+                    previous_updates = None
             state = {
+                "window_render_active": bool(
+                    getattr(self, "_native_render_active", False)
+                ),
                 "paint_suspended": bool(
                     getattr(timeline, "_render_paint_suspended", False)
-                ),
+                ) if timeline is not None else False,
                 "updates_enabled": previous_updates,
             }
             self._project_mixdown_paint_state = state
-            set_updates = getattr(timeline, "setUpdatesEnabled", None)
-            try:
-                timeline._render_paint_suspended = True
-                if callable(set_updates):
-                    set_updates(False)
-            except (AttributeError, RuntimeError):
-                # Roll back a partially applied freeze so a failed start can
-                # never leave the editor permanently unpaintable.
+            # The top-level guard catches events already queued by Qt, even
+            # when QWidget.setUpdatesEnabled is unavailable or delayed.
+            self._native_render_active = True
+            if timeline is not None:
+                set_updates = getattr(timeline, "setUpdatesEnabled", None)
                 try:
-                    timeline._render_paint_suspended = bool(state["paint_suspended"])
-                    if previous_updates is not None and callable(set_updates):
-                        set_updates(bool(previous_updates))
-                except (AttributeError, RuntimeError, KeyError):
+                    timeline._render_paint_suspended = True
+                    if callable(set_updates):
+                        set_updates(False)
+                except (AttributeError, RuntimeError):
+                    # The window-level guard remains active as a fallback.
                     pass
-                self._project_mixdown_paint_state = None
             return
 
         if state is None:
             return
-        try:
-            timeline._render_paint_suspended = bool(state["paint_suspended"])
-            set_updates = getattr(timeline, "setUpdatesEnabled", None)
-            if state["updates_enabled"] is not None and callable(set_updates):
-                set_updates(bool(state["updates_enabled"]))
-        except (AttributeError, RuntimeError, KeyError):
-            pass
-        finally:
-            self._project_mixdown_paint_state = None
+        if timeline is not None:
+            try:
+                timeline._render_paint_suspended = bool(state["paint_suspended"])
+                set_updates = getattr(timeline, "setUpdatesEnabled", None)
+                if state["updates_enabled"] is not None and callable(set_updates):
+                    set_updates(bool(state["updates_enabled"]))
+            except (AttributeError, RuntimeError, KeyError):
+                pass
+        self._native_render_active = bool(state["window_render_active"])
+        self._project_mixdown_paint_state = None
 
     def export_project_mixdown(self: Any) -> bool:
         """Export every project track to one WAV without changing single-track export."""
@@ -2939,6 +2939,7 @@ class ProjectIOMixin:
             or is_running(mixer_worker)
             or is_running(mixdown_worker)
             or getattr(self, "current_worker", None) is not None
+            or bool(getattr(self, "_native_render_active", False))
         ):
             self.statusBar().showMessage(
                 "再生準備・レンダリング・別のミックスダウンが完了してから実行してください。",
@@ -2947,9 +2948,8 @@ class ProjectIOMixin:
             return False
 
         mixer = getattr(self, "audio_mixer", None)
-        mixer_busy = bool(
-            getattr(mixer, "is_busy", getattr(mixer, "is_playing", False))
-        )
+        from modules.backend.audio_mixer import audio_mixer_is_busy
+        mixer_busy = audio_mixer_is_busy(mixer)
         if mixer_busy:
             self.statusBar().showMessage(
                 "ミックスダウンの前に再生・音声ミキサー処理を停止してください。",

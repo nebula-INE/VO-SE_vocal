@@ -191,8 +191,8 @@ def test_timeline_paint_event_short_circuits_during_native_render():
     paint_event = source.split("def paintEvent(self, event: QPaintEvent) -> None:", 1)[1].split(
         "def trigger_flash", 1
     )[0]
-    assert "if self._render_paint_suspended:" in paint_event
-    assert paint_event.index("if self._render_paint_suspended:") < paint_event.index(
+    assert "if self._is_render_paint_suspended():" in paint_event
+    assert paint_event.index("if self._is_render_paint_suspended():") < paint_event.index(
         "self._rebuild_note_rects_if_needed()"
     )
 

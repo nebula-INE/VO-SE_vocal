@@ -28,6 +28,50 @@ except Exception:
     sf = None
 
 
+def audio_mixer_is_busy(mixer: Any) -> bool:
+    """Conservatively detect active mixer work, including legacy mixer objects.
+
+    Older packaged builds and compatibility adapters may not expose
+    ``is_busy``. Inspect the PortAudio stream and producer thread as a
+    fallback so an inactive stream cannot hide a producer still blocked on or
+    draining the audio queue.
+    """
+    if mixer is None:
+        return False
+
+    for name in ("is_busy", "is_playing"):
+        try:
+            indicator = getattr(mixer, name, None)
+            if callable(indicator):
+                indicator = indicator()
+            if bool(indicator):
+                return True
+        except Exception:
+            # A state read failure is not proof that the native device is idle.
+            return True
+
+    try:
+        stream = getattr(mixer, "_stream", None)
+        if stream is not None and bool(getattr(stream, "active", False)):
+            return True
+    except Exception:
+        return True
+
+    try:
+        producer = getattr(mixer, "_producer_thread", None)
+        if producer is not None:
+            is_alive = getattr(producer, "is_alive", None)
+            if callable(is_alive) and bool(is_alive()):
+                return True
+            is_running = getattr(producer, "isRunning", None)
+            if callable(is_running) and bool(is_running()):
+                return True
+    except Exception:
+        return True
+
+    return False
+
+
 @dataclass(frozen=True)
 class _TrackSource:
     track: Any
