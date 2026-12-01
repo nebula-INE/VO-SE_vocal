@@ -148,7 +148,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-[#303034] flex items-center justify-between bg-[#18181a]">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#0a84ff]/20 border border-[#0a84ff]/40 flex items-center justify-center text-[#0a84ff]">
+            <div className="w-8 h-8 rounded-lg bg-[#86efac]/20 border border-[#86efac]/40 flex items-center justify-center text-[#86efac]">
               <Upload className="w-4 h-4" />
             </div>
             <div>
@@ -158,7 +158,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2 min-w-10 min-h-10 text-[#9a9aa2] hover:text-[#f0f0f2] rounded-lg hover:bg-[#2a2a2e] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]" aria-label="閉じる" title="閉じる"
+            className="p-2 min-w-10 min-h-10 text-[#9a9aa2] hover:text-[#f0f0f2] rounded-lg hover:bg-[#2a2a2e] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]" aria-label="閉じる" title="閉じる"
           >
             <X className="w-4 h-4" />
           </button>
@@ -173,7 +173,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
             }}
             className={`pb-2.5 flex items-center space-x-1.5 border-b-2 transition cursor-pointer ${
               activeTab === 'file'
-                ? 'border-[#0a84ff] text-[#2997ff]'
+                ? 'border-[#86efac] text-[#86efac]'
                 : 'border-transparent text-[#9a9aa2] hover:text-[#f0f0f2]'
             }`}
           >
@@ -188,7 +188,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
             }}
             className={`pb-2.5 flex items-center space-x-1.5 border-b-2 transition cursor-pointer ${
               activeTab === 'paste'
-                ? 'border-[#0a84ff] text-[#2997ff]'
+                ? 'border-[#86efac] text-[#86efac]'
                 : 'border-transparent text-[#9a9aa2] hover:text-[#f0f0f2]'
             }`}
           >
@@ -209,7 +209,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
                   name="importMode"
                   checked={importMode === 'replace'}
                   onChange={() => setImportMode('replace')}
-                  className="accent-[#0a84ff]"
+                  className="accent-[#86efac]"
                 />
                 <span>現在の選択トラックに上書き</span>
               </label>
@@ -219,7 +219,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
                   name="importMode"
                   checked={importMode === 'new_track'}
                   onChange={() => setImportMode('new_track')}
-                  className="accent-[#0a84ff]"
+                  className="accent-[#86efac]"
                 />
                 <span>新規ボーカルトラックとして追加</span>
               </label>
@@ -240,12 +240,12 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
             <div className="space-y-3">
               <div
                 onClick={handleTriggerFileInput}
-                className="border-2 border-dashed border-[#3a3a40] hover:border-[#0a84ff]/70 bg-[#18181a]/80 hover:bg-[#18181a] rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition group"
+                className="border-2 border-dashed border-[#3a3a40] hover:border-[#86efac]/70 bg-[#18181a]/80 hover:bg-[#18181a] rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition group"
               >
-                <div className="w-12 h-12 rounded-full bg-[#0a84ff]/10 border border-[#0a84ff]/30 flex items-center justify-center text-[#0a84ff] group-hover:scale-110 transition mb-3">
+                <div className="w-12 h-12 rounded-full bg-[#86efac]/10 border border-[#86efac]/30 flex items-center justify-center text-[#86efac] group-hover:scale-110 transition mb-3">
                   <Upload className="w-6 h-6" />
                 </div>
-                <p className="text-sm font-bold text-[#f0f0f2] group-hover:text-[#2997ff] transition mb-1">
+                <p className="text-sm font-bold text-[#f0f0f2] group-hover:text-[#86efac] transition mb-1">
                   クリックしてファイルを選択
                 </p>
                 <p className="text-xs text-[#9a9aa2] text-center max-w-sm">
@@ -274,17 +274,17 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
                   onChange={(e) => handlePasteChange(e.target.value)}
                   placeholder="[#SETTING]&#10;Tempo=120.00&#10;ProjectName=MySong&#10;&#10;[#0000]&#10;Length=480&#10;Lyric=あ&#10;NoteNum=60&#10;&#10;[#0001]&#10;Length=480&#10;Lyric=い&#10;NoteNum=62"
                   rows={8}
-                  className="w-full bg-[#18181a] border border-[#3a3a40] rounded-lg p-3 text-xs font-mono text-[#f0f0f2] placeholder-[#7d7d86] focus:outline-none focus:border-[#0a84ff] resize-none"
+                  className="w-full bg-[#18181a] border border-[#3a3a40] rounded-lg p-3 text-xs font-mono text-[#f0f0f2] placeholder-[#7d7d86] focus:outline-none focus:border-[#86efac] resize-none"
                 />
               </div>
 
               {previewData && (
-                <div className="bg-[#0a84ff]/15 border border-[#0a84ff]/50 rounded-lg p-3 text-xs text-[#2997ff] flex items-center justify-between">
+                <div className="bg-[#86efac]/15 border border-[#86efac]/50 rounded-lg p-3 text-xs text-[#86efac] flex items-center justify-between">
                   <div className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-[#30d158] shrink-0" />
                     <span>検出: <strong>{previewData.notes.length} 音符</strong> (BPM: {previewData.tempo || 120} / 曲名: {previewData.projectName || 'なし'})</span>
                   </div>
-                  <span className="text-[10px] bg-[#0a84ff]/30 px-2 py-0.5 rounded font-mono text-[#2997ff]">OK</span>
+                  <span className="text-[10px] bg-[#86efac]/30 px-2 py-0.5 rounded font-mono text-[#86efac]">OK</span>
                 </div>
               )}
             </div>
@@ -312,7 +312,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
             <button
               onClick={handleApplyPastedText}
               disabled={!previewData}
-              className="px-4 py-1.5 text-xs bg-[#0a84ff] hover:bg-[#2997ff] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#0a84ff] text-white font-medium rounded-lg transition flex items-center space-x-1.5 shadow-md shadow-[#0a84ff]/30 cursor-pointer"
+              className="px-4 py-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#86efac] text-[#0f1f17] font-semibold rounded-lg transition flex items-center space-x-1.5 shadow-md shadow-[#86efac]/25 cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>トラックに反映して読み込み</span>
@@ -320,7 +320,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
           ) : (
             <button
               onClick={handleTriggerFileInput}
-              className="px-4 py-1.5 text-xs bg-[#0a84ff] hover:bg-[#2997ff] text-white font-medium rounded-lg transition flex items-center space-x-1.5 shadow-md shadow-[#0a84ff]/30 cursor-pointer"
+              className="px-4 py-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold rounded-lg transition flex items-center space-x-1.5 shadow-md shadow-[#86efac]/25 cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>ファイルを選択...</span>

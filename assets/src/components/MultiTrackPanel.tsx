@@ -166,7 +166,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
           {onToggleCollapse && (
             <button
               onClick={onToggleCollapse}
-              className="min-w-7 h-7 p-1 rounded text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] hover:bg-[var(--vose-bg-elevated)] transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
+              className="min-w-7 h-7 p-1 rounded text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] hover:bg-[var(--vose-bg-elevated)] transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
               title={isCollapsed ? 'トラックリストを展開' : 'トラックリストを折りたたむ'}
               aria-label={isCollapsed ? 'トラックリストを展開' : 'トラックリストを折りたたむ'}
               aria-expanded={!isCollapsed}
@@ -174,14 +174,14 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
               {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
           )}
-          <Layers className="w-4 h-4 text-[#0a84ff]" />
+          <Layers className="w-4 h-4 text-[#86efac]" />
           <span className="font-semibold text-xs text-[var(--vose-text-primary)]">Track List</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#0a84ff]/20 text-[#2997ff] border border-[#0a84ff]/40">
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40">
             {tracks.length}
           </span>
           {isCollapsed && currentTrack && (
             <span className="text-xs text-[var(--vose-text-secondary)] truncate max-w-[120px] font-medium ml-1">
-              Active: <span className="text-[#2997ff] font-bold">{currentTrack.name}</span>
+              Active: <span className="text-[#86efac] font-bold">{currentTrack.name}</span>
             </span>
           )}
         </div>
@@ -192,12 +192,12 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
             onClick={() => setShowGhostNotes(!showGhostNotes)}
             className={`text-[11px] px-2 py-1 rounded-md transition flex items-center space-x-1 border ${
               showGhostNotes
-                ? 'bg-[#0a84ff]/20 text-[#2997ff] border-[#0a84ff]/60'
+                ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]/60'
                 : 'bg-[var(--vose-bg-elevated)] text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] border-[var(--vose-border)]'
             }`}
             title="ピアノロール上に別トラックのノート・ピッチを透かし(ゴースト)表示"
           >
-            {showGhostNotes ? <Eye className="w-3.5 h-3.5 text-[#0a84ff]" /> : <EyeOff className="w-3.5 h-3.5 text-[#7d7d86]" />}
+            {showGhostNotes ? <Eye className="w-3.5 h-3.5 text-[#86efac]" /> : <EyeOff className="w-3.5 h-3.5 text-[#7d7d86]" />}
             <span className="hidden sm:inline">Ghost</span>
           </button>
 
@@ -207,10 +207,10 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
           {onImportProject && (
             <button
               onClick={onImportProject}
-              className="text-[11px] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[#2997ff] hover:text-[#5ac8fa] font-medium px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[var(--vose-border)]"
+              className="text-[11px] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[#86efac] hover:text-[#a7f3d0] font-medium px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[var(--vose-border)]"
               title="UST / VSQX / SVP / MIDI ファイルを選択して読み込み"
             >
-              <Upload className="w-3.5 h-3.5 text-[#0a84ff]" />
+              <Upload className="w-3.5 h-3.5 text-[#86efac]" />
               <span className="hidden md:inline">UST/MIDI読込</span>
             </button>
           )}
@@ -218,7 +218,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
           {/* Add Vocal Track */}
           <button
             onClick={() => onAddTrack('vocal')}
-            className="text-[11px] bg-[#0a84ff] hover:bg-[#2997ff] text-white font-medium px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[#0a84ff] shadow-sm cursor-pointer"
+            className="text-[11px] bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] font-semibold px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[#86efac] shadow-sm cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>+ Vocal</span>
@@ -270,7 +270,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
               }}
               className={`min-w-[176px] sm:min-w-[190px] md:min-w-[210px] p-2 sm:p-2.5 rounded-lg border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer flex flex-col justify-between gap-1.5 sm:gap-2 relative group ${
                 isSelected
-                  ? 'bg-[var(--vose-bg-elevated)] border-[#0a84ff] shadow-md shadow-[#0a84ff]/20 ring-1 ring-[#0a84ff]/40'
+                  ? 'bg-[var(--vose-bg-elevated)] border-[#86efac] shadow-md shadow-[#86efac]/20 ring-1 ring-[#86efac]/40'
                   : 'bg-[var(--vose-bg-base)] hover:bg-[#232327] border-[var(--vose-border)] text-[var(--vose-text-secondary)]'
               }`}
             >
@@ -288,11 +288,11 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                     value={t.name}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => onUpdateTrack(t.id, { name: e.target.value })}
-                    className="bg-transparent font-bold text-xs text-[var(--vose-text-primary)] border-b border-transparent hover:border-[var(--vose-border)] focus:border-[#0a84ff] focus:outline-none w-full min-w-0 max-w-[8rem] truncate"
+                    className="bg-transparent font-bold text-xs text-[var(--vose-text-primary)] border-b border-transparent hover:border-[var(--vose-border)] focus:border-[#86efac] focus:outline-none w-full min-w-0 max-w-[8rem] truncate"
                   />
                   <span className={`shrink-0 text-[9px] font-mono px-1.5 py-0.5 rounded border ${
                     t.type === 'vocal'
-                      ? 'bg-[#0a84ff]/10 text-[#7fc8ff] border-[#0a84ff]/30'
+                      ? 'bg-[#86efac]/10 text-[#a7f3d0] border-[#86efac]/30'
                       : 'bg-[#bf5af2]/10 text-[#d6a8ff] border-[#bf5af2]/30'
                   }`}>
                     {t.type === 'vocal' ? 'VOCAL' : 'WAV'}
@@ -310,7 +310,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                       e.stopPropagation();
                       onDuplicateTrack(t.id);
                     }}
-                    className="min-w-7 h-7 p-1 hover:bg-[var(--vose-bg-elevated)] rounded-md text-[var(--vose-text-secondary)] hover:text-[#2997ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                    className="min-w-7 h-7 p-1 hover:bg-[var(--vose-bg-elevated)] rounded-md text-[var(--vose-text-secondary)] hover:text-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
                     title="トラック複製"
                   >
                     <Copy className="w-3 h-3" />
@@ -322,7 +322,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                         e.stopPropagation();
                         onDeleteTrack(t.id);
                       }}
-                      className="min-w-7 h-7 p-1 hover:bg-[var(--vose-bg-elevated)] rounded-md text-[var(--vose-text-secondary)] hover:text-[#ff453a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-[#18181a] transition"
+                      className="min-w-7 h-7 p-1 hover:bg-[var(--vose-bg-elevated)] rounded-md text-[var(--vose-text-secondary)] hover:text-[#ff453a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-[#18181a] transition"
                       title="トラック削除"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -340,7 +340,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                     value={t.voicebank || ''}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => onUpdateTrack(t.id, { voicebank: e.target.value })}
-                    className="min-w-0 w-full bg-[var(--vose-bg-base)] text-[var(--vose-text-primary)] text-[10px] border border-[var(--vose-border)] rounded px-1.5 py-1 max-w-[150px] focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
+                    className="min-w-0 w-full bg-[var(--vose-bg-base)] text-[var(--vose-text-primary)] text-[10px] border border-[var(--vose-border)] rounded px-1.5 py-1 max-w-[150px] focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
                   >
                     <option value="">(既定音源)</option>
                     {customVoicebanks.map((vb) => (
@@ -373,7 +373,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                         onUpdateTrack(t.id, { effects: createTrackEffectPreset(preset) });
                       }
                     }}
-                    className="min-w-0 flex-1 bg-[var(--vose-bg-base)] text-[var(--vose-text-primary)] text-[10px] border border-[var(--vose-border)] rounded px-1.5 py-1 focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+                    className="min-w-0 flex-1 bg-[var(--vose-bg-base)] text-[var(--vose-text-primary)] text-[10px] border border-[var(--vose-border)] rounded px-1.5 py-1 focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
                     title="選択トラックに適用するEQ / Compressor / Reverb"
                   >
                     <option value="none">Off</option>
@@ -406,7 +406,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                             type="checkbox"
                             checked={effect.enabled}
                             onChange={(e) => updateEffect(effect.id, { enabled: e.target.checked })}
-                            className="accent-[#0a84ff]"
+                            className="accent-[#86efac]"
                           />
                           <span>{effect.type.toUpperCase()}</span>
                         </label>
@@ -430,7 +430,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                                 onChange={(e) => updateEffect(effect.id, {
                                   params: { [parameter]: parseFloat(e.target.value) },
                                 })}
-                                className="w-full h-1 accent-[#0a84ff]"
+                                className="w-full h-1 accent-[#86efac]"
                               />
                             </label>
                           );
@@ -446,7 +446,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                 <div className="flex items-center gap-1.5 min-w-0 flex-1 mr-2">
                   <button
                     onClick={() => onUpdateTrack(t.id, { isMuted: !t.isMuted })}
-                    className={`min-w-7 h-7 px-1.5 text-[9px] font-mono font-bold rounded border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22] ${
+                    className={`min-w-7 h-7 px-1.5 text-[9px] font-mono font-bold rounded border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22] ${
                       t.isMuted ? 'bg-[#ff453a]/20 text-[#ff453a] border-[#ff453a]/60' : 'bg-[var(--vose-bg-base)] text-[var(--vose-text-secondary)] border-[var(--vose-border)] hover:text-[var(--vose-text-primary)]'
                     }`}
                   >
@@ -454,7 +454,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                   </button>
                   <button
                     onClick={() => onUpdateTrack(t.id, { isSolo: !t.isSolo })}
-                    className={`min-w-7 h-7 px-1.5 text-[9px] font-mono font-bold rounded border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22] ${
+                    className={`min-w-7 h-7 px-1.5 text-[9px] font-mono font-bold rounded border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22] ${
                       t.isSolo ? 'bg-[#ff9f0a]/20 text-[#ff9f0a] border-[#ff9f0a]/60' : 'bg-[var(--vose-bg-base)] text-[var(--vose-text-secondary)] border-[var(--vose-border)] hover:text-[var(--vose-text-primary)]'
                     }`}
                   >
@@ -467,7 +467,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                     step="0.01"
                     value={Math.max(-1, Math.min(1, t.pan ?? 0))}
                     onChange={(e) => onUpdateTrack(t.id, { pan: parseFloat(e.target.value) })}
-                    className="w-14 accent-[#0a84ff] h-1.5 bg-[var(--vose-bg-base)] rounded"
+                    className="w-14 accent-[#86efac] h-1.5 bg-[var(--vose-bg-base)] rounded"
                     title={`Pan: ${Math.round((t.pan ?? 0) * 100)}`}
                   />
                   <input
@@ -477,7 +477,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
                     step="0.01"
                     value={Math.max(0, Math.min(1, t.volume))}
                     onChange={(e) => onUpdateTrack(t.id, { volume: parseFloat(e.target.value) })}
-                    className="w-full accent-[#0a84ff] h-1.5 bg-[var(--vose-bg-base)] rounded"
+                    className="w-full accent-[#86efac] h-1.5 bg-[var(--vose-bg-base)] rounded"
                     title={`音量: ${Math.round(t.volume * 100)}%`}
                   />
                 </div>

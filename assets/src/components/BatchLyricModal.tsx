@@ -91,7 +91,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
         {/* Header */}
         <div className="px-5 py-3.5 bg-[#18181a] border-b border-[#303034] flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <div className="p-1.5 bg-[#0a84ff]/20 border border-[#0a84ff]/40 rounded-lg text-[#0a84ff]">
+            <div className="p-1.5 bg-[#86efac]/20 border border-[#86efac]/40 rounded-lg text-[#86efac]">
               <Type className="w-4 h-4" />
             </div>
             <div>
@@ -105,7 +105,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="text-[#9a9aa2] hover:text-[#f0f0f2] p-2 min-w-10 min-h-10 rounded-lg hover:bg-[#2a2a2e] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]" aria-label="閉じる" title="閉じる"
+            className="text-[#9a9aa2] hover:text-[#f0f0f2] p-2 min-w-10 min-h-10 rounded-lg hover:bg-[#2a2a2e] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]" aria-label="閉じる" title="閉じる"
           >
             <X className="w-4 h-4" />
           </button>
@@ -122,7 +122,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
                   key={preset.label}
                   type="button"
                   onClick={() => setInputText(preset.text)}
-                  className="px-2.5 py-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] hover:text-[#2997ff] border border-[#3a3a40] rounded text-[11px] transition cursor-pointer"
+                  className="px-2.5 py-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] hover:text-[#86efac] border border-[#3a3a40] rounded text-[11px] transition cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -137,7 +137,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
                 <span>歌詞テキストを入力:</span>
                 <span className="text-[#9a9aa2] font-normal">(ひらがな・空白区切り・改行など)</span>
               </label>
-              <span className="text-[#2997ff] font-mono text-[11px]">
+              <span className="text-[#86efac] font-mono text-[11px]">
                 {parsedTokens.length} 文字 / {sortedNotes.length} ノート
               </span>
             </div>
@@ -146,7 +146,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               placeholder="例: さ く ら さ く ら や よ い の そ ら は (スペース区切りまたは連続入力)"
-              className="w-full bg-[#18181a] border border-[#3a3a40] focus:border-[#0a84ff] focus:ring-1 focus:ring-[#0a84ff] rounded-lg p-3 text-[#f0f0f2] placeholder-[#7d7d86] font-mono text-sm leading-relaxed resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]"
+              className="w-full bg-[#18181a] border border-[#3a3a40] focus:border-[#86efac] focus:ring-1 focus:ring-[#86efac] rounded-lg p-3 text-[#f0f0f2] placeholder-[#7d7d86] font-mono text-sm leading-relaxed resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]"
               autoFocus
             />
           </div>
@@ -158,7 +158,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
               <select
                 value={delimiterMode}
                 onChange={(e) => setDelimiterMode(e.target.value as any)}
-                className="w-full bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded px-2 py-1.5 text-[var(--vose-text-primary)] focus:border-[#0a84ff] focus:outline-none"
+                className="w-full bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded px-2 py-1.5 text-[var(--vose-text-primary)] focus:border-[#86efac] focus:outline-none"
               >
                 <option value="auto">自動判別 (スペース区切り / 1文字ごと)</option>
                 <option value="space">空白・スペース区切り (「か え る」)</option>
@@ -172,7 +172,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
               <select
                 value={fillMode}
                 onChange={(e) => setFillMode(e.target.value as any)}
-                className="w-full bg-[#2a2a2e] border border-[#3a3a40] rounded px-2 py-1.5 text-[#f0f0f2] focus:border-[#0a84ff] focus:outline-none"
+                className="w-full bg-[#2a2a2e] border border-[#3a3a40] rounded px-2 py-1.5 text-[#f0f0f2] focus:border-[#86efac] focus:outline-none"
               >
                 <option value="all">足りない分は元の歌詞を維持</option>
                 <option value="loop">歌詞を繰り返して全音符に適用 (ループ)</option>
@@ -202,7 +202,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
                         key={note.id}
                         className={`flex flex-col items-center justify-between p-1.5 rounded border text-center w-14 shrink-0 transition ${
                           isChanged
-                            ? 'bg-[#0a84ff]/20 border-[#0a84ff]/80 text-[#2997ff]'
+                            ? 'bg-[#86efac]/20 border-[#86efac]/80 text-[#86efac]'
                             : 'bg-[#2a2a2e] border-[#3a3a40] text-[#9a9aa2]'
                         }`}
                       >
@@ -246,7 +246,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
               type="button"
               onClick={handleApply}
               disabled={parsedTokens.length === 0 || sortedNotes.length === 0}
-              className="px-4 py-1.5 bg-[#0a84ff] hover:bg-[#2997ff] active:bg-[#0071e3] text-white font-bold rounded-lg text-xs flex items-center space-x-1.5 shadow-lg shadow-[#0a84ff]/30 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#0a84ff] transition cursor-pointer"
+              className="px-4 py-1.5 bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] font-bold rounded-lg text-xs flex items-center space-x-1.5 shadow-lg shadow-[#86efac]/25 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#86efac] transition cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>一括適用する</span>

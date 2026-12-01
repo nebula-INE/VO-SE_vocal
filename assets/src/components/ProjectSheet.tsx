@@ -58,7 +58,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
           type="text"
           value={projectName}
           onChange={(e) => onUpdateProjectName(e.target.value)}
-          className="w-full h-9 bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-bold focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+          className="w-full h-9 bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-bold focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
         />
         <div className="flex items-center justify-between text-[11px] text-[var(--vose-text-secondary)] pt-1">
           <div className="flex items-center space-x-1.5">
@@ -68,22 +68,22 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
                 type="number"
                 value={tempo}
                 onChange={(e) => onUpdateTempo(Number(e.target.value) || 120)}
-                className="w-16 h-7 bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded px-1.5 text-[#2997ff] font-mono text-center font-bold focus:border-[#0a84ff] focus:outline-none"
+                className="w-16 h-7 bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded px-1.5 text-[#86efac] font-mono text-center font-bold focus:border-[#86efac] focus:outline-none"
               />
             ) : (
-              <strong className="text-[#2997ff] font-mono">{tempo} BPM</strong>
+              <strong className="text-[#86efac] font-mono">{tempo} BPM</strong>
             )}
           </div>
           {notesCount > 0 && (
-            <span>総ノート数: <strong className="text-[#2997ff] font-mono">{notesCount}</strong></span>
+            <span>総ノート数: <strong className="text-[#86efac] font-mono">{notesCount}</strong></span>
           )}
         </div>
       </div>
 
       {/* Render Voice Section */}
-      <div className="p-3.5 bg-[#0a84ff]/10 border border-[#0a84ff]/40 rounded-xl space-y-2">
+      <div className="p-3.5 bg-[#86efac]/10 border border-[#86efac]/40 rounded-xl space-y-2">
         <div className="flex items-center space-x-2">
-          <Sparkles className="w-4 h-4 text-[#0a84ff]" />
+          <Sparkles className="w-4 h-4 text-[#86efac]" />
           <h4 className="font-bold text-[var(--vose-text-primary)]">WASM 音声レンダリング (Render)</h4>
         </div>
         <p className="text-[11px] text-[var(--vose-text-secondary)]">
@@ -92,7 +92,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
         <button
           onClick={handleRender}
           disabled={renderingActive}
-          className="w-full h-11 bg-[#0a84ff] hover:bg-[#2997ff] active:bg-[#0071e3] text-white font-bold rounded-xl flex items-center justify-center space-x-2 transition shadow-lg shadow-[#0a84ff]/30 cursor-pointer disabled:opacity-40 disabled:cursor-wait disabled:hover:bg-[#0a84ff]"
+          className="w-full h-11 bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] font-bold rounded-xl flex items-center justify-center space-x-2 transition shadow-lg shadow-[#86efac]/25 cursor-pointer disabled:opacity-40 disabled:cursor-wait disabled:hover:bg-[#86efac]"
         >
           {renderingActive ? (
             <>
@@ -103,7 +103,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
             </>
           ) : (
             <>
-              <Sparkles className="w-4 h-4 text-[#ffd60a]" />
+              <Sparkles className="w-4 h-4 text-[#0f1f17]" />
               <span>歌声をWAVレンダリング</span>
             </>
           )}
@@ -113,14 +113,14 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
       {/* Import Formats */}
       <div>
         <h4 className="text-xs font-semibold text-[var(--vose-text-secondary)] mb-2 flex items-center space-x-1.5">
-          <Upload className="w-4 h-4 text-[#0a84ff]" />
+          <Upload className="w-4 h-4 text-[#86efac]" />
           <span>プロジェクト読み込み (Import)</span>
         </h4>
         <button
           onClick={handleImport}
-          className="w-full h-11 bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] active:bg-[var(--vose-bg-elevated)]/80 text-[#2997ff] border border-[var(--vose-border)] rounded-xl flex items-center justify-center space-x-2 transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+          className="w-full h-11 bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] active:bg-[var(--vose-bg-elevated)]/80 text-[#86efac] border border-[var(--vose-border)] rounded-xl flex items-center justify-center space-x-2 transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
         >
-          <Upload className="w-4 h-4 text-[#0a84ff]" />
+          <Upload className="w-4 h-4 text-[#86efac]" />
           <span>VO-SE / UST / VSQX / SVP / MIDI ファイルを開く</span>
         </button>
       </div>
@@ -128,41 +128,41 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
       {/* Export Formats */}
       <div>
         <h4 className="text-xs font-semibold text-[var(--vose-text-secondary)] mb-2 flex items-center space-x-1.5">
-          <Download className="w-4 h-4 text-[#0a84ff]" />
+          <Download className="w-4 h-4 text-[#86efac]" />
           <span>形式を指定して書き出し (Export)</span>
         </h4>
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => handleExport('vose')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[#0a84ff]/50 rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[#86efac]/50 rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
           >
-            <Save className="w-3.5 h-3.5 text-[#0a84ff]" />
+            <Save className="w-3.5 h-3.5 text-[#86efac]" />
             <span>.VOSE (全トラック)</span>
           </button>
           <button
             onClick={() => handleExport('ust')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
           >
-            <FileText className="w-3.5 h-3.5 text-[#0a84ff]" />
+            <FileText className="w-3.5 h-3.5 text-[#86efac]" />
             <span>.UST (UTAU)</span>
           </button>
           <button
             onClick={() => handleExport('vsqx')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
           >
             <FileText className="w-3.5 h-3.5 text-[#bf5af2]" />
             <span>.VSQX (VOCALOID)</span>
           </button>
           <button
             onClick={() => handleExport('svp')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
           >
             <FileText className="w-3.5 h-3.5 text-[#30d158]" />
             <span>.SVP (Synthesizer V)</span>
           </button>
           <button
             onClick={() => handleExport('midi')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
           >
             <Music className="w-3.5 h-3.5 text-[#ff9f0a]" />
             <span>Standard MIDI (.mid)</span>

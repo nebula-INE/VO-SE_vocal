@@ -49,15 +49,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const sectionClass = 'rounded-lg border border-[var(--vose-border)] bg-[var(--vose-bg-panel)] p-2 sm:p-2.5';
   const fieldLabelClass = 'text-[var(--vose-text-secondary)] font-medium block mb-1 text-[11px] sm:text-xs';
-  const inputClass = 'w-full h-9 sm:h-10 bg-[var(--vose-bg-base)] border border-[#3a3a40] rounded-lg px-3 text-[var(--vose-text-primary)] focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]';
-  const compactInputClass = 'w-full h-8 bg-[var(--vose-bg-base)] border border-[#3a3a40] rounded px-2 text-[var(--vose-text-primary)] font-mono text-[11px] focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]';
+  const inputClass = 'w-full h-9 sm:h-10 bg-[var(--vose-bg-base)] border border-[#3a3a40] rounded-lg px-3 text-[var(--vose-text-primary)] focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]';
+  const compactInputClass = 'w-full h-8 bg-[var(--vose-bg-base)] border border-[#3a3a40] rounded px-2 text-[var(--vose-text-primary)] font-mono text-[11px] focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]';
 
   return (
     <div className={`flex flex-col text-xs ${isCompact ? 'space-y-3' : 'space-y-3.5'}`}>
       {/* Header: identity + destructive action */}
       <div className="flex items-center justify-between border-b border-[var(--vose-border)] pb-2 sm:pb-2.5">
         <div className="flex items-center space-x-2 min-w-0">
-          <span className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-md bg-[#0a84ff]/20 border border-[#0a84ff]/50 text-[#2997ff] font-bold font-mono text-xs flex items-center justify-center">
+          <span className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-md bg-[#86efac]/20 border border-[#86efac]/50 text-[#86efac] font-bold font-mono text-xs flex items-center justify-center">
             {getNoteName(selectedNote.noteNum)}
           </span>
           <div className="min-w-0">
@@ -68,7 +68,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
         <button
           onClick={() => onDeleteNote(selectedNote.id)}
-          className="min-w-[36px] min-h-[34px] sm:min-h-[36px] px-2.5 py-1 text-[#ff453a] hover:text-white bg-[#ff453a]/15 hover:bg-[#ff453a]/30 border border-[#ff453a]/40 rounded-lg flex items-center space-x-1 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+          className="min-w-[36px] min-h-[34px] sm:min-h-[36px] px-2.5 py-1 text-[#ff453a] hover:text-white bg-[#ff453a]/15 hover:bg-[#ff453a]/30 border border-[#ff453a]/40 rounded-lg flex items-center space-x-1 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
           title="ノートを削除"
           aria-label="ノートを削除"
         >
@@ -84,7 +84,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <button
               type="button"
               onClick={onOpenBatchLyrics}
-              className="text-[10px] text-[#2997ff] hover:text-[#0a84ff] hover:underline flex items-center gap-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] rounded"
+              className="text-[10px] text-[#86efac] hover:text-[#6ee7b7] hover:underline flex items-center gap-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] rounded"
             >
               <Type className="w-3 h-3" />
               <span>一括入力</span>
@@ -101,7 +101,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <label className={fieldLabelClass}>音高 (Pitch / Note):</label>
           <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
             <input type="number" min="36" max="84" value={selectedNote.noteNum} onChange={(e) => onUpdateNote('noteNum', parseInt(e.target.value) || 60)} className={`${inputClass} font-mono text-center font-bold`} />
-            <div className="h-9 sm:h-10 bg-[var(--vose-bg-elevated)] border border-[#3a3a40] rounded-lg text-[#2997ff] font-mono font-bold flex items-center justify-center text-sm shadow-inner">
+            <div className="h-9 sm:h-10 bg-[var(--vose-bg-elevated)] border border-[#3a3a40] rounded-lg text-[#86efac] font-mono font-bold flex items-center justify-center text-sm shadow-inner">
               {getNoteName(selectedNote.noteNum)}
             </div>
           </div>
@@ -119,9 +119,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="text-[var(--vose-text-secondary)] font-medium">音量強度 (Intensity):</label>
-            <span className="font-mono text-[#2997ff] font-bold">{selectedNote.intensity}</span>
+            <span className="font-mono text-[#86efac] font-bold">{selectedNote.intensity}</span>
           </div>
-          <input type="range" min="0" max="200" value={selectedNote.intensity} onChange={(e) => onUpdateNote('intensity', parseFloat(e.target.value))} className="w-full h-2 accent-[#0a84ff] bg-[var(--vose-bg-elevated)] rounded-lg appearance-none cursor-pointer" aria-label="音量強度" />
+          <input type="range" min="0" max="200" value={selectedNote.intensity} onChange={(e) => onUpdateNote('intensity', parseFloat(e.target.value))} className="w-full h-2 accent-[#86efac] bg-[var(--vose-bg-elevated)] rounded-lg appearance-none cursor-pointer" aria-label="音量強度" />
         </div>
 
         <div>
@@ -132,7 +132,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
       <section className={sectionClass}>
         <label className="text-[#d5d5da] font-medium block mb-2 flex items-center space-x-1">
-          <AudioWaveform className="w-3.5 h-3.5 text-[#0a84ff]" />
+          <AudioWaveform className="w-3.5 h-3.5 text-[#86efac]" />
           <span>ピッチベンド曲線</span>
         </label>
 

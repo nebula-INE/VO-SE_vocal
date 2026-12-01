@@ -65,7 +65,7 @@ export const FloatingLyricInput: React.FC<FloatingLyricInputProps> = ({
     <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm bg-[#1f1f22]/95 backdrop-blur-md border border-[#3a3a40] rounded-2xl shadow-2xl p-3 animate-in fade-in zoom-in-95 duration-150">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center space-x-2">
-          <span className="w-6 h-6 rounded-md bg-[#0a84ff]/20 text-[#2997ff] font-mono font-bold text-xs flex items-center justify-center border border-[#0a84ff]/40">
+          <span className="w-6 h-6 rounded-md bg-[#86efac]/20 text-[#86efac] font-mono font-bold text-xs flex items-center justify-center border border-[#86efac]/40">
             {noteName}
           </span>
           <span className="text-xs font-semibold text-[#f0f0f2]">歌詞 / 音素入力</span>
@@ -100,7 +100,7 @@ export const FloatingLyricInput: React.FC<FloatingLyricInputProps> = ({
           onChange={(e) => setLyric(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="あ"
-          className="flex-1 h-11 bg-[#18181a] border border-[#3a3a40] focus:border-[#0a84ff] rounded-xl px-3 text-[#f0f0f2] font-bold text-base text-center focus:outline-none"
+          className="flex-1 h-11 bg-[#18181a] border border-[#3a3a40] focus:border-[#86efac] rounded-xl px-3 text-[#f0f0f2] font-bold text-base text-center focus:outline-none"
         />
 
         {hasNext && (
@@ -119,7 +119,7 @@ export const FloatingLyricInput: React.FC<FloatingLyricInputProps> = ({
 
         <button
           type="submit"
-          className="w-11 h-11 rounded-xl bg-[#0a84ff] hover:bg-[#2997ff] active:bg-[#0071e3] text-white flex items-center justify-center shrink-0 shadow-md font-bold transition cursor-pointer"
+          className="w-11 h-11 rounded-xl bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] flex items-center justify-center shrink-0 shadow-md font-bold transition cursor-pointer"
           title="確定"
         >
           <Check className="w-5 h-5" />

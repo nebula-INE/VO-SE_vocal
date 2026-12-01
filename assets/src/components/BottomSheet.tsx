@@ -105,7 +105,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="min-w-10 h-10 rounded-lg bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] border border-[var(--vose-border)] flex items-center justify-center transition shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]"
+            className="min-w-10 h-10 rounded-lg bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] border border-[var(--vose-border)] flex items-center justify-center transition shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)]"
             aria-label="閉じる"
             title="閉じる"
           >

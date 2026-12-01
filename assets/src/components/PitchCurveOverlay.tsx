@@ -370,7 +370,7 @@ export default function PitchCurveOverlay({
               <path
                 d={pathD}
                 fill="none"
-                stroke={isSelected ? '#06b6d4' : '#38bdf8'}
+                stroke={isSelected ? '#6ee7b7' : '#a7f3d0'}
                 strokeOpacity={isSelected ? 0.35 : 0.15}
                 strokeWidth={6}
                 vectorEffect="non-scaling-stroke"
@@ -400,7 +400,7 @@ export default function PitchCurveOverlay({
               <path
                 d={pathD}
                 fill="none"
-                stroke={isSelected ? '#0a84ff' : '#0a84ff'}
+                stroke={isSelected ? '#86efac' : '#86efac'}
                 strokeOpacity={isSelected ? 0.35 : 0.15}
                 strokeWidth={isSelected ? 5 : 3}
                 vectorEffect="non-scaling-stroke"
@@ -411,7 +411,7 @@ export default function PitchCurveOverlay({
               <path
                 d={pathD}
                 fill="none"
-                stroke={isSelected ? '#2997ff' : '#5ac8fa'}
+                stroke={isSelected ? '#6ee7b7' : '#a7f3d0'}
                 strokeOpacity={isSelected ? 1 : 0.75}
                 strokeWidth={isSelected ? 2 : 1.2}
                 vectorEffect="non-scaling-stroke"
@@ -500,7 +500,7 @@ export default function PitchCurveOverlay({
               }
               setAddNodePopup(null);
             }}
-            className="bg-[#0a84ff] hover:bg-[#2997ff] active:scale-95 text-white font-bold px-3 py-1.5 rounded-full shadow-2xl border border-white text-[11px] flex items-center space-x-1.5 whitespace-nowrap cursor-pointer transition ring-2 ring-[#0a84ff]/50"
+            className="bg-[#86efac] hover:bg-[#6ee7b7] active:scale-95 text-[#0f1f17] font-bold px-3 py-1.5 rounded-full shadow-2xl border border-[#0f1f17]/20 text-[11px] flex items-center space-x-1.5 whitespace-nowrap cursor-pointer transition ring-2 ring-[#86efac]/50"
           >
             <Plus className="w-3.5 h-3.5 stroke-[3]" />
             <span>ノードを追加 ({addNodePopup.semitone >= 0 ? `+${addNodePopup.semitone.toFixed(2)}` : addNodePopup.semitone.toFixed(2)}st)</span>
@@ -517,7 +517,7 @@ export default function PitchCurveOverlay({
             top: `${activeTooltip.yPx}px`,
           }}
         >
-          <div className="bg-[#1f1f22]/95 border border-[#0a84ff]/60 text-[#2997ff] text-[11px] font-mono px-2 py-1 rounded-md shadow-xl flex items-center space-x-1.5 backdrop-blur-sm">
+          <div className="bg-[#1f1f22]/95 border border-[#86efac]/60 text-[#86efac] text-[11px] font-mono px-2 py-1 rounded-md shadow-xl flex items-center space-x-1.5 backdrop-blur-sm">
             <span className="font-bold text-[#f0f0f2]">
               {activeTooltip.semitone >= 0 ? `+${activeTooltip.semitone.toFixed(2)}` : activeTooltip.semitone.toFixed(2)} st
             </span>

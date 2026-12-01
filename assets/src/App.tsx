@@ -3291,8 +3291,8 @@ export default function App() {
     >
       {/* Drag & Drop Visual Overlay */}
       {isDraggingFile && (
-        <div className="absolute inset-0 z-50 bg-[#18181a]/90 backdrop-blur-sm border-2 border-dashed border-[#0a84ff] flex flex-col items-center justify-center p-8 pointer-events-none animate-in fade-in duration-150">
-          <div className="w-16 h-16 rounded-2xl bg-[#0a84ff]/20 border border-[#0a84ff]/50 flex items-center justify-center mb-4 text-[#0a84ff] shadow-lg shadow-[#0a84ff]/20">
+        <div className="absolute inset-0 z-50 bg-[#18181a]/90 backdrop-blur-sm border-2 border-dashed border-[#86efac] flex flex-col items-center justify-center p-8 pointer-events-none animate-in fade-in duration-150">
+          <div className="w-16 h-16 rounded-2xl bg-[#86efac]/20 border border-[#86efac]/50 flex items-center justify-center mb-4 text-[#86efac] shadow-lg shadow-[#86efac]/20">
             <Upload className="w-8 h-8 animate-bounce" />
           </div>
           <h3 className="text-xl font-bold text-[#f0f0f2] mb-2">ファイルをドロップしてインポート</h3>
@@ -3305,13 +3305,13 @@ export default function App() {
       {/* --- Top Navigation Header --- */}
       <header className="h-14 border-b border-[#3a3a40] bg-[#1f1f22] px-3 sm:px-4 flex items-center justify-between shrink-0 select-none z-30">
         <div className="flex items-center space-x-2 sm:space-x-3">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-[#0a84ff] to-[#0071e3] flex items-center justify-center shadow-lg shadow-[#0a84ff]/20 shrink-0">
-            <Music className="w-5 h-5 text-white" />
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-[#86efac] to-[#6ee7b7] flex items-center justify-center shadow-lg shadow-[#86efac]/20 shrink-0">
+            <Music className="w-5 h-5 text-[#0f1f17]" />
           </div>
           <div>
             <div className="flex items-center space-x-1.5 sm:space-x-2">
               <h1 className="font-bold text-[#f0f0f2] tracking-wide text-sm sm:text-base">VO-SEvocal</h1>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#0a84ff]/20 text-[#2997ff] border border-[#0a84ff]/40">
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40">
                 v1.0.0
               </span>
             </div>
@@ -3329,13 +3329,13 @@ export default function App() {
                 setActiveTab('voicebanks');
               }
             }}
-            className="flex items-center space-x-1.5 text-xs text-[#2997ff] hover:text-white bg-[#2a2a2e] hover:bg-[#34343a] px-2.5 py-1.5 rounded-lg border border-[#3a3a40] transition cursor-pointer"
+            className="flex items-center space-x-1.5 text-xs text-[#86efac] hover:text-[#d1fae5] bg-[#2a2a2e] hover:bg-[#34343a] px-2.5 py-1.5 rounded-lg border border-[#3a3a40] transition cursor-pointer"
             title="UTAU音源ライブラリを開く"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-[#30d158] shrink-0" />
             <span className="text-[#9a9aa2] hidden md:inline">選択音源:</span>
             <span className="truncate max-w-[90px] sm:max-w-[140px] font-semibold text-[#f0f0f2]">{selectedVoicebank}</span>
-            <span className="text-[10px] bg-[#0a84ff]/20 text-[#2997ff] px-1.5 py-0.5 rounded font-mono border border-[#0a84ff]/40 hidden sm:inline">管理</span>
+            <span className="text-[10px] bg-[#86efac]/20 text-[#86efac] px-1.5 py-0.5 rounded font-mono border border-[#86efac]/40 hidden sm:inline">管理</span>
           </button>
         </div>
 
@@ -3347,16 +3347,16 @@ export default function App() {
               {/* Universal Project Import */}
               <button
                 onClick={() => setIsUstImportModalOpen(true)}
-                className="flex items-center space-x-1.5 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#2997ff] hover:text-white px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#3a3a40] shadow-sm"
+                className="flex items-center space-x-1.5 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#3a3a40] shadow-sm"
                 title="対応フォーマット: UST, VSQX, SVP, Standard MIDI"
               >
-                <Upload className="w-3.5 h-3.5 text-[#0a84ff]" />
+                <Upload className="w-3.5 h-3.5 text-[#86efac]" />
                 <span className="font-medium hidden lg:inline">インポート (UST/VSQX/SVP/MIDI)</span>
                 <span className="font-medium lg:hidden">読込</span>
               </button>
 
               {/* UTAU Voicebank Zip Upload */}
-              <label className="flex items-center space-x-1.5 text-xs bg-[#0a84ff] hover:bg-[#2997ff] text-white font-medium px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#0a84ff] shadow-sm shadow-[#0a84ff]/30">
+              <label className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#86efac] shadow-sm shadow-[#86efac]/30">
                 {isUploadingVb ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 <span className="hidden lg:inline">{isUploadingVb ? '音源解凍中...' : 'UTAU音源(.zip) 追加'}</span>
                 <span className="lg:hidden">音源+</span>
@@ -3392,7 +3392,7 @@ export default function App() {
                     }
                   }}
                   defaultValue=""
-                  className="bg-[#18181a] text-[#2997ff] text-xs font-bold rounded px-1.5 py-0.5 border border-[#3a3a40] cursor-pointer focus:outline-none focus:border-[#0a84ff]"
+                  className="bg-[#18181a] text-[#86efac] text-xs font-bold rounded px-1.5 py-0.5 border border-[#3a3a40] cursor-pointer focus:outline-none focus:border-[#86efac]"
                 >
                   <option value="" disabled>形式を選択...</option>
                   <option value="ust">.ust (UTAU)</option>
@@ -3408,7 +3408,7 @@ export default function App() {
           <button
             onClick={handleExportWav}
             disabled={isRenderingWav}
-            className="flex items-center space-x-1.5 text-xs bg-[#0a84ff] hover:bg-[#2997ff] active:bg-[#0071e3] disabled:opacity-40 disabled:cursor-wait disabled:hover:bg-[#0a84ff] text-white font-medium px-2.5 sm:px-3 py-1.5 rounded-md transition shadow-md shadow-[#0a84ff]/30 font-sans cursor-pointer"
+            className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] disabled:opacity-40 disabled:cursor-wait disabled:hover:bg-[#86efac] text-[#0f1f17] font-semibold px-2.5 sm:px-3 py-1.5 rounded-md transition shadow-md shadow-[#86efac]/30 font-sans cursor-pointer"
             title="WAV音声ファイルをレンダリングしてダウンロードします"
           >
             {isRenderingWav ? (
@@ -3437,7 +3437,7 @@ export default function App() {
           {(responsive.isPhone || responsive.isTablet) && (
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="min-w-10 h-10 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] active:bg-[#3a3a40] text-[#f0f0f2] border border-[#3a3a40] transition cursor-pointer flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
+              className="min-w-10 h-10 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] active:bg-[#3a3a40] text-[#f0f0f2] border border-[#3a3a40] transition cursor-pointer flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
               title="メニュー"
               aria-label="メニュー"
               aria-expanded={isMobileMenuOpen}
@@ -3468,50 +3468,50 @@ export default function App() {
             <button
               onClick={() => { setActiveTab('editor'); setIsMobileMenuOpen(false); }}
               className={`w-full p-2.5 rounded-xl flex items-center space-x-3 text-left transition ${
-                activeTab === 'editor' ? 'bg-[#0a84ff]/20 text-[#2997ff] font-bold border border-[#0a84ff]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
+                activeTab === 'editor' ? 'bg-[#86efac]/20 text-[#86efac] font-bold border border-[#86efac]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
               }`}
             >
-              <Sliders className="w-4 h-4 text-[#0a84ff]" />
+              <Sliders className="w-4 h-4 text-[#86efac]" />
               <span>ピアノロール・エディタ</span>
             </button>
 
             <button
               onClick={() => { setActiveTab('voicebanks'); setIsMobileMenuOpen(false); }}
               className={`w-full p-2.5 rounded-xl flex items-center space-x-3 text-left transition ${
-                activeTab === 'voicebanks' ? 'bg-[#0a84ff]/20 text-[#2997ff] font-bold border border-[#0a84ff]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
+                activeTab === 'voicebanks' ? 'bg-[#86efac]/20 text-[#86efac] font-bold border border-[#86efac]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
               }`}
             >
-              <Library className="w-4 h-4 text-[#0a84ff]" />
+              <Library className="w-4 h-4 text-[#86efac]" />
               <span>UTAU音源ライブラリ</span>
             </button>
 
             <button
               onClick={() => { setActiveTab('oto'); setIsMobileMenuOpen(false); }}
               className={`w-full p-2.5 rounded-xl flex items-center space-x-3 text-left transition ${
-                activeTab === 'oto' ? 'bg-[#0a84ff]/20 text-[#2997ff] font-bold border border-[#0a84ff]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
+                activeTab === 'oto' ? 'bg-[#86efac]/20 text-[#86efac] font-bold border border-[#86efac]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
               }`}
             >
-              <Layers className="w-4 h-4 text-[#0a84ff]" />
+              <Layers className="w-4 h-4 text-[#86efac]" />
               <span>音源原音設定 (oto.ini)</span>
             </button>
 
             <button
               onClick={() => { setActiveTab('tests'); setIsMobileMenuOpen(false); }}
               className={`w-full p-2.5 rounded-xl flex items-center space-x-3 text-left transition ${
-                activeTab === 'tests' ? 'bg-[#0a84ff]/20 text-[#2997ff] font-bold border border-[#0a84ff]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
+                activeTab === 'tests' ? 'bg-[#86efac]/20 text-[#86efac] font-bold border border-[#86efac]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
               }`}
             >
-              <Cpu className="w-4 h-4 text-[#0a84ff]" />
+              <Cpu className="w-4 h-4 text-[#86efac]" />
               <span>システム検証・評価</span>
             </button>
 
             <button
               onClick={() => { setActiveTab('desktop'); setIsMobileMenuOpen(false); }}
               className={`w-full p-2.5 rounded-xl flex items-center space-x-3 text-left transition ${
-                activeTab === 'desktop' ? 'bg-[#0a84ff]/20 text-[#2997ff] font-bold border border-[#0a84ff]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
+                activeTab === 'desktop' ? 'bg-[#86efac]/20 text-[#86efac] font-bold border border-[#86efac]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
               }`}
             >
-              <Monitor className="w-4 h-4 text-[#0a84ff]" />
+              <Monitor className="w-4 h-4 text-[#86efac]" />
               <span>Desktop (PySide6) ガイド</span>
             </button>
           </div>
@@ -3526,7 +3526,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('editor')}
               className={`p-2.5 rounded-xl transition flex flex-col items-center space-y-1 cursor-pointer ${
-                activeTab === 'editor' ? 'bg-[#0a84ff]/15 text-[#2997ff] border border-[#0a84ff]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
+                activeTab === 'editor' ? 'bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
               }`}
               title="Piano Roll Editor"
             >
@@ -3537,21 +3537,21 @@ export default function App() {
             <button
               onClick={() => setActiveTab('voicebanks')}
               className={`p-2.5 rounded-xl transition flex flex-col items-center space-y-1 relative cursor-pointer ${
-                activeTab === 'voicebanks' ? 'bg-[#0a84ff]/15 text-[#2997ff] border border-[#0a84ff]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
+                activeTab === 'voicebanks' ? 'bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
               }`}
               title="UTAU Voicebanks Library"
             >
               <Library className="w-5 h-5" />
               <span className="text-[10px]">音源ライブラリ</span>
               {customVoicebanks.length > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#0a84ff] animate-pulse" />
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#86efac] animate-pulse" />
               )}
             </button>
 
             <button
               onClick={() => setActiveTab('oto')}
               className={`p-2.5 rounded-xl transition flex flex-col items-center space-y-1 cursor-pointer ${
-                activeTab === 'oto' ? 'bg-[#0a84ff]/15 text-[#2997ff] border border-[#0a84ff]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
+                activeTab === 'oto' ? 'bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
               }`}
               title="Oto Database & Voicebank"
             >
@@ -3562,7 +3562,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('tests')}
               className={`p-2.5 rounded-xl transition flex flex-col items-center space-y-1 cursor-pointer ${
-                activeTab === 'tests' ? 'bg-[#0a84ff]/15 text-[#2997ff] border border-[#0a84ff]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
+                activeTab === 'tests' ? 'bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
               }`}
               title="System Tests & Evaluation"
             >
@@ -3573,7 +3573,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('desktop')}
               className={`p-2.5 rounded-xl transition flex flex-col items-center space-y-1 cursor-pointer ${
-                activeTab === 'desktop' ? 'bg-[#0a84ff]/15 text-[#2997ff] border border-[#0a84ff]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
+                activeTab === 'desktop' ? 'bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
               }`}
               title="PySide6 Desktop App Info"
             >
@@ -3609,10 +3609,10 @@ export default function App() {
                 <div className="flex min-w-0 flex-1 items-center space-x-2 sm:space-x-3">
                   <button
                     onClick={togglePlay}
-                    className={`hidden lg:flex w-9 h-9 rounded-full items-center justify-center transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1f1f22] ${
+                    className={`hidden lg:flex w-9 h-9 rounded-full items-center justify-center transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1f1f22] ${
                       isPlaying
                         ? 'bg-[#ff9f0a] hover:bg-[#ffb340] text-black'
-                        : 'bg-[#0a84ff] hover:bg-[#2997ff] text-white font-bold'
+                        : 'bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-bold'
                     }`}
                   >
                     {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
@@ -3623,7 +3623,7 @@ export default function App() {
                       setIsPlaying(false);
                       seekToTick(0);
                     }}
-                    className="hidden lg:flex w-8 h-8 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] items-center justify-center transition border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+                    className="hidden lg:flex w-8 h-8 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] items-center justify-center transition border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" />
                   </button>
@@ -3634,7 +3634,7 @@ export default function App() {
                   <div
                     className={`min-w-0 max-w-[min(42vw,22rem)] rounded-md border px-2.5 py-1.5 transition ${
                       isRenderingWav
-                        ? 'bg-[#0a84ff]/10 border-[#0a84ff]/35'
+                        ? 'bg-[#86efac]/10 border-[#86efac]/35'
                         : isPlaying
                           ? 'bg-[#34c759]/10 border-[#34c759]/30'
                           : renderState === 'error'
@@ -3660,7 +3660,7 @@ export default function App() {
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                           isRenderingWav
-                            ? 'bg-[#0a84ff] animate-pulse'
+                            ? 'bg-[#86efac] animate-pulse'
                             : isPlaying
                               ? 'bg-[#34c759] animate-pulse'
                               : renderState === 'error'
@@ -3672,7 +3672,7 @@ export default function App() {
                       />
                       <span className={`text-[10px] font-semibold font-mono truncate ${
                         isRenderingWav
-                          ? 'text-[#2997ff]'
+                          ? 'text-[#86efac]'
                           : isPlaying
                             ? 'text-[#34c759]'
                             : renderState === 'error'
@@ -3698,7 +3698,7 @@ export default function App() {
                     {isRenderingWav && (
                       <div className="mt-1 h-0.5 rounded-full bg-[#2a2a2e] overflow-hidden" aria-hidden="true">
                         <div
-                          className="h-full rounded-full bg-[#0a84ff] transition-[width] duration-200"
+                          className="h-full rounded-full bg-[#86efac] transition-[width] duration-200"
                           style={{ width: `${Math.max(0, Math.min(100, renderProgress?.pct ?? 0))}%` }}
                         />
                       </div>
@@ -3714,7 +3714,7 @@ export default function App() {
                       type="number"
                       value={tempo}
                       onChange={(e) => setTempo(parseFloat(e.target.value) || 120)}
-                      className="w-16 h-8 bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-1 text-[#2997ff] font-mono text-center font-bold focus:outline-none focus:border-[#0a84ff] focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+                      className="w-16 h-8 bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-1 text-[#86efac] font-mono text-center font-bold focus:outline-none focus:border-[#86efac] focus-visible:ring-2 focus-visible:ring-[#86efac]"
                     />
                   </div>
 
@@ -3725,7 +3725,7 @@ export default function App() {
                     <select
                       value={selectedVoicebank}
                       onChange={(e) => setSelectedVoicebank(e.target.value)}
-                      className="h-8 bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-1 text-[#f0f0f2] text-xs font-medium focus:outline-none focus:border-[#0a84ff] focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+                      className="h-8 bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-1 text-[#f0f0f2] text-xs font-medium focus:outline-none focus:border-[#86efac] focus-visible:ring-2 focus-visible:ring-[#86efac]"
                     >
                       <option value="" disabled>音源を選択...</option>
                       {customVoicebanks.map((vb) => (
@@ -3745,12 +3745,12 @@ export default function App() {
                       <button
                         onClick={() => setPianoRollZoomX((prev) => Math.max(1.0, Math.round((prev - 0.25) * 100) / 100))}
                         disabled={pianoRollZoomX <= 1.0}
-                        className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
+                        className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
                         title="時間軸を縮小"
                       >
                         <ZoomOut className="w-3 h-3" />
                       </button>
-                      <span className="font-mono text-[#2997ff] font-bold min-w-[36px] text-center text-[11px]">
+                      <span className="font-mono text-[#86efac] font-bold min-w-[36px] text-center text-[11px]">
                         {Math.round(pianoRollZoomX * 100)}%
                       </span>
                       <button
@@ -3770,12 +3770,12 @@ export default function App() {
                       <button
                         onClick={() => setPianoRollRowHeight((prev) => Math.max(20, prev - 4))}
                         disabled={pianoRollRowHeight <= 20}
-                        className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
+                        className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
                         title="鍵盤高さを縮小"
                       >
                         -
                       </button>
-                      <span className="font-mono text-[#2997ff] font-bold min-w-[28px] text-center text-[11px]">
+                      <span className="font-mono text-[#86efac] font-bold min-w-[28px] text-center text-[11px]">
                         {pianoRollRowHeight}px
                       </span>
                       <button
@@ -3793,7 +3793,7 @@ export default function App() {
                         setPianoRollZoomX(1.0);
                         setPianoRollRowHeight(28);
                       }}
-                      className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#9a9aa2] hover:text-[#f0f0f2] rounded border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
+                      className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#9a9aa2] hover:text-[#f0f0f2] rounded border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
                       title="ズームリセット"
                     >
                       <RotateCcw className="w-3 h-3" />
@@ -3809,7 +3809,7 @@ export default function App() {
                       <button
                         onClick={() => undoNotes()}
                         disabled={noteHistoryRef.current.past.length === 0}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
                         title="元に戻す (⌘/Ctrl+Z)"
                         aria-label="元に戻す (⌘/Ctrl+Z)"
                       >
@@ -3818,7 +3818,7 @@ export default function App() {
                       <button
                         onClick={() => redoNotes()}
                         disabled={noteHistoryRef.current.future.length === 0}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
                         title="やり直す (⌘/Ctrl+Y / ⇧⌘/Ctrl+Z)"
                         aria-label="やり直す (⌘/Ctrl+Y / ⇧⌘/Ctrl+Z)"
                       >
@@ -3835,7 +3835,7 @@ export default function App() {
                       </span>
                       <button
                         onClick={scrollPianoRollToStart}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
                         title="曲頭へスクロール"
                         aria-label="曲頭へスクロール"
                       >
@@ -3843,7 +3843,7 @@ export default function App() {
                       </button>
                       <button
                         onClick={() => scrollPianoRollHorizontal(-300)}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
                         title="左へスクロール"
                         aria-label="左へスクロール"
                       >
@@ -3851,7 +3851,7 @@ export default function App() {
                       </button>
                       <button
                         onClick={() => scrollPianoRollHorizontal(300)}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
                         title="右へスクロール"
                         aria-label="右へスクロール"
                       >
@@ -3859,7 +3859,7 @@ export default function App() {
                       </button>
                       <button
                         onClick={scrollPianoRollToPlayhead}
-                        className="min-w-7 h-7 px-1.5 bg-[#0a84ff]/15 hover:bg-[#0a84ff]/25 border border-[#0a84ff]/40 hover:border-[#0a84ff]/70 text-[#2997ff] rounded text-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#86efac]/15 hover:bg-[#86efac]/25 border border-[#86efac]/40 hover:border-[#86efac]/70 text-[#86efac] rounded text-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
                         title="再生バー位置へスクロール"
                         aria-label="再生バー位置へスクロール"
                       >
@@ -3871,18 +3871,18 @@ export default function App() {
                   <div className="hidden sm:flex items-center space-x-1.5">
                     <button
                       onClick={() => setIsUstImportModalOpen(true)}
-                      className="flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#2997ff] hover:text-white px-2.5 py-1.5 rounded border border-[#3a3a40] transition shadow-sm cursor-pointer"
+                      className="flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded border border-[#3a3a40] transition shadow-sm cursor-pointer"
                       title="UST / VSQX / SVP / MIDI プロジェクトを読み込み"
                     >
-                      <Upload className="w-3.5 h-3.5 text-[#0a84ff]" />
+                      <Upload className="w-3.5 h-3.5 text-[#86efac]" />
                       <span className="hidden lg:inline">UST読込</span>
                     </button>
                     <button
                       onClick={() => setIsBatchLyricModalOpen(true)}
-                      className="flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#2997ff] hover:text-white px-2.5 py-1.5 rounded border border-[#3a3a40] transition shadow-sm cursor-pointer"
+                      className="flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded border border-[#3a3a40] transition shadow-sm cursor-pointer"
                       title="トラック内の全ノートに歌詞を一括で流し込みます"
                     >
-                      <Type className="w-3.5 h-3.5 text-[#0a84ff]" />
+                      <Type className="w-3.5 h-3.5 text-[#86efac]" />
                       <span>歌詞一括</span>
                     </button>
                     <button
@@ -3895,7 +3895,7 @@ export default function App() {
                     </button>
                     <button
                       onClick={addNote}
-                      className="flex items-center space-x-1 text-xs bg-[#0a84ff] hover:bg-[#2997ff] text-white font-medium px-2.5 py-1.5 rounded border border-[#0a84ff] transition shadow-sm cursor-pointer shadow-[#0a84ff]/30"
+                      className="flex items-center space-x-1 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-2.5 py-1.5 rounded border border-[#86efac] transition shadow-sm cursor-pointer shadow-[#86efac]/30"
                       title="ノート追加"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -3913,7 +3913,7 @@ export default function App() {
                       onClick={() => setIsInspectorOpen(!isInspectorOpen)}
                       className={`p-1.5 rounded-lg border transition cursor-pointer ${
                         isInspectorOpen
-                          ? 'bg-[#0a84ff]/20 text-[#2997ff] border-[#0a84ff]/50'
+                          ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]/50'
                           : 'bg-[#2a2a2e] text-[#9a9aa2] hover:text-[#f0f0f2] border-[#3a3a40]'
                       }`}
                       title={isInspectorOpen ? 'Inspector パネルを隠す' : 'Inspector パネルを表示'}
@@ -3941,7 +3941,7 @@ export default function App() {
                             onClick={() => playVocalNote(midiNum, selectedNote?.lyric || 'あ', 0.5)}
                             onTouchStart={() => playVocalNote(midiNum, selectedNote?.lyric || 'あ', 0.5)}
                             style={{ height: `${pianoRollRowHeight}px` }}
-                            className={`border-b flex items-center justify-between px-1.5 sm:px-2 text-[9px] sm:text-[10px] font-mono cursor-pointer transition select-none active:bg-[#0a84ff] shrink-0 ${
+                            className={`border-b flex items-center justify-between px-1.5 sm:px-2 text-[9px] sm:text-[10px] font-mono cursor-pointer transition select-none active:bg-[#86efac] active:text-[#0f1f17] shrink-0 ${
                               isBlack
                                 ? 'bg-[#18181a] text-[#9a9aa2] border-[#2a2a2e] hover:bg-[#222226]'
                                 : 'bg-[#2a2a2e] text-[#f0f0f2] border-[#3a3a40] hover:bg-[#34343a]'
@@ -4099,7 +4099,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={addNote}
-                                className="mt-3 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#0a84ff] hover:bg-[#2997ff] text-white text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--vose-bg-panel)]"
+                                className="mt-3 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--vose-bg-panel)]"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 ノートを追加
@@ -4485,13 +4485,13 @@ shadow border gpu-accelerated group select-none touch-none ${
               <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-[#3a3a40] pb-5 gap-4">
                 <div>
                   <div className="flex items-center space-x-3">
-                    <div className="p-2.5 rounded-xl bg-[#0a84ff] text-white shadow-lg shadow-[#0a84ff]/20">
+                    <div className="p-2.5 rounded-xl bg-[#86efac] text-[#0f1f17] shadow-lg shadow-[#86efac]/20">
                       <Library className="w-6 h-6" />
                     </div>
                     <div>
                       <h2 className="text-xl font-bold text-[#f0f0f2] tracking-wide flex items-center space-x-2">
                         <span>UTAU 音源ライブラリ・マネージャー</span>
-                        <span className="text-xs font-mono font-normal px-2.5 py-0.5 rounded-full bg-[#0a84ff]/15 text-[#2997ff] border border-[#0a84ff]/40">
+                        <span className="text-xs font-mono font-normal px-2.5 py-0.5 rounded-full bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40">
                           {customVoicebanks.length} 個の音源が利用可能
                         </span>
                       </h2>
@@ -4510,7 +4510,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                       placeholder="音源名で検索..."
                       value={vbSearchQuery}
                       onChange={(e) => setVbSearchQuery(e.target.value)}
-                      className="pl-9 pr-4 py-1.5 bg-[#1f1f22] border border-[#3a3a40] rounded-lg text-xs text-[#f0f0f2] placeholder-[#9a9aa2] focus:outline-none focus:border-[#0a84ff] w-48 sm:w-60"
+                      className="pl-9 pr-4 py-1.5 bg-[#1f1f22] border border-[#3a3a40] rounded-lg text-xs text-[#f0f0f2] placeholder-[#9a9aa2] focus:outline-none focus:border-[#86efac] w-48 sm:w-60"
                     />
                   </div>
 
@@ -4521,7 +4521,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                         onClick={() => setVbCategoryFilter(key)}
                         className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
                           vbCategoryFilter === key
-                            ? 'bg-[#0a84ff]/20 text-[#2997ff] border border-[#0a84ff]/50'
+                            ? 'bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/50'
                             : 'text-[#9a9aa2] hover:text-[#f0f0f2] border border-transparent'
                         }`}
                       >
@@ -4538,14 +4538,14 @@ shadow border gpu-accelerated group select-none touch-none ${
                     className="flex items-center space-x-1.5 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] px-3 py-2 rounded-lg border border-[#3a3a40] transition cursor-pointer"
                     title="音源ライブラリの最新状態を取得"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#0a84ff]" />
+                    <RefreshCw className="w-3.5 h-3.5 text-[#86efac]" />
                     <span>更新</span>
                   </button>
 
                   {isUploadingVb ? (
                     <div className="flex items-center gap-2">
-                      <div className="flex items-center space-x-2 text-xs bg-[#1f1f22] border border-[#0a84ff]/50 text-[#2997ff] font-semibold px-3 py-2 rounded-lg shadow-sm">
-                        <Loader2 className="w-4 h-4 animate-spin text-[#0a84ff]" />
+                      <div className="flex items-center space-x-2 text-xs bg-[#1f1f22] border border-[#86efac]/50 text-[#86efac] font-semibold px-3 py-2 rounded-lg shadow-sm">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#86efac]" />
                         <span>アップロード中 ({uploadProgress}%)</span>
                       </div>
                       <button
@@ -4558,7 +4558,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                       </button>
                     </div>
                   ) : (
-                    <label className="flex items-center space-x-2 text-xs bg-[#0a84ff] hover:bg-[#2997ff] text-white font-semibold px-4 py-2 rounded-lg cursor-pointer transition shadow-lg shadow-[#0a84ff]/30">
+                    <label className="flex items-center space-x-2 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-4 py-2 rounded-lg cursor-pointer transition shadow-lg shadow-[#86efac]/30">
                       <Upload className="w-4 h-4" />
                       <span>UTAU音源(.zip) 追加</span>
                       <input ref={fileInputRef1} type="file" accept=".zip,application/zip,application/x-zip,application/x-zip-compressed,multipart/x-zip,application/octet-stream" onChange={handleVoicebankZipUpload} className="hidden" />
@@ -4570,12 +4570,12 @@ shadow border gpu-accelerated group select-none touch-none ${
               {/* Status Overview Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-4 flex items-center space-x-4 shadow-sm">
-                  <div className="p-3 bg-[#0a84ff]/15 rounded-lg border border-[#0a84ff]/30 text-[#0a84ff]">
+                  <div className="p-3 bg-[#86efac]/15 rounded-lg border border-[#86efac]/30 text-[#86efac]">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
                   <div>
                     <div className="text-[11px] text-[#9a9aa2] font-medium">現在選択中のアクティブ音源</div>
-                    <div className="text-sm font-bold text-[#2997ff] truncate max-w-[180px]">{selectedVoicebank || '未設定'}</div>
+                    <div className="text-sm font-bold text-[#86efac] truncate max-w-[180px]">{selectedVoicebank || '未設定'}</div>
                     <div className={`text-[10px] font-mono mt-0.5 ${selectedVoicebank ? 'text-[#34c759]' : 'text-[#ff9f0a]'}`}>
                       {selectedVoicebank ? '● 合成可能・準備完了' : '○ 音源ZIPを追加してください'}
                     </div>
@@ -4583,7 +4583,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 </div>
 
                 <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-4 flex items-center space-x-4 shadow-sm">
-                  <div className="p-3 bg-[#0a84ff]/15 rounded-lg border border-[#0a84ff]/30 text-[#0a84ff]">
+                  <div className="p-3 bg-[#86efac]/15 rounded-lg border border-[#86efac]/30 text-[#86efac]">
                     <HardDrive className="w-6 h-6" />
                   </div>
                   <div>
@@ -4611,7 +4611,7 @@ shadow border gpu-accelerated group select-none touch-none ${
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-[#f0f0f2] uppercase tracking-wider flex items-center space-x-2">
-                    <HardDrive className="w-4 h-4 text-[#0a84ff]" />
+                    <HardDrive className="w-4 h-4 text-[#86efac]" />
                     <span>登録済みUTAU音源一覧</span>
                   </h3>
                   <span className="text-xs text-[#9a9aa2] font-mono">
@@ -4622,7 +4622,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 {customVoicebanks.length === 0 ? (
                   <div className="bg-[#1f1f22] border border-dashed border-[#3a3a40] rounded-2xl p-10 text-center flex flex-col items-center justify-center space-y-4">
                     <div className="w-16 h-16 rounded-full bg-[#2a2a2e] flex items-center justify-center text-[#9a9aa2]">
-                      <HardDrive className="w-8 h-8 text-[#0a84ff]" />
+                      <HardDrive className="w-8 h-8 text-[#86efac]" />
                     </div>
                     <div className="max-w-md">
                       <h4 className="text-base font-bold text-[#f0f0f2]">音源が登録されていません</h4>
@@ -4630,7 +4630,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                         UTAU音源（単独音・連続音・VCV）のZIPファイルをアップロードしてください。自動で展開され、oto.iniの原音設定がインデックスされます。
                       </p>
                     </div>
-                    <label className="flex items-center space-x-2 text-xs bg-[#0a84ff] hover:bg-[#2997ff] text-white font-semibold px-5 py-2.5 rounded-xl cursor-pointer transition shadow-lg shadow-[#0a84ff]/30">
+                    <label className="flex items-center space-x-2 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-5 py-2.5 rounded-xl cursor-pointer transition shadow-lg shadow-[#86efac]/30">
                       <Upload className="w-4 h-4" />
                       <span>UTAU音源(.zip)をアップロード</span>
                       <input ref={fileInputRef2} type="file" accept=".zip,application/zip,application/x-zip,application/x-zip-compressed,multipart/x-zip,application/octet-stream" onChange={handleVoicebankZipUpload} className="hidden" />
@@ -4655,7 +4655,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                           key={vb.name}
                           className={`bg-[#1f1f22] rounded-xl border p-4 transition-all flex flex-col justify-between space-y-4 relative ${
                             isSelected
-                              ? 'border-[#0a84ff] bg-[#0a84ff]/10 shadow-lg shadow-[#0a84ff]/10 ring-1 ring-[#0a84ff]/40'
+                              ? 'border-[#86efac] bg-[#86efac]/10 shadow-lg shadow-[#86efac]/10 ring-1 ring-[#86efac]/40'
                               : 'border-[#3a3a40] hover:border-[#4a4a52]'
                           }`}
                         >
@@ -4685,7 +4685,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                             <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] font-mono bg-[#18181a] p-2.5 rounded-lg border border-[#3a3a40]">
                               <div>
                                 <span className="text-[#9a9aa2]">方式:</span>{' '}
-                                <span className="text-[#2997ff] font-bold">{vb.hasVcv ? '連続音 (VCV)' : '単独音 (CV)'}</span>
+                                <span className="text-[#86efac] font-bold">{vb.hasVcv ? '連続音 (VCV)' : '単独音 (CV)'}</span>
                               </div>
                               <div>
                                 <span className="text-[#9a9aa2]">原音数:</span>{' '}
@@ -4698,7 +4698,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                                     <button
                                       key={vowel}
                                       onClick={() => playSampleAudio(vb.name, vowel, 60, 0.8)}
-                                      className="px-1.5 py-0.5 bg-[#2a2a2e] hover:bg-[#0a84ff] text-[#2997ff] hover:text-white rounded text-[10px] font-bold transition border border-[#3a3a40]"
+                                      className="px-1.5 py-0.5 bg-[#2a2a2e] hover:bg-[#86efac] text-[#86efac] hover:text-[#0f1f17] rounded text-[10px] font-bold transition border border-[#3a3a40]"
                                     >
                                       {vowel}
                                     </button>
@@ -4730,7 +4730,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                               className="px-3 py-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded-lg text-xs font-medium transition border border-[#3a3a40] flex items-center space-x-1"
                               title="原音設定 (oto.ini) インスペクタを開く"
                             >
-                              <Layers className="w-3.5 h-3.5 text-[#0a84ff]" />
+                              <Layers className="w-3.5 h-3.5 text-[#86efac]" />
                               <span>原音設定</span>
                             </button>
 
@@ -4756,7 +4756,7 @@ shadow border gpu-accelerated group select-none touch-none ${
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#3a3a40] pb-4 gap-4">
                 <div>
                   <h2 className="text-lg font-bold text-[#f0f0f2] flex items-center space-x-2">
-                    <Layers className="w-5 h-5 text-[#0a84ff]" />
+                    <Layers className="w-5 h-5 text-[#86efac]" />
                     <span>UTAU 原音設定 (Oto Database Inspector)</span>
                   </h2>
                   <p className="text-xs text-[#9a9aa2] mt-1">
@@ -4767,8 +4767,8 @@ shadow border gpu-accelerated group select-none touch-none ${
                 <div className="flex items-center space-x-3">
                   {isUploadingVb ? (
                     <div className="flex items-center gap-2">
-                      <div className="flex items-center space-x-2 text-xs bg-[#1f1f22] border border-[#0a84ff]/50 text-[#2997ff] font-medium px-3 py-2 rounded-lg shadow-sm">
-                        <Loader2 className="w-4 h-4 animate-spin text-[#0a84ff]" />
+                      <div className="flex items-center space-x-2 text-xs bg-[#1f1f22] border border-[#86efac]/50 text-[#86efac] font-medium px-3 py-2 rounded-lg shadow-sm">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#86efac]" />
                         <span>アップロード中 ({uploadProgress}%)</span>
                       </div>
                       <button
@@ -4781,7 +4781,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                       </button>
                     </div>
                   ) : (
-                    <label className="flex items-center space-x-1.5 text-xs bg-[#0a84ff] hover:bg-[#2997ff] text-white font-medium px-3.5 py-2 rounded-lg cursor-pointer transition shadow-md shadow-[#0a84ff]/30">
+                    <label className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-3.5 py-2 rounded-lg cursor-pointer transition shadow-md shadow-[#86efac]/30">
                       <Upload className="w-4 h-4" />
                       <span>UTAU音源(.zip) アップロード</span>
                       <input ref={fileInputRef2} type="file" accept=".zip" onChange={handleVoicebankZipUpload} className="hidden" />
@@ -4794,7 +4794,7 @@ shadow border gpu-accelerated group select-none touch-none ${
               <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-4 flex flex-col space-y-4 shadow-lg">
                 <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div className="flex items-center space-x-3">
-                    <div className="p-3 bg-[#0a84ff]/15 rounded-lg border border-[#0a84ff]/30 text-[#0a84ff] relative">
+                    <div className="p-3 bg-[#86efac]/15 rounded-lg border border-[#86efac]/30 text-[#86efac] relative">
                       <AudioWaveform className="w-6 h-6" />
                       <span className="absolute -top-1 -right-1 w-3 h-3 bg-[#34c759] rounded-full border-2 border-[#1f1f22] animate-pulse" />
                     </div>
@@ -4804,7 +4804,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                         <select
                           value={selectedVoicebank}
                           onChange={(e) => setSelectedVoicebank(e.target.value)}
-                          className="bg-[#18181a] border border-[#3a3a40] text-[#2997ff] font-bold rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-[#0a84ff] shadow-inner"
+                          className="bg-[#18181a] border border-[#3a3a40] text-[#86efac] font-bold rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-[#86efac] shadow-inner"
                         >
                           <option value="" disabled>音源を選択...</option>
                           {customVoicebanks.map((vb) => (
@@ -4845,12 +4845,12 @@ shadow border gpu-accelerated group select-none touch-none ${
                     {/* Live WAV Sample Test buttons */}
                     {customVoicebanks.some((v) => v.name === selectedVoicebank) && (
                       <div className="flex items-center space-x-1.5 bg-[#18181a] p-1.5 rounded-lg border border-[#3a3a40]">
-                        <span className="text-[10px] text-[#0a84ff] font-bold px-1">生WAVテスト試聴:</span>
+                        <span className="text-[10px] text-[#86efac] font-bold px-1">生WAVテスト試聴:</span>
                         {['あ', 'い', 'う', 'え', 'お'].map((vowel) => (
                           <button
                             key={vowel}
                             onClick={() => playSampleAudio(selectedVoicebank, vowel, 60, 1.0, true)}
-                            className="px-2 py-1 bg-[#2a2a2e] hover:bg-[#0a84ff] text-[#2997ff] hover:text-white rounded text-xs font-bold transition border border-[#3a3a40] flex items-center space-x-1"
+                            className="px-2 py-1 bg-[#2a2a2e] hover:bg-[#86efac] text-[#86efac] hover:text-[#0f1f17] rounded text-xs font-bold transition border border-[#3a3a40] flex items-center space-x-1"
                           >
                             <Play className="w-2.5 h-2.5 fill-current" />
                             <span>{vowel}</span>
@@ -4865,7 +4865,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                         placeholder="エイリアス検索 (例: あ, a い, - か)..."
                         value={selectedAliasSearch}
                         onChange={(e) => setSelectedAliasSearch(e.target.value)}
-                        className="bg-[#18181a] border border-[#3a3a40] rounded-lg px-3 py-1.5 text-[#f0f0f2] placeholder-[#9a9aa2] w-52 focus:outline-none focus:border-[#0a84ff]"
+                        className="bg-[#18181a] border border-[#3a3a40] rounded-lg px-3 py-1.5 text-[#f0f0f2] placeholder-[#9a9aa2] w-52 focus:outline-none focus:border-[#86efac]"
                       />
                     </div>
                   </div>
@@ -4873,17 +4873,17 @@ shadow border gpu-accelerated group select-none touch-none ${
 
                 {/* Upload & Unzip Progress Indicator */}
                 {(isUploadingVb || uploadProgress > 0) && (
-                  <div className="bg-[#18181a] rounded-xl p-3 border border-[#0a84ff]/40 space-y-2 animate-pulse">
+                  <div className="bg-[#18181a] rounded-xl p-3 border border-[#86efac]/40 space-y-2 animate-pulse">
                     <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-[#2997ff] font-bold flex items-center space-x-2">
-                        <Loader2 className="w-3.5 h-3.5 text-[#0a84ff] animate-spin" />
+                      <span className="text-[#86efac] font-bold flex items-center space-x-2">
+                        <Loader2 className="w-3.5 h-3.5 text-[#86efac] animate-spin" />
                         <span>UTAU音源ZIP転送 & 解凍・パース進行中</span>
                       </span>
                       <span className="text-[#34c759] font-bold text-sm">{uploadProgress}%</span>
                     </div>
                     <div className="w-full bg-[#2a2a2e] rounded-full h-2.5 overflow-hidden border border-[#3a3a40] p-0.5">
                       <div
-                        className="bg-gradient-to-r from-[#0a84ff] to-[#34c759] h-full rounded-full transition-all duration-300"
+                        className="bg-gradient-to-r from-[#86efac] to-[#34c759] h-full rounded-full transition-all duration-300"
                         style={{ width: `${Math.max(5, uploadProgress)}%` }}
                       />
                     </div>
@@ -4896,7 +4896,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                   <h3 className="text-sm font-semibold text-[#f0f0f2] flex items-center justify-between">
                     <span>原音パラメータ設定 (Oto Parameters)</span>
                     {selectedOtoEntry && (
-                      <span className="text-xs font-mono text-[#2997ff] bg-[#0a84ff]/15 border border-[#0a84ff]/40 px-2 py-0.5 rounded">
+                      <span className="text-xs font-mono text-[#86efac] bg-[#86efac]/15 border border-[#86efac]/40 px-2 py-0.5 rounded">
                         {selectedOtoEntry.alias} ({selectedOtoEntry.filename})
                       </span>
                     )}
@@ -4906,7 +4906,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                     <div>
                       <div className="flex justify-between mb-1">
                         <span className="text-[#9a9aa2]">オフセット (Offset ms):</span>
-                        <span className="text-[#2997ff] font-mono">{otoOffset} ms</span>
+                        <span className="text-[#86efac] font-mono">{otoOffset} ms</span>
                       </div>
                       <input
                         type="range"
@@ -4914,14 +4914,14 @@ shadow border gpu-accelerated group select-none touch-none ${
                         max="200"
                         value={otoOffset}
                         onChange={(e) => setOtoOffset(Number(e.target.value))}
-                        className="w-full accent-[#0a84ff]"
+                        className="w-full accent-[#86efac]"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between mb-1">
                         <span className="text-[#9a9aa2]">オーバーラップ (Overlap ms):</span>
-                        <span className="text-[#2997ff] font-mono">{otoOverlap} ms</span>
+                        <span className="text-[#86efac] font-mono">{otoOverlap} ms</span>
                       </div>
                       <input
                         type="range"
@@ -4929,14 +4929,14 @@ shadow border gpu-accelerated group select-none touch-none ${
                         max="100"
                         value={otoOverlap}
                         onChange={(e) => setOtoOverlap(Number(e.target.value))}
-                        className="w-full accent-[#0a84ff]"
+                        className="w-full accent-[#86efac]"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between mb-1">
                         <span className="text-[#9a9aa2]">先行発声 (Preutterance ms):</span>
-                        <span className="text-[#2997ff] font-mono">{otoPreutterance} ms</span>
+                        <span className="text-[#86efac] font-mono">{otoPreutterance} ms</span>
                       </div>
                       <input
                         type="range"
@@ -4944,14 +4944,14 @@ shadow border gpu-accelerated group select-none touch-none ${
                         max="150"
                         value={otoPreutterance}
                         onChange={(e) => setOtoPreutterance(Number(e.target.value))}
-                        className="w-full accent-[#0a84ff]"
+                        className="w-full accent-[#86efac]"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between mb-1">
                         <span className="text-[#9a9aa2]">ブランク (Cutoff ms):</span>
-                        <span className="text-[#2997ff] font-mono">{otoBlank} ms</span>
+                        <span className="text-[#86efac] font-mono">{otoBlank} ms</span>
                       </div>
                       <input
                         type="range"
@@ -4959,14 +4959,14 @@ shadow border gpu-accelerated group select-none touch-none ${
                         max="300"
                         value={otoBlank}
                         onChange={(e) => setOtoBlank(Number(e.target.value))}
-                        className="w-full accent-[#0a84ff]"
+                        className="w-full accent-[#86efac]"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between mb-1">
                         <span className="text-[#9a9aa2]">固定範囲 (Consonant Velocity):</span>
-                        <span className="text-[#2997ff] font-mono">{otoConsonant} ms</span>
+                        <span className="text-[#86efac] font-mono">{otoConsonant} ms</span>
                       </div>
                       <input
                         type="range"
@@ -4974,14 +4974,14 @@ shadow border gpu-accelerated group select-none touch-none ${
                         max="200"
                         value={otoConsonant}
                         onChange={(e) => setOtoConsonant(Number(e.target.value))}
-                        className="w-full accent-[#0a84ff]"
+                        className="w-full accent-[#86efac]"
                       />
                     </div>
 
                     <div className="pt-2 flex space-x-2">
                       <button
                         onClick={() => playVocalNote(60, selectedOtoEntry?.alias || 'あ', 0.8)}
-                        className="flex-1 bg-[#0a84ff] hover:bg-[#2997ff] text-white font-medium py-2 rounded-lg transition text-center flex items-center justify-center space-x-1.5 shadow"
+                        className="flex-1 bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold py-2 rounded-lg transition text-center flex items-center justify-center space-x-1.5 shadow"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>原音パラメータ テスト再生</span>
@@ -4999,7 +4999,7 @@ shadow border gpu-accelerated group select-none touch-none ${
 
                     <div className="h-40 bg-[#18181a] border border-[#3a3a40] rounded-lg relative overflow-hidden flex items-center justify-center p-4">
                       {/* Envelope SVG lines */}
-                      <svg className="w-full h-full text-[#0a84ff] stroke-current fill-none stroke-2" viewBox="0 0 300 100">
+                      <svg className="w-full h-full text-[#86efac] stroke-current fill-none stroke-2" viewBox="0 0 300 100">
                         <path d="M 10 90 L 40 20 L 120 20 L 260 90" />
                         <line x1="40" y1="0" x2="40" y2="100" className="stroke-[#ff453a] stroke-1 stroke-dasharray-2" />
                         <line x1="80" y1="0" x2="80" y2="100" className="stroke-[#ff9f0a] stroke-1 stroke-dasharray-2" />
@@ -5014,7 +5014,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                   </div>
 
                   <div className="text-xs text-[#9a9aa2] bg-[#18181a] p-3 rounded-lg border border-[#3a3a40] mt-4">
-                    <span className="text-[#0a84ff] font-bold">ヒント:</span> ZIP形式でアップロードされた UTAU
+                    <span className="text-[#86efac] font-bold">ヒント:</span> ZIP形式でアップロードされた UTAU
                     音源は自動的に解凍され、<code className="text-[#f0f0f2] font-mono">oto.ini</code> が Shift-JIS / UTF-8
                     両対応で全サブフォルダ再帰ロードされます。
                   </div>
@@ -5027,7 +5027,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                   <div>
                     <h3 className="text-sm font-semibold text-[#f0f0f2] flex items-center space-x-2">
                       <span>ロード済み oto.ini エントリ一覧</span>
-                      {isLoadingDetails && <Loader2 className="w-3.5 h-3.5 text-[#0a84ff] animate-spin" />}
+                      {isLoadingDetails && <Loader2 className="w-3.5 h-3.5 text-[#86efac] animate-spin" />}
                     </h3>
                     <p className="text-[11px] text-[#9a9aa2] mt-0.5">
                       クリックでパラメータを編集、または「▶ 試聴」で音源の実WAVサンプル音声を試聴できます。
@@ -5081,10 +5081,10 @@ shadow border gpu-accelerated group select-none touch-none ${
                                 if (entry.fixed_range !== undefined) setOtoConsonant(Math.round(entry.fixed_range));
                               }}
                               className={`hover:bg-[#2a2a2e] transition cursor-pointer ${
-                                selectedOtoEntry?.alias === entry.alias ? 'bg-[#0a84ff]/15 text-[#2997ff]' : ''
+                                selectedOtoEntry?.alias === entry.alias ? 'bg-[#86efac]/15 text-[#86efac]' : ''
                               }`}
                             >
-                              <td className="py-2 px-3 font-bold text-[#0a84ff] flex items-center space-x-1.5">
+                              <td className="py-2 px-3 font-bold text-[#86efac] flex items-center space-x-1.5">
                                 <span>{entry.alias}</span>
                               </td>
                               <td className="py-2 px-3 text-[#9a9aa2]">{entry.filename}</td>
@@ -5113,7 +5113,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                                   className={`px-2.5 py-1 rounded text-xs font-sans font-medium transition flex items-center space-x-1 ml-auto ${
                                     isThisPlaying
                                       ? 'bg-[#34c759] text-white animate-pulse'
-                                      : 'bg-[#2a2a2e] hover:bg-[#0a84ff] text-[#2997ff] hover:text-white border border-[#3a3a40]'
+                                      : 'bg-[#2a2a2e] hover:bg-[#86efac] text-[#86efac] hover:text-[#0f1f17] border border-[#3a3a40]'
                                   }`}
                                   title="実WAVサンプルの再生"
                                 >
@@ -5145,7 +5145,7 @@ shadow border gpu-accelerated group select-none touch-none ${
               <div className="flex items-center justify-between border-b border-[#3a3a40] pb-4">
                 <div>
                   <h2 className="text-lg font-bold text-[#f0f0f2] flex items-center space-x-2">
-                    <Cpu className="w-5 h-5 text-[#0a84ff]" />
+                    <Cpu className="w-5 h-5 text-[#86efac]" />
                     <span>システム統合テスト & コード評価 (System Verification)</span>
                   </h2>
                   <p className="text-xs text-[#9a9aa2] mt-1">Pythonバックエンド、USTパーサー、 timelineモジュールの動作検証</p>
@@ -5154,7 +5154,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 <button
                   onClick={handleRunTests}
                   disabled={isRunningTests}
-                  className="flex items-center space-x-2 bg-[#0a84ff] hover:bg-[#2997ff] text-white text-xs font-semibold px-4 py-2 rounded-lg transition shadow-md disabled:opacity-40 disabled:cursor-wait cursor-pointer"
+                  className="flex items-center space-x-2 bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] text-xs font-semibold px-4 py-2 rounded-lg transition shadow-md disabled:opacity-40 disabled:cursor-wait cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${isRunningTests ? 'animate-spin' : ''}`} />
                   <span>{isRunningTests ? 'テスト実行中...' : 'テスト実行 (python -m unittest)'}</span>
@@ -5217,7 +5217,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                   <div className="space-y-2 text-xs">
                     <div className="flex justify-between py-1.5 border-b border-[#3a3a40]">
                       <span className="text-[#9a9aa2]">エントリポイント:</span>
-                      <span className="text-[#2997ff] font-mono font-bold">{pyStatus?.desktopEntryPoint || 'main.py'}</span>
+                      <span className="text-[#86efac] font-mono font-bold">{pyStatus?.desktopEntryPoint || 'main.py'}</span>
                     </div>
                     <div className="flex justify-between py-1.5 border-b border-[#3a3a40]">
                       <span className="text-[#9a9aa2]">Python バージョン:</span>
@@ -5229,7 +5229,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                     </div>
                     <div className="flex justify-between py-1.5">
                       <span className="text-[#9a9aa2]">動作モード:</span>
-                      <span className="text-[#2997ff] font-medium">{pyStatus?.mode || 'Dual (Web + PySide6)'}</span>
+                      <span className="text-[#86efac] font-medium">{pyStatus?.mode || 'Dual (Web + PySide6)'}</span>
                     </div>
                   </div>
                 </div>
@@ -5239,7 +5239,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                   <p className="text-xs text-[#9a9aa2]">
                     デスクトップ環境 (Windows / Mac / Linux) でネイティブ PySide6 GUI アプリケーションを直接起動する場合:
                   </p>
-                  <pre className="bg-[#18181a] p-3 rounded-lg text-xs font-mono text-[#2997ff] border border-[#3a3a40]">
+                  <pre className="bg-[#18181a] p-3 rounded-lg text-xs font-mono text-[#86efac] border border-[#3a3a40]">
                     python3 main.py
                   </pre>
                   <p className="text-xs text-[#9a9aa2]">
@@ -5263,7 +5263,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 ? 'bg-[#1f1f22]/95 border-[#ff453a]/80 text-[#ff453a] shadow-black/60'
                 : toast.type === 'warning'
                 ? 'bg-[#1f1f22]/95 border-[#ff9f0a]/80 text-[#ff9f0a] shadow-black/60'
-                : 'bg-[#1f1f22]/95 border-[#0a84ff]/80 text-[#2997ff] shadow-black/60'
+                : 'bg-[#1f1f22]/95 border-[#86efac]/80 text-[#86efac] shadow-black/60'
             }`}
           >
             <div className="flex items-start space-x-3">
@@ -5271,13 +5271,13 @@ shadow border gpu-accelerated group select-none touch-none ${
                 {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-[#34c759]" />}
                 {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-[#ff453a]" />}
                 {toast.type === 'warning' && <ShieldAlert className="w-5 h-5 text-[#ff9f0a]" />}
-                {toast.type === 'info' && <Loader2 className="w-5 h-5 text-[#0a84ff] animate-spin" />}
+                {toast.type === 'info' && <Loader2 className="w-5 h-5 text-[#86efac] animate-spin" />}
               </div>
               <div className="flex-1 min-w-0">
                 <h4 className="font-bold text-xs text-[#f0f0f2] flex items-center justify-between gap-2">
                   <span className="truncate">{toast.title}</span>
                   {uploadProgress > 0 && uploadProgress < 100 && (
-                    <span className="font-mono text-[#2997ff] font-bold ml-2 text-[11px]">
+                    <span className="font-mono text-[#86efac] font-bold ml-2 text-[11px]">
                       {uploadProgress}%
                     </span>
                   )}
@@ -5293,7 +5293,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 onClick={() => setToast(null)}
                 aria-label="通知を閉じる"
                 title="通知を閉じる"
-                className="shrink-0 p-1 rounded-md hover:bg-[#2a2a2e] text-[#9a9aa2] hover:text-[#f0f0f2] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+                className="shrink-0 p-1 rounded-md hover:bg-[#2a2a2e] text-[#9a9aa2] hover:text-[#f0f0f2] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -5304,7 +5304,7 @@ shadow border gpu-accelerated group select-none touch-none ${
               <div className="w-full bg-[#18181a] rounded-full h-2 overflow-hidden border border-[#3a3a40] p-0.5">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    uploadProgress >= 100 ? 'bg-[#34c759]' : 'bg-[#0a84ff]'
+                    uploadProgress >= 100 ? 'bg-[#34c759]' : 'bg-[#86efac]'
                   }`}
                   style={{ width: `${uploadProgress}%` }}
                 />
@@ -5315,14 +5315,14 @@ shadow border gpu-accelerated group select-none touch-none ${
             {isRenderingWav && renderProgress && (
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-[11px] font-mono">
-                  <span className="text-[#2997ff] font-bold">進捗: {renderProgress.pct}%</span>
+                  <span className="text-[#86efac] font-bold">進捗: {renderProgress.pct}%</span>
                   <span className="text-[#34c759] font-semibold bg-[#34c759]/15 px-2 py-0.5 rounded border border-[#34c759]/40">
                     残り: {formatEta(renderProgress.remainingSec)}
                   </span>
                 </div>
                 <div className="w-full bg-[#18181a] rounded-full h-2 overflow-hidden border border-[#3a3a40] p-0.5">
                   <div
-                    className="h-full rounded-full transition-all duration-200 bg-gradient-to-r from-[#0a84ff] to-[#34c759]"
+                    className="h-full rounded-full transition-all duration-200 bg-gradient-to-r from-[#86efac] to-[#34c759]"
                     style={{ width: `${Math.max(2, renderProgress.pct)}%` }}
                   />
                 </div>

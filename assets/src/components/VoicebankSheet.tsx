@@ -26,9 +26,9 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
   const content = (
     <div className="space-y-4 text-xs">
       {/* Active Voicebank Banner */}
-      <div className="p-3 bg-[#0a84ff]/15 border border-[#0a84ff]/50 rounded-xl flex items-center justify-between">
+      <div className="p-3 bg-[#86efac]/15 border border-[#86efac]/50 rounded-xl flex items-center justify-between">
         <div className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#0a84ff]/20 text-[#2997ff] flex items-center justify-center border border-[#0a84ff]/40">
+          <div className="w-8 h-8 rounded-lg bg-[#86efac]/20 text-[#86efac] flex items-center justify-center border border-[#86efac]/40">
             <CheckCircle2 className="w-5 h-5 text-[#30d158]" />
           </div>
           <div>
@@ -40,7 +40,7 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
         {onOpenVoicebankTab && (
           <button
             onClick={onOpenVoicebankTab}
-            className="min-h-10 px-2.5 py-1.5 rounded-lg bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] border border-[var(--vose-border)] font-medium transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+            className="min-h-10 px-2.5 py-1.5 rounded-lg bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] border border-[var(--vose-border)] font-medium transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
           >
             ライブラリ管理
           </button>
@@ -50,7 +50,7 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
       {/* Voicebank List */}
       <div>
         <h4 className="text-xs font-semibold text-[var(--vose-text-secondary)] mb-2 flex items-center space-x-1.5">
-          <Library className="w-4 h-4 text-[#0a84ff]" />
+          <Library className="w-4 h-4 text-[#86efac]" />
           <span>インストール済み音源 ({customVoicebanks.length})</span>
         </h4>
 
@@ -71,15 +71,15 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
                 type="button"
                 key={vb.name}
                 onClick={() => onSelectVoicebank(vb.name)}
-                className={`w-full text-left p-3 rounded-xl border flex items-center justify-between transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)] ${
+                className={`w-full text-left p-3 rounded-xl border flex items-center justify-between transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)] ${
 
                   isSelected
-                    ? 'bg-[#0a84ff]/20 border-[#0a84ff] shadow-sm shadow-[#0a84ff]/20'
+                    ? 'bg-[#86efac]/20 border-[#86efac] shadow-sm shadow-[#86efac]/20'
                     : 'bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border-[var(--vose-border)] text-[#d5d5da]'
                 }`}
               >
                 <div className="flex items-center space-x-2.5">
-                  <div className={`w-3 h-3 rounded-full ${isSelected ? 'bg-[#0a84ff] shadow-sm shadow-[#0a84ff]' : 'bg-[#3a3a40]'}`} />
+                  <div className={`w-3 h-3 rounded-full ${isSelected ? 'bg-[#86efac] shadow-sm shadow-[#86efac]' : 'bg-[#3a3a40]'}`} />
                   <div>
                     <div className="font-bold text-[var(--vose-text-primary)] text-xs">{vb.name}</div>
                     <div className="text-[10px] text-[var(--vose-text-secondary)]">
@@ -89,7 +89,7 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
                 </div>
 
                 {isSelected && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#0a84ff]/20 text-[#2997ff] border border-[#0a84ff]/40 font-medium">
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40 font-medium">
                     選択中
                   </span>
                 )}
@@ -102,8 +102,8 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
 
       {/* Zip Upload Button */}
       <div className="pt-2 border-t border-[var(--vose-border)]">
-        <label className="w-full min-h-11 h-11 focus-within:ring-2 focus-within:ring-[#0a84ff] focus-within:ring-offset-1 focus-within:ring-offset-[#18181a] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] border border-[var(--vose-border)] rounded-xl flex items-center justify-center space-x-2 transition cursor-pointer font-medium">
-          <Upload className="w-4 h-4 text-[#0a84ff]" />
+        <label className="w-full min-h-11 h-11 focus-within:ring-2 focus-within:ring-[#86efac] focus-within:ring-offset-1 focus-within:ring-offset-[#18181a] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] border border-[var(--vose-border)] rounded-xl flex items-center justify-center space-x-2 transition cursor-pointer font-medium">
+          <Upload className="w-4 h-4 text-[#86efac]" />
           <span>{isUploading ? '音源ZIP展開中...' : 'UTAU音源(.zip) を追加'}</span>
           <input
             type="file"

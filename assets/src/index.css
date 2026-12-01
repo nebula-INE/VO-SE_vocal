@@ -12,7 +12,9 @@
   --vose-text-primary: #f0f0f2;
   --vose-text-secondary: #9a9aa2;
   --vose-text-muted: #7d7d86;
-  --vose-accent: #0a84ff;
+  --vose-accent: #86efac;
+  --vose-accent-strong: #6ee7b7;
+  --vose-on-accent: #0f1f17;
   --vose-danger: #ff453a;
   --vose-success: #30d158;
   --vose-warning: #ff9f0a;
@@ -95,7 +97,7 @@
 
 /* VO-SE Pro Desktop Theme Match:
    bg-base: #18181a, bg-panel: #1f1f22, bg-elevated: #2a2a2e,
-   border: #3a3a40, accent: #0a84ff, danger: #ff453a, success: #34c759
+   border: #3a3a40, accent: #86efac, danger: #ff453a, success: #34c759
 */
 ::-webkit-scrollbar {
   width: 8px;

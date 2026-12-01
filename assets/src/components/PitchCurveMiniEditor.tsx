@@ -449,14 +449,14 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
             y={0}
             width={noteWidth}
             height={curHeight}
-            fill="#0a84ff"
+            fill="#86efac"
             fillOpacity={0.08}
           />
-          <line x1={noteStartX} y1={0} x2={noteStartX} y2={curHeight} stroke="#0a84ff" strokeWidth={1} strokeDasharray="2,2" strokeOpacity={0.5} />
+          <line x1={noteStartX} y1={0} x2={noteStartX} y2={curHeight} stroke="#86efac" strokeWidth={1} strokeDasharray="2,2" strokeOpacity={0.5} />
 
           {/* カーブ本体 (発光グロー層 + コア層) */}
-          <path d={curPathD} fill="none" stroke="#0a84ff" strokeWidth={5} strokeOpacity={0.3} strokeLinecap="round" strokeLinejoin="round" />
-          <path d={curPathD} fill="none" stroke="#2997ff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          <path d={curPathD} fill="none" stroke="#86efac" strokeWidth={5} strokeOpacity={0.3} strokeLinecap="round" strokeLinejoin="round" />
+          <path d={curPathD} fill="none" stroke="#6ee7b7" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
 
         {/* 制御ノード */}
@@ -516,7 +516,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
                 if (newIndex >= 0) setSelectedPointIndex(newIndex);
                 setAddNodeMenu(null);
               }}
-              className="bg-[#0a84ff] hover:bg-[#2997ff] active:scale-95 text-white font-bold px-3 py-1.5 rounded-full shadow-2xl border border-white text-[11px] flex items-center space-x-1.5 whitespace-nowrap cursor-pointer transition ring-2 ring-[#0a84ff]/50"
+              className="bg-[#86efac] hover:bg-[#6ee7b7] active:scale-95 text-[#0f1f17] font-bold px-3 py-1.5 rounded-full shadow-2xl border border-[#0f1f17]/20 text-[11px] flex items-center space-x-1.5 whitespace-nowrap cursor-pointer transition ring-2 ring-[#86efac]/50"
             >
               <Plus className="w-3.5 h-3.5 stroke-[3]" />
               <span>ノードを追加 ({addNodeMenu.semitone >= 0 ? `+${addNodeMenu.semitone.toFixed(2)}` : addNodeMenu.semitone.toFixed(2)}st)</span>
@@ -533,7 +533,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
               top: `${Math.max(22, curSemitoneToY(activePoint.semitone))}px`,
             }}
           >
-            <div className="bg-[#1f1f22]/95 border border-[#0a84ff]/60 text-[#2997ff] text-[10px] font-mono px-1.5 py-0.5 rounded shadow backdrop-blur-sm flex items-center space-x-1 whitespace-nowrap">
+            <div className="bg-[#1f1f22]/95 border border-[#86efac]/60 text-[#86efac] text-[10px] font-mono px-1.5 py-0.5 rounded shadow backdrop-blur-sm flex items-center space-x-1 whitespace-nowrap">
               <span>{activePoint.semitone >= 0 ? `+${activePoint.semitone.toFixed(2)}` : activePoint.semitone.toFixed(2)}st</span>
               <span className="text-[#7d7d86]">|</span>
               <span>{activePoint.offsetMs}ms</span>
@@ -559,7 +559,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
           >
             <ZoomOut className="w-3 h-3" />
           </button>
-          <span className="font-mono text-[#2997ff] font-bold min-w-[34px] text-center">
+          <span className="font-mono text-[#86efac] font-bold min-w-[34px] text-center">
             {Math.round(zoomX * 100)}%
           </span>
           <button
@@ -579,7 +579,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
           <select
             value={semitoneRange}
             onChange={(e) => setSemitoneRange(parseFloat(e.target.value))}
-            className="bg-[#2a2a2e] border border-[#3a3a40] text-[#2997ff] rounded px-1 py-0.5 text-[10px]"
+            className="bg-[#2a2a2e] border border-[#3a3a40] text-[#86efac] rounded px-1 py-0.5 text-[10px]"
           >
             <option value={1.5}>±1.5st (超精密)</option>
             <option value={3}>±3st (精密)</option>
@@ -594,7 +594,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
           <button
             type="button"
             onClick={handleAddNodeFromToolbar}
-            className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-[#0a84ff]/20 border border-[#0a84ff]/60 text-[#2997ff] hover:bg-[#0a84ff]/30 active:scale-95 transition"
+            className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-[#86efac]/20 border border-[#86efac]/60 text-[#86efac] hover:bg-[#86efac]/30 active:scale-95 transition"
             title="ノードを追加"
           >
             <Plus className="w-3 h-3 stroke-[3]" />
@@ -633,7 +633,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="p-1 rounded bg-[#0a84ff]/20 border border-[#0a84ff]/50 text-[#2997ff] hover:bg-[#0a84ff]/30"
+            className="p-1 rounded bg-[#86efac]/20 border border-[#86efac]/50 text-[#86efac] hover:bg-[#86efac]/30"
             title="全画面拡大表示"
           >
             <Maximize2 className="w-3 h-3" />
@@ -654,7 +654,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
         <button
           type="button"
           onClick={() => setIsExpandedHeight(!isExpandedHeight)}
-          className="text-[#2997ff] hover:text-[#0a84ff] underline"
+          className="text-[#86efac] hover:text-[#6ee7b7] underline"
         >
           {isExpandedHeight ? '標準の高さに戻す (108px)' : 'キャンバス高さを拡大 (180px)'}
         </button>
@@ -680,7 +680,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
           <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-4 max-w-lg w-full space-y-3 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#303034] pb-2">
               <h3 className="text-xs font-bold text-[#f0f0f2] flex items-center space-x-1.5">
-                <Maximize2 className="w-4 h-4 text-[#0a84ff]" />
+                <Maximize2 className="w-4 h-4 text-[#86efac]" />
                 <span>ピッチカーブ高精度拡大編集</span>
               </h3>
               <button
@@ -704,7 +704,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="px-4 py-1.5 bg-[#0a84ff] hover:bg-[#2997ff] text-white font-bold rounded-md text-xs shadow"
+                className="px-4 py-1.5 bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-bold rounded-md text-xs shadow"
               >
                 完了
               </button>

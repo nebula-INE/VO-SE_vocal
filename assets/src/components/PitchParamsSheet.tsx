@@ -48,7 +48,7 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
       {onToggleGhostNotes && (
         <div className="p-3 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-xl flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <Eye className="w-4 h-4 text-[#0a84ff]" />
+            <Eye className="w-4 h-4 text-[#86efac]" />
             <div>
               <span className="font-bold text-[var(--vose-text-primary)]">他トラック透視 (Ghost Notes)</span>
               <span className="text-[10px] text-[var(--vose-text-secondary)] block">別トラックの音高・ピッチカーブを背景に半透明表示</span>
@@ -57,9 +57,9 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
 
           <button
             onClick={onToggleGhostNotes}
-            className={`min-w-[44px] h-9 px-3 rounded-lg font-medium transition cursor-pointer border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)] ${
+            className={`min-w-[44px] h-9 px-3 rounded-lg font-medium transition cursor-pointer border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)] ${
               showGhostNotes
-                ? 'bg-[#0a84ff]/20 text-[#2997ff] border-[#0a84ff]'
+                ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]'
                 : 'bg-[var(--vose-bg-elevated)] text-[var(--vose-text-secondary)] border-[var(--vose-border)] hover:text-[var(--vose-text-primary)]'
             }`}
           >
@@ -73,7 +73,7 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between border-b border-[var(--vose-border)] pb-2">
             <h4 className="font-bold text-[var(--vose-text-primary)] flex items-center space-x-1.5">
-              <AudioWaveform className="w-4 h-4 text-[#0a84ff]" />
+              <AudioWaveform className="w-4 h-4 text-[#86efac]" />
               <span>選択中ノートのピッチベンド: {getNoteName(selectedNote.noteNum)} ({selectedNote.lyric})</span>
             </h4>
           </div>
@@ -104,7 +104,7 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
                 type="text"
                 value={selectedNote.pbs}
                 onChange={(e) => handleUpdateField('pbs', e.target.value)}
-                className="w-full h-9 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-mono text-xs focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+                className="w-full h-9 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-mono text-xs focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
               />
             </div>
 
@@ -114,7 +114,7 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
                 type="text"
                 value={selectedNote.pbw}
                 onChange={(e) => handleUpdateField('pbw', e.target.value)}
-                className="w-full h-9 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-mono text-xs focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+                className="w-full h-9 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-mono text-xs focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
               />
             </div>
 
@@ -124,7 +124,7 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
                 type="text"
                 value={selectedNote.pby}
                 onChange={(e) => handleUpdateField('pby', e.target.value)}
-                className="w-full h-9 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-mono text-xs focus:border-[#0a84ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+                className="w-full h-9 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-mono text-xs focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
               />
             </div>
           </div>
