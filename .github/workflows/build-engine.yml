@@ -76,8 +76,8 @@ jobs:
           # requirements をインストール（prebuilt があればそちらが優先されます）
           python -m pip install -r requirements.txt
 
-          # 必要ランタイム（任意で追加）
-          python -m pip install Pillow PySide6 sounddevice soundfile
+          # requirements.txt owns all runtime dependency versions, including PySide6.
+          python scripts/check_pyside6_compat.py
 
           # デバッグ出力
           python - <<'PY'

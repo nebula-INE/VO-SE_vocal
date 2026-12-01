@@ -4,7 +4,10 @@
 # Keep this constraint until pyopenjtalk migrates to importlib.resources/metadata.
 pyopenjtalk-prebuilt>=0.3.0
 numpy>=1.24,<2.0
-PySide6>=6.6,<7.0
+# PySide6 6.12.0 has a confirmed CPython 3.10/3.11 reference-counting crash (PYSIDE-3474).
+# Keep pre-3.12 runtimes on the tested 6.11 line until packaged export is revalidated.
+PySide6>=6.6,<6.12; python_version < "3.12"
+PySide6>=6.6,<7.0; python_version >= "3.12"
 setuptools>=70,<80.9
 pyinstaller==6.13.0
 backports.tarfile

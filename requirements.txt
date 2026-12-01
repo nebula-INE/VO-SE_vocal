@@ -1,6 +1,8 @@
 pyopenjtalk-prebuilt>=0.3.0
 numpy>=1.24,<2.0
-PySide6>=6.6,<7.0
+# Keep CPython 3.10/3.11 on the tested PySide6 6.11 line (6.12.0 has a refcounting crash).
+PySide6>=6.6,<6.12; python_version < "3.12"
+PySide6>=6.6,<7.0; python_version >= "3.12"
 setuptools>=70,<81
 pyinstaller==6.13.0
 backports.tarfile
