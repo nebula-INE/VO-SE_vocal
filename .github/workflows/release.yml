@@ -98,8 +98,8 @@ jobs:
           # requirements をインストール（prebuilt があればそちらが優先されます）
           python -m pip install -r requirements-runtime.txt
 
-          # 起動に必要なランタイム類を確実に入れる
-          python -m pip install Pillow PySide6 sounddevice soundfile
+          # requirements-runtime.txt is the single source of truth for runtime dependencies.
+          python scripts/check_pyside6_compat.py
 
           # その他ツール類
           python -m pip install "setuptools<80.9" pytest ruff pyright python-rtmidi mido pyinstaller
@@ -1673,7 +1673,8 @@ jobs:
 
           python -m pip install --upgrade pip wheel setuptools
           python -m pip install -r requirements-runtime.txt
-          python -m pip install Pillow PySide6 pytest
+          python -m pip install pytest
+          python scripts/check_pyside6_compat.py
 
           # Qt の import を pytest より先に検証し、
           # 共有ライブラリ不足を分かりやすく検出する。
