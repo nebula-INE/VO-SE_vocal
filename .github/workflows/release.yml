@@ -932,7 +932,7 @@ jobs:
         run: |
             set -euo pipefail
             echo "--- Running Smoke Tests ---"
-            python -m pytest tests/ -v -m smoke --maxfail=1 --timeout=300 --timeout-method=thread --durations=20 -o faulthandler_timeout=180
+            python -m pytest -p pytestqt.plugin tests/ -v -m smoke --maxfail=1 --timeout=300 --timeout-method=thread --durations=20 -o faulthandler_timeout=180
 
       - name: "🧪 Run pytest (unit + coverage)"
         shell: bash
@@ -951,7 +951,7 @@ jobs:
             else
               PYTEST_WORKERS=auto
             fi
-            python -m pytest tests/ -v -m "not smoke" \
+            python -m pytest -p pytestqt.plugin tests/ -v -m "not smoke" \
                 --cov=modules \
                 --cov-report=xml:coverage.xml \
                 --cov-report=term \
@@ -1673,7 +1673,8 @@ jobs:
 
           python -m pip install --upgrade pip wheel setuptools
           python -m pip install -r requirements-runtime.txt
-          python -m pip install pytest
+          # GUI smoke tests use qtbot; pytest-qt remains a test-only dependency.
+          python -m pip install pytest pytest-qt
           python scripts/check_pyside6_compat.py
 
           # Qt の import を pytest より先に検証し、
@@ -1688,4 +1689,4 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m pytest tests/ -v -m smoke --maxfail=1
+          python -m pytest -p pytestqt.plugin tests/ -v -m smoke --maxfail=1
