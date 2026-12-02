@@ -819,7 +819,7 @@ def _render_to_wav_v2(
         p_curve = self._get_sampled_curve(parameters["Pitch"], note, res, is_pitch=True).astype(np.float64)
         g_curve = self._get_sampled_curve(parameters["Gender"], note, res).astype(np.float64)
         t_curve = self._get_sampled_curve(parameters["Tension"], note, res).astype(np.float64)
-        b_curve = self._get_sampled_curve(parameters["Breath"], note, res).astype(np.float64)
+        b_curve = self._get_sampled_curve(parameters["Breath"], note, res, default=0.0).astype(np.float64)
         flag_gender, flag_tension, flag_breath, flag_pitch_cents = parse_ust_flag_overrides(
             str(getattr(note, "_ust_flags", "") or "")
         )
