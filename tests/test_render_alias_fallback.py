@@ -73,7 +73,7 @@ def test_render_with_unresolved_multi_phoneme_note_reports_voice_error_not_type_
             assert tempo_bpm == 120.0
             return notes, []
 
-    def sampled_curve(_events, _note, resolution, is_pitch=False):
+    def sampled_curve(_events, _note, resolution, is_pitch=False, default=None):
         return np.zeros(resolution, dtype=np.float32)
 
     engine = SimpleNamespace(
@@ -150,7 +150,7 @@ def test_render_keeps_resolved_notes_and_skips_unresolved_multi_phoneme_fallback
                 captured_paths.append(c_notes[index].wav_path)
             Path(encoded_path.decode("utf-8")).write_bytes(b"fake-rendered-wav")
 
-    def sampled_curve(_events, _note, resolution, is_pitch=False):
+    def sampled_curve(_events, _note, resolution, is_pitch=False, default=None):
         return np.zeros(resolution, dtype=np.float32)
 
     monkeypatch.setattr(
@@ -272,7 +272,7 @@ def test_render_resolves_reported_five_note_sequence_from_cv_aliases(tmp_path, m
             )
             Path(encoded_path.decode("utf-8")).write_bytes(b"fake-rendered-wav")
 
-    def sampled_curve(_events, _note, resolution, is_pitch=False):
+    def sampled_curve(_events, _note, resolution, is_pitch=False, default=None):
         return np.zeros(resolution, dtype=np.float32)
 
     monkeypatch.setattr(
