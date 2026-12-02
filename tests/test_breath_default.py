@@ -1,5 +1,5 @@
-from types import SimpleNamespace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -19,6 +19,15 @@ def test_sampled_curve_accepts_an_explicit_zero_default_for_breath():
     np.testing.assert_array_equal(breath_curve, np.zeros(5, dtype=np.float32))
     np.testing.assert_array_equal(neutral_curve, np.full(5, 0.5, dtype=np.float32))
 
+    automation_events = [
+        SimpleNamespace(time=0.0, value=0.25),
+        SimpleNamespace(time=0.5, value=0.75),
+    ]
+    edited_breath_curve = engine._get_sampled_curve(
+        automation_events, note, 3, default=0.0
+    )
+    np.testing.assert_allclose(edited_breath_curve, [0.25, 0.5, 0.75])
+
 
 @pytest.mark.parametrize(("flags", "expected_breath"), [("", 0.0), ("B50", 0.5)])
 def test_v2_render_defaults_empty_breath_to_zero_but_keeps_ust_b_flag(
@@ -36,7 +45,7 @@ def test_v2_render_defaults_empty_breath_to_zero_but_keeps_ust_b_flag(
         lyric="あ",
         phonemes=["a"],
     )
-    note._ust_flags = flags
+    setattr(note, "_ust_flags", flags)
 
     class FakeAnalyzer:
         @staticmethod
