@@ -604,3 +604,97 @@ def test_ust_import_timeline_to_multi_pitch_wav_and_playback(
     assert played_rate == sample_rate
     assert played_data.shape == audio.shape
     assert np.allclose(played_data, audio)
+
+
+@pytest.mark.parametrize(
+    "invalid_pitch",
+    [-12.0, 0.0, float("nan"), float("inf")],
+    ids=["negative", "zero", "nan", "infinite"],
+)
+@pytest.mark.skipif(
+    os.environ.get("VOSE_RUN_NATIVE_RENDER_TEST") != "1",
+    reason="native render integration tests are opt-in; CI enables them after building vose_core",
+)
+def test_invalid_pitch_curve_falls_back_to_voice_base_frequency(
+    multi_pitch_voicebank: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    invalid_pitch: float,
+) -> None:
+    """Invalid upstream F0 values must stay voiced instead of exciting WORLD noise."""
+    from modules.audio.vo_se_engine import VO_SE_Engine
+    from modules.audio.vo_se_engine_patch import apply_patch
+
+    engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
+    apply_patch(type(engine))
+    engine.refresh_voice_library_v2()
+
+    original_sampler = engine._get_sampled_curve
+
+    def invalid_pitch_sampler(
+        events,
+        note,
+        resolution,
+        is_pitch: bool = False,
+        default=None,
+    ):
+        if is_pitch:
+            return np.full(resolution, invalid_pitch, dtype=np.float32)
+        return original_sampler(
+            events,
+            note,
+            resolution,
+            is_pitch=is_pitch,
+            default=default,
+        )
+
+    monkeypatch.setattr(engine, "_get_sampled_curve", invalid_pitch_sampler)
+
+    note = NoteEvent(
+        note_number=60,
+        start_time=0.0,
+        duration=0.6,
+        lyric="あ",
+    )
+    output = tmp_path / f"invalid-pitch-{invalid_pitch!r}.wav"
+    params = {
+        "Pitch": [],
+        "Gender": [],
+        "Tension": [],
+        "Breath": [],
+    }
+
+    rendered = engine.export_to_wav_v2(
+        [note],
+        params,
+        str(output),
+        tempo_bpm=120.0,
+    )
+    assert rendered == str(output.resolve())
+
+    import soundfile as sf
+
+    audio, sample_rate = sf.read(str(output), dtype="float64", always_2d=False)
+    assert sample_rate == 44100
+    assert audio.size > sample_rate // 4
+    assert np.isfinite(audio).all()
+    assert float(np.max(np.abs(audio))) > 1e-4
+
+    # The test voicebank contains a_C4.wav, so its source-pitch tag gives a
+    # stable 261.6 Hz fallback. A periodicity check distinguishes voiced
+    # synthesis from the white-noise excitation caused by F0 <= 0.
+    segment = audio[int(0.20 * sample_rate):int(0.45 * sample_rate)]
+    segment = segment - float(np.mean(segment))
+    assert segment.size > sample_rate // 8
+    period_lags = range(
+        int(round(sample_rate / 285.0)),
+        int(round(sample_rate / 240.0)) + 1,
+    )
+    correlations = []
+    for lag in period_lags:
+        left = segment[:-lag]
+        right = segment[lag:]
+        denominator = float(np.linalg.norm(left) * np.linalg.norm(right))
+        if denominator > 1e-12:
+            correlations.append(float(np.dot(left, right) / denominator))
+    assert correlations and max(correlations) > 0.20
