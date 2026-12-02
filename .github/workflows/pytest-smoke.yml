@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/pytest-smoke.yml"
+      - ".github/workflows/release.yml"
       - "requirements-runtime.txt"
       - "requirements.txt"
       - "main.py"
@@ -61,4 +62,4 @@ jobs:
           python -m pip install pytest pytest-xdist pytest-cov pytest-qt
 
       - name: Run smoke tests
-        run: python -m pytest tests/ -v -m smoke --maxfail=1
+        run: python -m pytest -p pytestqt.plugin tests/ -v -m smoke --maxfail=1
