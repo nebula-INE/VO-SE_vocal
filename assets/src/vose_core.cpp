@@ -1940,12 +1940,19 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
     // 場合はそちらの方がはるかに信頼できるので優先し、見つからない場合のみ
     // 従来の解析平均にフォールバックする。
     double base_f0 = parse_pitch_tag_hz(pp.ev->path);
-    if (base_f0 <= 0.0) {
+    if (!std::isfinite(base_f0) || base_f0 < 50.0) {
+        base_f0 = 0.0;
         int voiced = 0;
         for (int j = 0; j < cache_cur->length; ++j) {
-            if (cache_cur->f0[j] > 50.0) { base_f0 += cache_cur->f0[j]; ++voiced; }
+            const double analyzed_f0 = cache_cur->f0[j];
+            if (std::isfinite(analyzed_f0) && analyzed_f0 > 50.0) {
+                base_f0 += analyzed_f0;
+                ++voiced;
+            }
         }
         base_f0 = (voiced > 0) ? base_f0 / voiced : 220.0;
+        if (!std::isfinite(base_f0) || base_f0 < 50.0)
+            base_f0 = 220.0;
     }
 
     try {
@@ -2023,6 +2030,11 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
         // 歌唱合成では、各ノートは常に指定のピッチ(base_f0_val)で発音する。
         // 原音の無声判定などでF0を0.0に落とすと、WORLDが「100%ホワイトノイズ」を励起し、
         // 歌唱の途中に突然「突発的な吐息音・息漏れバースト」が発生してしまう。
+        // 上流(UI/UST/レガシー経路)から 0 / 負値 / NaN / Inf のピッチカーブが
+        // 渡された場合も、WORLDへ無効F0を渡さず、音源の基準F0へフォールバックする。
+        if (!std::isfinite(base_f0_val) || base_f0_val < 50.0) {
+            base_f0_val = base_f0;
+        }
         tl_scratch.f0[j] = base_f0_val;
 
         // ---- 3. その他のパラメータ ----
