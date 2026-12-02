@@ -582,10 +582,13 @@ class VO_SE_Engine:
         events が空のときは「無変更」を意味する中立値を返す:
           - is_pitch=True : 0.0 (半音偏差。ノート基準ピッチそのものは
                             呼び出し側で note.note_number から復元する)
-          - is_pitch=False: 0.5 (Gender/Tension の中立値。Breath は呼び出し側が default=0.0 を指定)
+          - is_pitch=False: 0.5 (Gender/Tension の中立値。Breath は呼び出し側が
+                            default=0.0 を指定)
         """
         curve = np.zeros(res, dtype=np.float32)
-        default_val = float(default) if default is not None else (0.0 if is_pitch else 0.5)
+        default_val = (
+            float(default) if default is not None else (0.0 if is_pitch else 0.5)
+        )
         if not events:
             return curve + default_val
 
