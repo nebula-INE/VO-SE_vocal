@@ -469,7 +469,7 @@ class VO_SE_Engine:
                     parameters.get("Tension", []), note, res
                 ).astype(np.float64)
                 b_curve = self._get_sampled_curve(
-                    parameters.get("Breath", []), note, res
+                    parameters.get("Breath", []), note, res, default=0.0
                 ).astype(np.float64)
                 vibrato_depth_curve = np.zeros(res, dtype=np.float64)
                 vibrato_rate_curve = np.zeros(res, dtype=np.float64)
@@ -576,16 +576,16 @@ class VO_SE_Engine:
             return None
         finally:
             self._temp_refs = []
-    def _get_sampled_curve(self, events, note, res, is_pitch=False):
+    def _get_sampled_curve(self, events, note, res, is_pitch=False, default=None):
         """ノート区間におけるパラメータカーブを res 点でサンプリングする。
 
         events が空のときは「無変更」を意味する中立値を返す:
           - is_pitch=True : 0.0 (半音偏差。ノート基準ピッチそのものは
                             呼び出し側で note.note_number から復元する)
-          - is_pitch=False: 0.5 (Gender/Tension の中立値。Breath は別途 0.0 を明示)
+          - is_pitch=False: 0.5 (Gender/Tension の中立値。Breath は呼び出し側が default=0.0 を指定)
         """
         curve = np.zeros(res, dtype=np.float32)
-        default_val = 0.0 if is_pitch else 0.5
+        default_val = float(default) if default is not None else (0.0 if is_pitch else 0.5)
         if not events:
             return curve + default_val
 
