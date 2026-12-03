@@ -1673,7 +1673,8 @@ jobs:
 
           python -m pip install --upgrade pip wheel setuptools
           python -m pip install -r requirements-runtime.txt
-          python -m pip install pytest
+          # GUI smoke tests use qtbot; pytest-qt remains a test-only dependency.
+          python -m pip install pytest pytest-qt
           python scripts/check_pyside6_compat.py
 
           # Qt の import を pytest より先に検証し、

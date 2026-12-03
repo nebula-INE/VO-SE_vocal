@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/pytest-smoke.yml"
+      - ".github/workflows/release.yml"
       - "requirements-runtime.txt"
       - "requirements.txt"
       - "main.py"
