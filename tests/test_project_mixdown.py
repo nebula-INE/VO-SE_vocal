@@ -27,6 +27,29 @@ def _write(path, data, sample_rate=8000):
     sf.write(path, np.asarray(data, dtype=np.float32), sample_rate, subtype="FLOAT")
 
 
+def test_project_mixdown_current_index_prefers_visible_track_selection():
+    from modules.gui.mixins.project_io_mixin import _resolve_project_mixdown_current_index
+
+    class TrackList:
+        def currentRow(self):
+            return 1
+
+    # A stale cached index must not associate the live timeline with Vocal A.
+    window = SimpleNamespace(current_track_idx=0, track_list_widget=TrackList())
+    assert _resolve_project_mixdown_current_index(window, 2) == 1
+
+
+def test_project_mixdown_current_index_falls_back_when_no_row_is_selected():
+    from modules.gui.mixins.project_io_mixin import _resolve_project_mixdown_current_index
+
+    class TrackList:
+        def currentRow(self):
+            return -1
+
+    window = SimpleNamespace(current_track_idx=1, track_list_widget=TrackList())
+    assert _resolve_project_mixdown_current_index(window, 2) == 1
+
+
 def test_project_mixdown_matches_live_mixer_gain_pan_mute_and_solo(tmp_path):
     left_input = tmp_path / "left.wav"
     muted_input = tmp_path / "muted.wav"
