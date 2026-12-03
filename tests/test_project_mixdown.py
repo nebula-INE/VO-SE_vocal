@@ -50,6 +50,108 @@ def test_project_mixdown_current_index_falls_back_when_no_row_is_selected():
     assert _resolve_project_mixdown_current_index(window, 2) == 1
 
 
+def test_project_mixdown_snapshots_notes_from_every_track_and_uses_selected_row(
+    monkeypatch, tmp_path
+):
+    from modules.gui.mixins import project_io_mixin
+
+    class Signal:
+        def __init__(self):
+            self.callbacks = []
+
+        def connect(self, callback):
+            self.callbacks.append(callback)
+
+    class FakeWorker:
+        def __init__(self, engine, tracks, parameters, tempo, output_path, **kwargs):
+            self.tracks = tracks
+            self.progress = Signal()
+            self.completed = Signal()
+            self.failed = Signal()
+            self.finished = Signal()
+            self.started = False
+
+        def start(self):
+            self.started = True
+
+        def deleteLater(self):
+            pass
+
+    class FakeTimer:
+        def __init__(self, _parent=None):
+            self.timeout = Signal()
+
+        def setInterval(self, _interval):
+            pass
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def deleteLater(self):
+            pass
+
+    class TrackList:
+        def currentRow(self):
+            return 1
+
+    class StatusBar:
+        def showMessage(self, *_args):
+            pass
+
+    first_note = SimpleNamespace(lyrics="あ", note_number=60, start_time=0.0, duration=0.2)
+    second_saved_note = SimpleNamespace(lyrics="い", note_number=62, start_time=0.2, duration=0.2)
+    second_live_note = SimpleNamespace(lyrics="う", note_number=64, start_time=0.4, duration=0.2)
+    first_track = _track(
+        "", track_type="vocal", audio_path="", notes=[first_note], name="Vocal A"
+    )
+    second_track = _track(
+        "", track_type="vocal", audio_path="", notes=[second_saved_note], name="Vocal B"
+    )
+
+    monkeypatch.setattr(
+        project_io_mixin.QFileDialog,
+        "getSaveFileName",
+        lambda *_args, **_kwargs: (str(tmp_path / "project.wav"), "WAV Files (*.wav)"),
+    )
+    monkeypatch.setattr(project_io_mixin, "QTimer", FakeTimer)
+    monkeypatch.setattr(project_io_mixin, "_ProjectMixdownWorker", FakeWorker)
+    monkeypatch.setattr(
+        "modules.data.licensing.LicenseManager.is_pro",
+        staticmethod(lambda: False),
+    )
+
+    window = SimpleNamespace(
+        timeline_widget=SimpleNamespace(notes_list=[second_live_note]),
+        graph_editor_widget=SimpleNamespace(all_parameters={}),
+        tracks=[first_track, second_track],
+        current_track_idx=0,  # Intentionally stale; the visible row is track 2.
+        track_list_widget=TrackList(),
+        vo_se_engine=object(),
+        current_voice_id="",
+        audio_mixer=None,
+        current_worker=None,
+        _native_render_active=False,
+        _playback_prepare_thread=None,
+        _audio_mixer_command_thread=None,
+        _project_mixdown_worker=None,
+        statusBar=lambda: StatusBar(),
+        _set_project_mixdown_paint_suspended=lambda *_args: None,
+        _set_playback_preparation_ui=lambda *_args: None,
+    )
+
+    assert project_io_mixin.ProjectIOMixin.export_project_mixdown(window) is True
+    worker = window._project_mixdown_worker
+    assert worker.started is True
+    assert len(worker.tracks) == 2
+    assert worker.tracks[0].notes == [first_note]
+    assert worker.tracks[1].notes == [second_live_note]
+    assert first_track.notes == [first_note]
+    assert second_track.notes == [second_live_note]
+
+
 def test_project_mixdown_matches_live_mixer_gain_pan_mute_and_solo(tmp_path):
     left_input = tmp_path / "left.wav"
     muted_input = tmp_path / "muted.wav"
