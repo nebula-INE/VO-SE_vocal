@@ -932,7 +932,7 @@ jobs:
         run: |
             set -euo pipefail
             echo "--- Running Smoke Tests ---"
-            python -m pytest -p pytestqt.plugin tests/ -v -m smoke --maxfail=1 --timeout=300 --timeout-method=thread --durations=20 -o faulthandler_timeout=180
+            python -m pytest tests/ -v -m smoke --maxfail=1 --timeout=300 --timeout-method=thread --durations=20 -o faulthandler_timeout=180
 
       - name: "🧪 Run pytest (unit + coverage)"
         shell: bash
@@ -951,7 +951,7 @@ jobs:
             else
               PYTEST_WORKERS=auto
             fi
-            python -m pytest -p pytestqt.plugin tests/ -v -m "not smoke" \
+            python -m pytest tests/ -v -m "not smoke" \
                 --cov=modules \
                 --cov-report=xml:coverage.xml \
                 --cov-report=term \
@@ -1689,4 +1689,4 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m pytest -p pytestqt.plugin tests/ -v -m smoke --maxfail=1
+          python -m pytest tests/ -v -m smoke --maxfail=1
