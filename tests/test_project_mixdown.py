@@ -376,13 +376,17 @@ def test_project_mixdown_disabled_master_effect_is_a_noop(tmp_path):
 
 
 
-def test_project_worker_routes_each_vocal_through_its_voicebank_and_restores_engine(tmp_path):
+def test_project_worker_routes_each_vocal_through_nested_voicebank_oto_and_restores_engine(tmp_path):
     voice_a = tmp_path / "voice-a"
     voice_b = tmp_path / "voice-b"
     global_voice = tmp_path / "global-voice"
     for voice in (voice_a, voice_b, global_voice):
-        voice.mkdir()
-        (voice / "oto.ini").write_text("a.wav=a,0,0,0,0,0\\n", encoding="utf-8")
+        layer = voice / "normal"
+        layer.mkdir(parents=True)
+        # The voicebank root intentionally has no oto.ini: the desktop parser
+        # supports voicebanks whose oto.ini lives in a nested layer directory.
+        (layer / "oto.ini").write_text("a.wav=a,0,0,0,0,0\\n", encoding="utf-8")
+        assert not (voice / "oto.ini").exists()
 
     vocal_a = _track(
         "", track_type="vocal", audio_path="", notes=[SimpleNamespace(value="a")],
