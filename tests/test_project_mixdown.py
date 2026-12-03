@@ -140,6 +140,10 @@ def test_project_mixdown_snapshots_notes_from_every_track_and_uses_selected_row(
         statusBar=lambda: StatusBar(),
         _set_project_mixdown_paint_suspended=lambda *_args: None,
         _set_playback_preparation_ui=lambda *_args: None,
+        _on_project_mixdown_progress=lambda *_args: None,
+        _on_project_mixdown_completed=lambda *_args: None,
+        _on_project_mixdown_failed=lambda *_args: None,
+        _on_project_mixdown_thread_finished=lambda *_args: None,
     )
 
     assert project_io_mixin.ProjectIOMixin.export_project_mixdown(window) is True
