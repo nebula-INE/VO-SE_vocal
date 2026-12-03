@@ -66,9 +66,9 @@ def _resolve_project_mixdown_current_index(window: Any, track_count: int) -> int
     current_row = getattr(track_list, "currentRow", None)
     if callable(current_row):
         try:
-            selected = int(current_row())
-            if 0 <= selected < track_count:
-                return selected
+            selected_value = current_row()
+            if isinstance(selected_value, int) and 0 <= selected_value < track_count:
+                return selected_value
         except (TypeError, ValueError, RuntimeError):
             pass
 
