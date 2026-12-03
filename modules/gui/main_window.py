@@ -3333,8 +3333,9 @@ class MainWindow(
         self.toolbar.addWidget(self.open_wav_btn)
 
         # 4. Cエンジン・レンダリング
-        self.render_btn = QPushButton(icon("render_export"), " RENDER")
+        self.render_btn = QPushButton(icon("render_export"), " RENDER WAV")
         self.render_btn.setObjectName("PrimaryButton")
+        self.render_btn.setToolTip("現在のボーカルトラックをWAVファイルとして書き出します")
         self.render_btn.clicked.connect(self.on_render_button_clicked)
         self.toolbar.addWidget(self.render_btn)
 
@@ -8078,7 +8079,7 @@ class MainWindow(
 
     @Slot()
     def request_render(self) -> None:
-        """RENDERボタン用の非同期プレビュー書き出し。"""
+        """保存先を選択して、現在のボーカルトラックを非同期でWAV書き出しする。"""
         timeline = getattr(self, "timeline_widget", None)
         graph = getattr(self, "graph_editor_widget", None)
         if timeline is None or graph is None:
@@ -8098,6 +8099,17 @@ class MainWindow(
             self.statusBar().showMessage("エラー: レンダリングするノートがありません。")
             return
 
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "WAVファイルを書き出す",
+            "output.wav",
+            "WAV Files (*.wav)",
+        )
+        if not file_path:
+            return
+        if not file_path.lower().endswith(".wav"):
+            file_path += ".wav"
+
         all_params = getattr(graph, "all_parameters", {}) or {}
         parameters = {
             "Pitch": list(all_params.get("Pitch", [])),
@@ -8105,14 +8117,11 @@ class MainWindow(
             "Tension": list(all_params.get("Tension", [])),
             "Breath": list(all_params.get("Breath", [])),
         }
-        output_wav = os.path.join(
-            tempfile.gettempdir(), "vose_render_cache", "render_result.wav"
-        )
         self._start_async_render(
             raw_notes,
             parameters,
-            output_wav,
-            play_after_success=True,
+            file_path,
+            play_after_success=False,
         )
 
     @Slot(int, float)

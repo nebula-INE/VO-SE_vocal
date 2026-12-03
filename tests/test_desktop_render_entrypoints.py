@@ -19,6 +19,80 @@ def test_toolbar_render_entrypoint_uses_async_worker():
     assert "parameters=deepcopy(parameters)" in source
 
 
+def test_toolbar_render_prompts_for_wav_destination_and_exports_file(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import modules.gui.main_window as main_window_module
+    from modules.gui.main_window import MainWindow
+
+    selected_path = tmp_path / "toolbar_render"
+    dialog_calls = []
+    started = []
+
+    def fake_get_save_file_name(*args, **kwargs):
+        dialog_calls.append((args, kwargs))
+        return str(selected_path), "WAV Files (*.wav)"
+
+    def fake_start_render(notes, parameters, output_path, *, play_after_success):
+        started.append((notes, parameters, output_path, play_after_success))
+        return True
+
+    monkeypatch.setattr(
+        main_window_module.QFileDialog,
+        "getSaveFileName",
+        fake_get_save_file_name,
+    )
+    notes = [{"lyric": "あ", "note_number": 60}]
+    window = SimpleNamespace(
+        timeline_widget=SimpleNamespace(get_all_notes_data=lambda: notes),
+        graph_editor_widget=SimpleNamespace(
+            all_parameters={
+                "Pitch": [440.0],
+                "Gender": [0.5],
+                "Tension": [0.5],
+                "Breath": [0.0],
+            }
+        ),
+        _start_async_render=fake_start_render,
+    )
+
+    MainWindow.request_render(cast(Any, window))
+
+    assert len(dialog_calls) == 1
+    assert len(started) == 1
+    exported_notes, parameters, output_path, play_after_success = started[0]
+    assert exported_notes == notes
+    assert parameters["Pitch"] == [440.0]
+    assert parameters["Breath"] == [0.0]
+    assert output_path == str(selected_path) + ".wav"
+    assert play_after_success is False
+
+
+def test_toolbar_render_cancelled_save_dialog_does_not_start_render(monkeypatch):
+    from types import SimpleNamespace
+
+    import modules.gui.main_window as main_window_module
+    from modules.gui.main_window import MainWindow
+
+    started = []
+    monkeypatch.setattr(
+        main_window_module.QFileDialog,
+        "getSaveFileName",
+        lambda *_args, **_kwargs: ("", ""),
+    )
+    window = SimpleNamespace(
+        timeline_widget=SimpleNamespace(
+            get_all_notes_data=lambda: [{"lyric": "あ", "note_number": 60}]
+        ),
+        graph_editor_widget=SimpleNamespace(all_parameters={}),
+        _start_async_render=lambda *args, **kwargs: started.append((args, kwargs)),
+    )
+
+    MainWindow.request_render(cast(Any, window))
+
+    assert started == []
+
+
 def test_file_menu_wav_export_uses_same_async_render_pipeline():
     source = (ROOT / "modules" / "gui" / "mixins" / "project_io_mixin.py").read_text(
         encoding="utf-8"
