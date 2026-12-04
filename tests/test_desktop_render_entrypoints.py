@@ -611,5 +611,7 @@ def test_voice_gallery_dock_stays_in_main_window_without_forced_raise():
         "def _populate_voice_selector", 1
     )[0]
     assert "self.voice_gallery_dock.setFloating(False)" in setup
+    assert "QDockWidget.DockWidgetFeature.DockWidgetMovable" in setup
+    assert "QDockWidget.DockWidgetFeature.DockWidgetFloatable" not in setup
     assert "self.voice_gallery_dock.raise_()" not in setup
 
