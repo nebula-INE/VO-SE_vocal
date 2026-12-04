@@ -20,14 +20,13 @@ themes/dark.qss / light.qss          ← Part1版に追記した完全版（丸�
 `class VoiceCardWidget(QFrame):` から `class AnalysisThread(QThread):` の
 **直前まで**を丸ごと置き換えてください。
 
-`setup_voice_gallery()` 側の呼び出し（`VoiceCardGallery(...)`, `set_partner_data(...)`,
-`setup_gallery()`, `voice_selected.connect(...)`）はAPIを変えていないので**変更不要**です。
+`setup_voice_gallery()` 側の呼び出し（`VoiceCardGallery(...)`, `setup_gallery()`, `voice_selected.connect(...)`）はAPIを変えていないので**変更不要**です。
 
 やったことは:
-- `VoiceCardWidget` に `category`（`"official"` / `"utau"` / `"recruiting"`）と
+- `VoiceCardWidget` に `category`（`"official"` / `"utau"`）と
   `matches(query, category_filter)` を追加
 - `VoiceCardGallery` の先頭に検索バー(`QLineEdit#SearchField`)とカテゴリチップ
-  (`すべて` / `内蔵` / `UTAU音源` / `募集枠`)を追加
+  (`すべて` / `内蔵` / `UTAU音源`)を追加
 - 絞り込みは音源の再スキャンをせず、生成済みカードをグリッドへ再配置するだけ
   （`_apply_filter()`）なので、入力のたびに音源フォルダを読み直したりしません
 - 該当0件のときは `GalleryEmptyState` ラベルを表示

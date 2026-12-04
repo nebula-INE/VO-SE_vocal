@@ -396,14 +396,11 @@ class VoseTrack:
 # 1. CreditsDialog クラス about画面
 # ==========================================================
 class CreditsDialog(QDialog):
-    def __init__(self, partner_names=None, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("VO-SE Pro - About & Credits")
-        self.setFixedSize(550, 650)
+        self.setFixedSize(550, 300)
         self.setStyleSheet("background-color: #0d0d0d; color: #e0e0e0;")
-
-        # 名前リストを受け取る（ID: 名前 の辞書形式）
-        self.partner_names = partner_names if partner_names else {}
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 30, 30, 30)
@@ -426,28 +423,6 @@ class CreditsDialog(QDialog):
         line.setStyleSheet("color: #333; margin: 15px 0;")
         layout.addWidget(line)
 
-        # --- パートナーセクション ---
-        header_partner = QLabel("AURAL FOUNDING VOICE PARTNERS") # パートナーセクション名
-        header_partner.setFont(QFont("Impact", 14))
-        header_partner.setStyleSheet("color: #ff007f; margin-bottom: 5px;")
-        layout.addWidget(header_partner)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("border: none; background: transparent;")
-        
-        container = QWidget()
-        self.partners_layout = QVBoxLayout(container)
-        self.partners_layout.setSpacing(8)
-
-        # 10枠を生成
-        for i in range(1, 11):
-            slot = self.create_partner_row(i)
-            self.partners_layout.addWidget(slot)
-
-        scroll.setWidget(container)
-        layout.addWidget(scroll)
-
         # --- フッターエリア ---
         footer_line = QFrame()
         footer_line.setFrameShape(QFrame.Shape.HLine)
@@ -458,49 +433,6 @@ class CreditsDialog(QDialog):
         dev_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
         dev_info.setStyleSheet("color: #444; font-size: 10px; margin-top: 10px;")
         layout.addWidget(dev_info)
-
-    def create_partner_row(self, index):
-        frame = QFrame()
-        frame.setStyleSheet("""
-            QFrame {
-                background-color: #1a1a1a;
-                border: 1px solid #2d2d2d;
-                border-radius: 5px;
-            }
-            QFrame:hover {
-                border: 1px solid #00ffcc;
-            }
-        """)
-        row = QHBoxLayout(frame)
-        
-        id_lbl = QLabel(f"ID-{index:02}")
-        id_lbl.setStyleSheet("color: #00ffcc; font-family: 'Consolas'; font-weight: bold;")
-        
-        # 動的な名前判定
-        name = self.partner_names.get(index, "UNDER RECRUITMENT")
-        is_recruiting = (name == "UNDER RECRUITMENT")
-        
-        name_lbl = QLabel(name)
-        if is_recruiting:
-            name_lbl.setStyleSheet("color: #444; font-style: italic; font-weight: bold;")
-        else:
-            name_lbl.setStyleSheet("color: #ffffff; font-weight: bold;") # 決まったら白く光らせる
-        
-        badge = QLabel("DYNAMICS READY")
-        badge.setStyleSheet("""
-            background-color: #000;
-            color: #00ffcc;
-            border: 1px solid #00ffcc;
-            border-radius: 3px;
-            font-size: 8px;
-            padding: 2px 5px;
-        """)
-
-        row.addWidget(id_lbl)
-        row.addWidget(name_lbl, 1)
-        row.addWidget(badge)
-        
-        return frame
 
 # ==========================================================================
 # Undo/Redo コマンド管理
@@ -1312,14 +1244,13 @@ class VoiceCardWidget(QFrame):
     clicked = Signal()
 
     def __init__(self, display_name: str, icon_path: str, base_color: str,
-                 is_recruiting: bool = False, category: str = "utau", parent=None):
+                 category: str = "utau", parent=None):
         super().__init__(parent)
 
         # --- 1. 属性の代入 ---
         self.display_name = display_name
-        self.is_recruiting = is_recruiting
         self.base_color = base_color
-        # "official" | "utau" | "recruiting" — 検索/フィルター用の分類
+        # "official" | "utau" — 検索/フィルター用の分類
         self.category = category
         self._search_key = display_name.lower()
 
@@ -1348,26 +1279,15 @@ class VoiceCardWidget(QFrame):
             Qt.TransformationMode.SmoothTransformation
         ))
 
-        if self.is_recruiting:
-            overlay_layout = QVBoxLayout(self.icon_label)
-            overlay_layout.setContentsMargins(0, 0, 0, 0)
-            self.recruit_text = QLabel("UNDER\nRECRUITMENT")
-            self.recruit_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.recruit_text.setStyleSheet("""
-                color: #00FFCC; font-weight: bold; font-size: 8px;
-                background-color: rgba(0, 20, 20, 180); border-radius: 4px;
-            """)
-            overlay_layout.addWidget(self.recruit_text)
-
         self.card_layout.addWidget(self.icon_label, 0, Qt.AlignmentFlag.AlignCenter)
 
         # --- 4. ラベルエリアの構築 ---
         self.name_label = QLabel(display_name)
         self.name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.name_label.setWordWrap(True)
-        self.name_label.setStyleSheet(f"""
-            color: {'#888' if is_recruiting else 'white'};
-            font-weight: {'normal' if is_recruiting else 'bold'};
+        self.name_label.setStyleSheet("""
+            color: white;
+            font-weight: bold;
             font-size: 11px;
         """)
         self.card_layout.addWidget(self.name_label)
@@ -1391,14 +1311,11 @@ class VoiceCardWidget(QFrame):
         self._selected = selected
         border_color = "#00FFCC" if selected else "#333333"
         bg_color = self.base_color if not selected else QColor(self.base_color).lighter(120).name()
-        opacity = "1.0" if not self.is_recruiting else "0.7"
-
         self.setStyleSheet(f"""
             VoiceCardWidget {{
                 background-color: {bg_color};
                 border: 2px solid {border_color};
                 border-radius: 12px;
-                opacity: {opacity};
             }}
             VoiceCardWidget:hover {{
                 border: 2px solid #00FFCC;
@@ -1408,7 +1325,7 @@ class VoiceCardWidget(QFrame):
 
 
 # ==============================================================================
-# ボイスカードギャラリー（実音源優先 ＋ 募集枠を最下段に配置）
+# ボイスカードギャラリー（実音源の検索・カテゴリ絞り込み）
 # ==============================================================================
 
 class _VoiceImportWorker(QThread):
@@ -1514,7 +1431,6 @@ class VoiceCardGallery(QWidget):
         ("all", "すべて"),
         ("official", "内蔵"),
         ("utau", "UTAU音源"),
-        ("recruiting", "募集枠"),
     ]
 
     CARD_WIDTH = 140
@@ -1526,7 +1442,6 @@ class VoiceCardGallery(QWidget):
 
         self.manager = voice_manager
         self.cards = {}            # internal_id -> VoiceCardWidget
-        self.partner_data = {}
         self._entries = []         # [internal_id, ...] 生成順（フィルター再配置に使う）
         self._active_category = "all"
         self._empty_label = None
@@ -1642,9 +1557,6 @@ class VoiceCardGallery(QWidget):
         for btn, (k, _label) in zip(self.category_group.buttons(), self.CATEGORIES):
             btn.setChecked(k == key)
         self._on_category_selected(key)
-
-    def set_partner_data(self, partners: dict):
-        self.partner_data = partners
 
     # ------------------------------------------------------------------
     # 音源の取り込み（フォルダ / ZIP）
@@ -1948,19 +1860,7 @@ class VoiceCardGallery(QWidget):
                 card_color = "#2D2D2D"
                 category = "utau"
 
-            card = VoiceCardWidget(display_name, icon_path, card_color,
-                                    is_recruiting=False, category=category)
-            self._register_card(card, display_name, internal_id)
-
-        loop_range = self.partner_data.keys() if self.partner_data else range(1, 11)
-        for i in loop_range:
-            display_name = f"PARTNER ID-{i:02d}"
-            internal_id = f"__RECRUITING__:ID-{i:02d}"
-            base_path = getattr(self.manager, 'base_path', os.getcwd())
-            icon_path = os.path.join(base_path, "assets", "icons", "recruiting_placeholder.png")
-            card_color = "#1A2222"
-            card = VoiceCardWidget(display_name, icon_path, card_color,
-                                    is_recruiting=True, category="recruiting")
+            card = VoiceCardWidget(display_name, icon_path, card_color, category=category)
             self._register_card(card, display_name, internal_id)
 
         if selected_id in self.cards:
@@ -2439,7 +2339,6 @@ class MainWindow(
     sync_notes: bool
 
     vowel_groups: Dict[str, str]
-    confirmed_partners: Dict[int, str]
 
     # === デバイス情報 ===
     active_device: str
@@ -2635,7 +2534,6 @@ class MainWindow(
             'o': 'おこそとのほもよろをごぞどぼぽぉょ',
             'n': 'ん'
         }
-        self.confirmed_partners = {}
         self.active_device = "CPU (Standard)"
         self.active_provider = "CPUExecutionProvider"
         
@@ -2644,7 +2542,6 @@ class MainWindow(
         self.voice_gallery = cast(Any, None)
         self.current_voice_id = "__INTERNAL__:standard"
 
-        self.confirmed_partners = {i: "UNDER RECRUITMENT" for i in range(1, 11)}
         
         # 現在選択されているボイス情報
         self.current_voice = "未選択"
@@ -2721,14 +2618,6 @@ class MainWindow(
         self.analyzer = IntonationAnalyzer() if IntonationAnalyzer else None
         self.text_analyzer = self.analyzer
 
-        # --- 5. プロジェクト・パートナー枠の定義 ---
-        # 代表の指定通り、ここでID管理を確定させます
-        self.confirmed_partners = {
-            1: "UNDER RECRUITMENT", # ID-01
-            2: "UNDER RECRUITMENT", # ID-02
-            3: "UNDER RECRUITMENT", # ID-03
-        }
-        
         print("✅ Startup Sequence: All engines initialized.")
         
 
@@ -2939,17 +2828,8 @@ class MainWindow(
             label.setText(f"{self._format_timecode(seconds)} / {self._format_timecode(total)}")
 
     def setup_voice_gallery(self):
-        """
-        ボイスギャラリーのセットアップ。
-        ここで self.confirmed_partners の情報をギャラリーに反映させる。
-        """
-        # ギャラリーウィジェットのインスタンス化
+        """ボイスギャラリーを初期化する。"""
         self.voice_gallery = VoiceCardGallery(self.voice_manager)
-    
-        # パートナー情報を設定
-        self.voice_gallery.set_partner_data(self.confirmed_partners)
-    
-        # ギャラリーのセットアップ実行
         self.voice_gallery.setup_gallery()
     
         # ボイス選択シグナルを接続
@@ -2985,13 +2865,9 @@ class MainWindow(
             from PySide6.QtWidgets import QTabWidget
             self.setTabPosition(Qt.DockWidgetArea.RightDockWidgetArea, QTabWidget.TabPosition.North)
             self.resizeDocks([self.voice_gallery_dock], [350], Qt.Orientation.Horizontal)
-            # ギャラリーに対して「募集枠の情報」を渡して更新をかける
-            # 内部で先ほどの refresh_gallery(self.confirmed_partners) が呼ばれる
-            self.voice_gallery.set_partner_data(self.confirmed_partners)
-            self.voice_gallery.setup_gallery()
 
     def _populate_voice_selector(self) -> None:
-        """コントロールバーの Voice ボックスを、ギャラリーの実音源（募集枠を除く）で埋める。"""
+        """コントロールバーの Voice ボックスを、ギャラリーの音源で埋める。"""
         combo = getattr(self, "character_selector", None)
         gallery = getattr(self, "voice_gallery", None)
         if combo is None or gallery is None:
@@ -3001,7 +2877,7 @@ class MainWindow(
         combo.clear()
         for internal_id in gallery._entries:
             card = gallery.cards.get(internal_id)
-            if card is None or getattr(card, "is_recruiting", False):
+            if card is None:
                 continue
             combo.addItem(card.display_name, internal_id)
         idx = combo.findData(current) if current is not None else -1
@@ -3094,13 +2970,6 @@ class MainWindow(
         # これにより、切り替え直後に再生しても「新しい声」で即座に鳴る
         if hasattr(self, 'on_timeline_updated'):
             self.on_timeline_updated()
-
-        # --- 5. 10枠のパートナーリスト(confirmed_partners)との照合 ---
-        # 選択されたIDが募集中のID（1, 2, 3...）に含まれる場合、特別なフラグ処理
-        # ここに将来的なUIエフェクトや、募集中の透かしを消す処理などを追加可能
-        for partner_id, status in self.confirmed_partners.items():
-            if str(partner_id) in internal_id:
-                print(f"INFO: Partner ID-{partner_id:02d} ({status}) has been selected.")
 
         print(f"✅ Character management: '{display_name}' is now active.")
         
@@ -4613,8 +4482,6 @@ class MainWindow(
             catalog.append({"name": name, "id": identity, "path": path})
 
         for identity, card in cards.items():
-            if bool(getattr(card, "is_recruiting", False)):
-                continue
             name = str(getattr(card, "display_name", "") or "")
             value = voices.get(name, identity)
             if isinstance(value, dict):
@@ -5705,7 +5572,7 @@ class MainWindow(
 
     def open_about(self):
         """About画面を表示"""
-        dialog = CreditsDialog(self.confirmed_partners, self)
+        dialog = CreditsDialog(self)
         dialog.exec()
 
     def clear_layout(self, layout):
