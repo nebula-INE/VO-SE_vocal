@@ -73,7 +73,7 @@ class VoiceCardWidget(QFrame):
         self.name_label = QLabel(display_name)
         self.name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.name_label.setWordWrap(True)
-        self.name_label.setStyleSheet(f"""
+        self.name_label.setStyleSheet("""
             color: white;
             font-weight: bold;
             font-size: 11px;
