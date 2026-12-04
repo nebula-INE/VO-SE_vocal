@@ -1704,14 +1704,10 @@ class VoiceCardGallery(QWidget):
     def _on_import_done(self, name: str, dlg, voices=None):
         dlg.close()
         self.setup_gallery(voices=voices)
+        # Keep the installed voice available in the gallery without selecting it
+        # or switching the active singer automatically. The user can choose it
+        # explicitly when ready.
         self._select_category("utau")
-        # 取り込んだ音源をそのまま選択状態にして、見える位置までスクロールする
-        voice_path = self.manager.voices.get(name)
-        if isinstance(voice_path, dict):
-            voice_path = voice_path.get("path")
-        if voice_path and voice_path in self.cards:
-            self.on_card_clicked(name, voice_path)
-            self.scroll_area.ensureWidgetVisible(self.cards[voice_path])
         self.voice_imported.emit(name)
 
     def _on_import_failed(self, message: str, dlg):
@@ -2976,12 +2972,14 @@ class MainWindow(
             # 音源パネルは下ではなく右ドック（エフェクトチェーンのタブ）に置く。
             # 下に置くとカード分の縦幅（約250px）がピアノロールから奪われるため。
             self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.voice_gallery_dock)
+            # Keep the voice gallery inside the main editor instead of allowing
+            # it to appear as a separate floating image window.
+            self.voice_gallery_dock.setFloating(False)
             effects = getattr(self, "effects_dock", None)
             if effects is not None:
                 self.tabifyDockWidget(effects, self.voice_gallery_dock)
             from PySide6.QtWidgets import QTabWidget
             self.setTabPosition(Qt.DockWidgetArea.RightDockWidgetArea, QTabWidget.TabPosition.North)
-            self.voice_gallery_dock.raise_()
             self.resizeDocks([self.voice_gallery_dock], [350], Qt.Orientation.Horizontal)
             # ギャラリーに対して「募集枠の情報」を渡して更新をかける
             # 内部で先ほどの refresh_gallery(self.confirmed_partners) が呼ばれる
