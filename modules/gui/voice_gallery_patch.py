@@ -4,9 +4,9 @@ main_window.py 内の VoiceCardWidget / VoiceCardGallery クラスを
 この内容で「まるごと置き換える」ためのパッチ。
 
 変更点:
-- VoiceCardWidget: category("official"/"utau"/"recruiting") と検索用キーを保持し、
+- VoiceCardWidget: category("official"/"utau") と検索用キーを保持し、
   matches(query, category) で自分がフィルター条件に合うか判定できるようにした。
-- VoiceCardGallery: 上部に検索バー(QLineEdit)とカテゴリチップ(すべて/内蔵/UTAU/募集枠)を追加。
+- VoiceCardGallery: 上部に検索バー(QLineEdit)とカテゴリチップ(すべて/内蔵/UTAU音源)を追加。
   再スキャンなしで高速に絞り込み表示できるよう、生成済みカードの並び順を
   self._entries に保持しておき、フィルター変更時はグリッドへの再配置のみ行う。
   該当0件のときは GalleryEmptyState ラベルを表示する。
@@ -32,12 +32,11 @@ class VoiceCardWidget(QFrame):
     clicked = Signal()
 
     def __init__(self, display_name: str, icon_path: str, base_color: str,
-                 is_recruiting: bool = False, category: str = "utau", parent=None):
+                 category: str = "utau", parent=None):
         super().__init__(parent)
 
         # --- 1. 属性の代入 ---
         self.display_name = display_name
-        self.is_recruiting = is_recruiting
         self.base_color = base_color
         # "official" | "utau" | "recruiting" — 検索/フィルター用の分類
         self.category = category
@@ -68,17 +67,6 @@ class VoiceCardWidget(QFrame):
             Qt.TransformationMode.SmoothTransformation
         ))
 
-        if self.is_recruiting:
-            overlay_layout = QVBoxLayout(self.icon_label)
-            overlay_layout.setContentsMargins(0, 0, 0, 0)
-            self.recruit_text = QLabel("UNDER\nRECRUITMENT")
-            self.recruit_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.recruit_text.setStyleSheet("""
-                color: #00FFCC; font-weight: bold; font-size: 10px;
-                background-color: rgba(0, 20, 20, 180); border-radius: 4px;
-            """)
-            overlay_layout.addWidget(self.recruit_text)
-
         self.card_layout.addWidget(self.icon_label, 0, Qt.AlignmentFlag.AlignCenter)
 
         # --- 4. ラベルエリアの構築 ---
@@ -86,8 +74,8 @@ class VoiceCardWidget(QFrame):
         self.name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.name_label.setWordWrap(True)
         self.name_label.setStyleSheet(f"""
-            color: {'#888' if is_recruiting else 'white'};
-            font-weight: {'normal' if is_recruiting else 'bold'};
+            color: white;
+            font-weight: bold;
             font-size: 11px;
         """)
         self.card_layout.addWidget(self.name_label)
@@ -110,14 +98,11 @@ class VoiceCardWidget(QFrame):
     def set_selected(self, selected: bool):
         border_color = "#00FFCC" if selected else "#333333"
         bg_color = self.base_color if not selected else QColor(self.base_color).lighter(120).name()
-        opacity = "1.0" if not self.is_recruiting else "0.7"
-
         self.setStyleSheet(f"""
             VoiceCardWidget {{
                 background-color: {bg_color};
                 border: 2px solid {border_color};
                 border-radius: 12px;
-                opacity: {opacity};
             }}
             VoiceCardWidget:hover {{
                 border: 2px solid #00FFCC;
@@ -142,7 +127,6 @@ class VoiceCardGallery(QWidget):
         ("all", "すべて"),
         ("official", "内蔵"),
         ("utau", "UTAU音源"),
-        ("recruiting", "募集枠"),
     ]
 
     def __init__(self, voice_manager):
@@ -150,7 +134,6 @@ class VoiceCardGallery(QWidget):
 
         self.manager = voice_manager
         self.cards = {}            # internal_id -> VoiceCardWidget
-        self.partner_data = {}
         self._entries = []         # [internal_id, ...] 生成順（フィルター再配置に使う）
         self._active_category = "all"
         self._empty_label = None
@@ -212,9 +195,6 @@ class VoiceCardGallery(QWidget):
         self._active_category = key
         self._apply_filter()
 
-    def set_partner_data(self, partners: dict):
-        self.partner_data = partners
-
     def setup_gallery(self):
         """全音源を再スキャンしてカードを作り直す（音源追加/削除があった時に呼ぶ）"""
         if self.grid is not None:
@@ -244,19 +224,7 @@ class VoiceCardGallery(QWidget):
                 card_color = "#2D2D2D"
                 category = "utau"
 
-            card = VoiceCardWidget(display_name, icon_path, card_color,
-                                    is_recruiting=False, category=category)
-            self._register_card(card, display_name, internal_id)
-
-        loop_range = self.partner_data.keys() if self.partner_data else range(1, 11)
-        for i in loop_range:
-            display_name = f"PARTNER ID-{i:02d}"
-            internal_id = f"__RECRUITING__:ID-{i:02d}"
-            base_path = getattr(self.manager, 'base_path', os.getcwd())
-            icon_path = os.path.join(base_path, "assets", "icons", "recruiting_placeholder.png")
-            card_color = "#1A2222"
-            card = VoiceCardWidget(display_name, icon_path, card_color,
-                                    is_recruiting=True, category="recruiting")
+            card = VoiceCardWidget(display_name, icon_path, card_color, category=category)
             self._register_card(card, display_name, internal_id)
 
         self._apply_filter()
