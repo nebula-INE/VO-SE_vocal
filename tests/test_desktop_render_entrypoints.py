@@ -395,6 +395,23 @@ def test_window_waits_for_voicebank_zip_worker_before_close():
     assert "worker.wait(15000)" in close_handler
 
 
+def test_voice_gallery_removes_unusable_reservation_slots():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    assert '("recruiting", "募集枠")' not in source
+    assert "PARTNER ID-" not in source
+    assert "recruiting_placeholder.png" not in source
+    assert "set_partner_data" not in source
+    assert "confirmed_partners" not in source
+    assert "AURAL FOUNDING VOICE PARTNERS" not in source
+    assert "is_recruiting" not in source
+
+    credits = source.split("class CreditsDialog", 1)[1].split(
+        "class EditCommand", 1
+    )[0]
+    assert "partner_names" not in credits
+    assert "create_partner_row" not in credits
+
+
 def test_voice_library_initial_and_manual_scans_run_on_worker():
     source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
     worker = source.split("class _VoiceScanWorker", 1)[1].split(
