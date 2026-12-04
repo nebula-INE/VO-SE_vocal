@@ -2974,6 +2974,10 @@ class MainWindow(
             self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.voice_gallery_dock)
             # Keep the voice gallery inside the main editor instead of allowing
             # it to appear as a separate floating image window.
+            self.voice_gallery_dock.setFeatures(
+                QDockWidget.DockWidgetFeature.DockWidgetClosable
+                | QDockWidget.DockWidgetFeature.DockWidgetMovable
+            )
             self.voice_gallery_dock.setFloating(False)
             effects = getattr(self, "effects_dock", None)
             if effects is not None:
