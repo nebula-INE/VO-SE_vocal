@@ -7,7 +7,7 @@
 # 実行時には一切影響しない（TYPE_CHECKING内でしか使われない）。
 # MainWindow 側で新しい属性を追加した場合は、ここにも追記すること。
 # ==========================================================================
-from typing import TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any, List
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow, QLineEdit
