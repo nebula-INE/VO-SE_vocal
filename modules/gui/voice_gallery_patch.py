@@ -38,7 +38,7 @@ class VoiceCardWidget(QFrame):
         # --- 1. 属性の代入 ---
         self.display_name = display_name
         self.base_color = base_color
-        # "official" | "utau" | "recruiting" — 検索/フィルター用の分類
+        # "official" | "utau" — 検索/フィルター用の分類
         self.category = category
         self._search_key = display_name.lower()
 
