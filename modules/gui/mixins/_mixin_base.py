@@ -28,7 +28,6 @@ if TYPE_CHECKING:
         # === トラック・データ管理 ===
         current_track_idx: int
         tracks: List[Any]
-        confirmed_partners: Dict[int, str]
         voice_manager: Any
 
         # === メソッド ===
