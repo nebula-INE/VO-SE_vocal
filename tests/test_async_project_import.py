@@ -820,3 +820,54 @@ def test_ust_export_preserves_project_flags_on_tie_without_local_flags(
     assert tie["flags_present"] is True
     assert tie["flags"] == "g-5"
     assert tie["effective_flags"] == "g-5"
+
+
+def test_voicebank_import_completion_uses_status_bar_without_modal_success_popup(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules.gui.mixins import project_io_mixin
+    from modules.gui.mixins.project_io_mixin import ProjectIOMixin
+
+    status_messages = []
+
+    class FakeStatusBar:
+        def showMessage(self, message, *_args):
+            status_messages.append(message)
+
+    class FakeGallery:
+        def setup_gallery(self, voices=None):
+            self.voices = voices
+
+        def update(self):
+            self.updated = True
+
+    gallery = FakeGallery()
+    monkeypatch.setattr(
+        project_io_mixin.QMessageBox,
+        "information",
+        lambda *_args, **_kwargs: pytest.fail(
+            "Successful voicebank installation must not open a modal dialog."
+        ),
+    )
+    window = SimpleNamespace(
+        statusBar=lambda: FakeStatusBar(),
+        voice_gallery=gallery,
+    )
+
+    ProjectIOMixin._on_voice_bank_import_completed(
+        window,
+        {
+            "name": "Test Voice",
+            "engine_message": "標準Dynamicsモデル",
+            "voices": {"Test Voice": "/tmp/test-voice"},
+            "dynamics_ai": object(),
+        },
+    )
+
+    assert status_messages == [
+        "音源インストール完了: Test Voice (標準Dynamicsモデル)"
+    ]
+    assert gallery.voices == {"Test Voice": "/tmp/test-voice"}
+    assert gallery.updated is True
+    assert window._voice_bank_import_worker is None
+

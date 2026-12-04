@@ -2175,11 +2175,8 @@ class ProjectIOMixin:
         self.statusBar().showMessage(
             f"音源インストール完了: {name} ({engine_message})", 5000
         )
-        QMessageBox.information(
-            self,
-            "導入成功",
-            f"音源「{name}」をインストールしました。\nエンジン: {engine_message}",
-        )
+        # The status-bar message above is sufficient for successful installs.
+        # Avoid a modal dialog that interrupts the user's current workflow.
 
     @Slot(str)
     def _on_voice_bank_import_failed(self: Any, error_message: str) -> None:

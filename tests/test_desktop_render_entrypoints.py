@@ -376,6 +376,8 @@ def test_voice_gallery_uses_worker_scanned_voice_index():
         "def _on_import_failed", 1
     )[0]
     assert "self.setup_gallery(voices=voices)" in import_done
+    assert "self.on_card_clicked(name, voice_path)" not in import_done
+    assert "ensureWidgetVisible" not in import_done
 
     setup = gallery.split("def setup_gallery(self, voices=None):", 1)[1].split(
         "def _register_card", 1
@@ -601,3 +603,15 @@ def test_close_requests_voice_scan_cancellation_before_waiting():
     )[0]
     assert "if running and worker is voice_scan_worker:" in close_handler
     assert "request_cancel()" in close_handler
+
+
+def test_voice_gallery_dock_stays_in_main_window_without_forced_raise():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    setup = source.split("def setup_voice_gallery(self):", 1)[1].split(
+        "def _populate_voice_selector", 1
+    )[0]
+    assert "self.voice_gallery_dock.setFloating(False)" in setup
+    assert "QDockWidget.DockWidgetFeature.DockWidgetMovable" in setup
+    assert "QDockWidget.DockWidgetFeature.DockWidgetFloatable" not in setup
+    assert "self.voice_gallery_dock.raise_()" not in setup
+
