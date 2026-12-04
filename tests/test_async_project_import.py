@@ -821,6 +821,7 @@ def test_ust_export_preserves_project_flags_on_tie_without_local_flags(
     assert tie["flags"] == "g-5"
     assert tie["effective_flags"] == "g-5"
 
+
 def test_voicebank_import_completion_uses_status_bar_without_modal_success_popup(monkeypatch):
     from types import SimpleNamespace
 
