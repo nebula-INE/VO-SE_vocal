@@ -434,6 +434,10 @@ class CreditsDialog(QDialog):
         dev_info.setStyleSheet("color: #444; font-size: 10px; margin-top: 10px;")
         layout.addWidget(dev_info)
 
+# ==========================================================================
+# Undo/Redo コマンド管理
+# ==========================================================================
+
 class EditCommand:
     """操作一つ分を記録するクラス"""
     def __init__(self, redo_func, undo_func, description=""):
