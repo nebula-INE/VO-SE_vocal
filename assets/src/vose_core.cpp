@@ -1757,12 +1757,90 @@ static double smooth_band_value(double freq, const double* bfreqs, const double*
 // ことで子音を壊さずに、波形クロスフェード前の2音のスペクトル/ピッチを近づける。
 // 時間領域のクロスフェード(書き込みフェーズ)は従来どおり残る。
 // ============================================================
-// 共有する有声高域APの保守的な天井（Stage 1/2共通）
+// ============================================================
+// AP naturalness（有声部の非周期性を絞りすぎない）
+//
+// 旧実装は有声部のAP上限を 0.025 (<3.5kHz) / 0.14 (<6.5kHz) / 0.28 (<11kHz) まで
+// 絞っており、さらに breath 既定値 0.0 による一律抑制・高音時 pitch_noise_suppress
+// (最小0.20) が重なって、倍音が10kHz近くまで整然と並ぶ「ブザー的な機械声」になっていた。
+// 「ギザギザ」の原因は AP の量ではなく、フレーム間で AP が跳ねること（D4Cの高域の
+// ばらつき）と帯域境界の段差なので、量は人の声に近づけ、跳ねは smooth_ap_temporal で取る。
+// 
+// 0.0 = 旧挙動, 1.0 = 新挙動。環境変数 VOSE_AP_NATURALNESS で実行時に上書きできる
+// （再ビルド不要で A/B 試聴・指標比較が可能）。
+// ============================================================
+static constexpr double kApNaturalnessDefault = 1.0;
+
+static double ap_naturalness()
+{
+    static const double v = []() {
+        const char* e = std::getenv("VOSE_AP_NATURALNESS");
+        if (!e || !*e) return kApNaturalnessDefault;
+        char* end = nullptr;
+        const double d = std::strtod(e, &end);
+        if (end == e || !std::isfinite(d)) return kApNaturalnessDefault;
+        return clamp(d, 0.0, 1.0);
+    }();
+    return v;
+}
+
+static inline double ap_lerp(double legacy, double natural)
+{
+    return legacy + (natural - legacy) * ap_naturalness();
+}
+
+// 共有する有声高域APの天井（Stage 1/2共通）
 static inline double compute_voiced_ap_cap(double freq)
 {
     static const double bfreqs[3] = {3500.0, 6500.0, 11000.0};
-    static const double bvals[4]  = {0.025, 0.14, 0.28, 0.42};
+    //                         <3.5k            <6.5k            <11k             >=11k
+    static const double bvals[4]  = {ap_lerp(0.025, 0.04), ap_lerp(0.14, 0.22),
+                                     ap_lerp(0.28,  0.45), ap_lerp(0.42, 0.62)};
     return smooth_band_value(freq, bfreqs, bvals, 3);
+}
+
+// 有声部の下限AP。旧実装は 5kHz 未満が 0（完全周期可）だった。
+static inline double compute_voiced_ap_floor(double freq)
+{
+    static const double ofreqs[3] = {5000.0, 8000.0, 12000.0};
+    static const double ovals[4]  = {0.0, 0.11, 0.21, 0.26};
+    static const double nfreqs[3] = {2500.0, 5000.0, 9000.0};
+    static const double nvals[4]  = {0.0, 0.04, 0.16, 0.30};
+    const double t = ap_naturalness();
+    return (1.0 - t) * smooth_band_value(freq, ofreqs, ovals, 3)
+         +        t  * smooth_band_value(freq, nfreqs, nvals, 3);
+}
+
+// AP を時間方向に 5 タップ (1,2,3,2,1)/9 で平滑化する。
+// 量は保ったまま、フレーム間の跳ね（ギザギザの原因）だけを落とす。
+// skip[j] != 0 のフレーム（無声子音の摩擦部）は子音の立ち上がりを鈍らせないため触らない。
+// メモリ: 2 行分の履歴のみ（ノート全体のコピーは持たない）。
+static void smooth_ap_temporal(double** ap, int frames, int bins,
+                               const char* skip, double strength)
+{
+    if (!ap || frames < 3 || bins <= 0 || strength <= 0.0) return;
+    const size_t nb = static_cast<size_t>(bins);
+    std::vector<double> p1(nb), p2(nb), cur(nb);   // 元の j-1, j-2, j 行
+    bool have1 = false, have2 = false;
+    for (int j = 0; j < frames; ++j) {
+        double* row = ap[j];
+        std::copy(row, row + nb, cur.begin());
+        if (!(skip && skip[j])) {
+            const double* m1 = have1 ? p1.data() : cur.data();
+            const double* m2 = have2 ? p2.data() : m1;
+            const double* n1 = ap[std::min(j + 1, frames - 1)];
+            const double* n2 = ap[std::min(j + 2, frames - 1)];
+            for (size_t k = 0; k < nb; ++k) {
+                const double sm = (m2[k] + 2.0 * m1[k] + 3.0 * cur[k]
+                                   + 2.0 * n1[k] + n2[k]) / 9.0;
+                row[k] = clamp(cur[k] + (sm - cur[k]) * strength, 0.0, 1.0);
+            }
+        }
+        std::swap(p1, p2);
+        std::copy(cur.begin(), cur.end(), p1.begin());
+        have2 = have1;
+        have1 = true;
+    }
 }
 
 static void morph_head_toward_previous(
@@ -1971,6 +2049,8 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
     // apply_post_eq の高域シェルフ減衰量を決めるための、ノート全体の
     // 代表的なフォルマント補正量(f0_ratio平均)を集計する
     double f0_ratio_sum = 0.0;
+    // 無声子音の摩擦部フレーム（AP時間平滑化の対象外にする）
+    std::vector<char> ap_skip_smooth(static_cast<size_t>(output_frames), 0);
 
     // ----------------------------------------------------------------
     // ステップ1: cur スペクトルを DSP 込みで書き込む
@@ -2054,6 +2134,13 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
         // 全ノートで高域ノイズ(「吐息みたいなノイズ」)が漏れる原因になっていた。
         // どんな上流の値が来ても安全な範囲に丸める。
         breath = clamp(breath, 0.0, 1.0);
+        // 0.5 が中立。上流(Python)の既定値は 0.0 だが、これを「最大抑制」と解釈すると
+        // 全ノート・全帯域でAPが最大50%削られ、息成分の床(breath_scale)も 0.25 倍になる。
+        // 0.5 未満は抑制幅を縮める（新: 既定 0.0 でも抑制は 12.5% 止まり）。
+        // breath > 0.5 の挙動は変えない。
+        if (breath < 0.5) {
+            breath = 0.5 - (0.5 - breath) * ap_lerp(1.0, 0.25);
+        }
 
         // ---- 4. フォルマント追従とテンション・ブレス ----
         const double f0_ratio = (base_f0 > 0.0) ? base_f0_val / base_f0 : 1.0;
@@ -2065,8 +2152,11 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
         // ユーザーが明示的に息パラメータ (breath > 0.5) を上げた場合のみ意図的な息漏れを許容
         // 高音シフト時 (f0_ratio > 1.0) は原音波形が引き伸ばされ非周期成分が目立ちやすくなるため、
         // f0_ratio に応じて動的に非周期性を抑制（最大クランプ値を引き下げ）し、チャタリング・かすれノイズを防ぐ。
+        // 高音シフト時の抑制。旧: 下限0.20/傾き0.8（高音ほど極端に周期的＝ブザー化）。
+        const double ns_floor = ap_lerp(0.20, 0.50);
+        const double ns_slope = ap_lerp(0.80, 0.40);
         const double pitch_noise_suppress = (f0_ratio > 1.0)
-            ? std::max(0.20, 1.0 / (1.0 + (f0_ratio - 1.0) * 0.8))
+            ? std::max(ns_floor, 1.0 / (1.0 + (f0_ratio - 1.0) * ns_slope))
             : (f0_ratio < 0.7 ? 0.70 : 1.0); // 極端な低音化時の濁りも緩和
         const double breath_allowance = (breath > 0.5) ? (breath - 0.5) * 0.2 * pitch_noise_suppress : 0.0;
         const bool has_unvoiced = is_unvoiced_phoneme_name(pp.ev->path) ||
@@ -2085,6 +2175,8 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
                 ? 1.0
                 : clamp((unvoiced_attack_ms - src_offset_ms) / taper_ms, 0.0, 1.0);
         }
+
+        ap_skip_smooth[static_cast<size_t>(j)] = (friction_blend > 0.0) ? 1 : 0;
 
         const double breath_scale = clamp(breath / 0.5, 0.25, 1.25);
         const double friction_tilt_scale = 1.0 - 0.45 * friction_blend;
@@ -2109,9 +2201,7 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
             }
 
             const double voiced_max_ap = compute_voiced_ap_cap(freq) * pitch_noise_suppress;
-            static const double ffreqs[3] = {5000.0, 8000.0, 12000.0};
-            static const double fvals[4]  = {0.0, 0.11, 0.21, 0.26};
-            const double voiced_floor_ap = smooth_band_value(freq, ffreqs, fvals, 3)
+            const double voiced_floor_ap = compute_voiced_ap_floor(freq)
                                          * pitch_noise_suppress * breath_scale;
 
             double max_ap = voiced_max_ap;
@@ -2138,6 +2228,12 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
                  output_frames, n.pitch_length, cache_cur->length, spec_bins, e.what());
         throw std::runtime_error(buf);
     }
+    // ----------------------------------------------------------------
+    // ステップ1.5: AP のフレーム間の跳ねを平滑化（量は保つ）
+    // ----------------------------------------------------------------
+    smooth_ap_temporal(tl_scratch.ap_ptrs.data(), output_frames, spec_bins,
+                       ap_skip_smooth.data(), ap_naturalness());
+
     // ----------------------------------------------------------------
     // ステップ2: オーバーラップ区間だけ、同時刻の前ノートのスペクトル/F0へ寄せる。
     // 子音の本体(オーバーラップ区間より後)は一切触れないので、
