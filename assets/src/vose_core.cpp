@@ -1236,13 +1236,20 @@ void apply_gender_shift(double* sr, int spec_bins, double gender,
 {
     if (!sr || !tmp || spec_bins <= 0) return;
 
-    // gender が 0.5 (デフォルト) の場合は、原音の自然なフォルマントを 100% 活かすため
-    // 不要なスペクトル変形を行わない。
-    if (std::abs(gender - 0.5) < 1e-3) return;
+    // Keep pitch-following conservative: one octave changes the formant envelope
+    // by at most about 7.2%, rather than tracking the full F0 movement.
+    // Invalid ratios must never inject NaNs into the spectrum.
+    const double safe_f0_ratio = (std::isfinite(f0_ratio) && f0_ratio > 0.0)
+        ? clamp(f0_ratio, 0.5, 2.0)
+        : 1.0;
+    const double pitch_octaves = clamp(std::log2(safe_f0_ratio), -1.0, 1.0);
+    constexpr double kPitchFormantFollow = 0.10;
+    const double pitch_shift_ratio = std::exp2(pitch_octaves * kPitchFormantFollow);
 
     // gender ∈ [0.0, 1.0] (0.5=無変更, <0.5=太い声, >0.5=細い声)
-    const double shift_ratio = std::exp((gender - 0.5) * 0.4 * std::log(2.0));
-    if (std::abs(shift_ratio - 1.0) < 1e-4) return;
+    const double gender_shift_ratio = std::exp((gender - 0.5) * 0.4 * std::log(2.0));
+    const double shift_ratio = gender_shift_ratio * pitch_shift_ratio;
+    if (!std::isfinite(shift_ratio) || std::abs(shift_ratio - 1.0) < 1e-4) return;
 
     constexpr double kFloor = 1e-12;
     for (int k = 0; k < spec_bins; ++k)
