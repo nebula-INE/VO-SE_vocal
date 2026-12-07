@@ -29,7 +29,7 @@ import {
   saveLocalProjectSnapshot,
 } from './utils/localProjectStore';
 import type { LocalProjectSnapshot } from './utils/localProjectStore';
-import { requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
+import { preloadGoogleIdentityServices, requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
 import { GoogleDriveClient } from './utils/googleDriveClient';
 import type { GoogleDriveProjectFile } from './utils/googleDriveClient';
 import {
@@ -362,6 +362,13 @@ export default function App() {
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
   const driveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+  useEffect(() => {
+    if (!driveClientId) return;
+    preloadGoogleIdentityServices().catch((error) => {
+      console.warn('VO-SE Google Drive sign-in helper could not be preloaded:', error);
+    });
+  }, [driveClientId]);
   const driveTokenRef = useRef<{ accessToken: string; expiresAt: number } | null>(null);
   const driveClientRef = useRef<GoogleDriveClient | null>(null);
   const [localRecoveryChecked, setLocalRecoveryChecked] = useState(false);
