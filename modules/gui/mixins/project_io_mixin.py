@@ -211,6 +211,12 @@ def _parse_external_project_file(file_path: str) -> Dict[str, Any]:
         initial_tempo = get_midi_initial_tempo(file_path)
         prepared = _prepare_midi_note_tracks(notes, tempo_bpm=initial_tempo)
         return {"format": "midi", "notes": notes, **prepared}
+    if extension == ".vos":
+        from modules.utils.vos_archive import read_vos_project
+
+        data = read_vos_project(file_path)
+        prepared = _prepare_json_note_tracks(data)
+        return {"format": "json", "data": data, **prepared}
     if extension in {".json", ".vose"}:
         with open(file_path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
@@ -893,12 +899,12 @@ class ProjectIOMixin:
             self,
             "プロジェクトを開く",
             "",
-            "対応ファイル (*.ust *.vsqx *.svp *.mid *.midi *.json *.vose);;"
+            "対応ファイル (*.vos *.ust *.vsqx *.svp *.mid *.midi *.json *.vose);;"
             "UTAU プロジェクト (*.ust);;"
             "Vocaloid プロジェクト (*.vsqx);;"
             "Synthesizer V プロジェクト (*.svp);;"
             "MIDI ファイル (*.mid *.midi);;"
-            "VO-SE プロジェクト (*.vose *.json);;"
+            "VO-SE プロジェクト (*.vos *.vose *.json);;"
             "JSON ファイル (*.json)",
         )
         if file_path:
@@ -909,7 +915,7 @@ class ProjectIOMixin:
         if not file_path:
             return False
         extension = os.path.splitext(file_path)[1].lower()
-        if extension not in {".ust", ".vsqx", ".svp", ".mid", ".midi", ".json", ".vose"}:
+        if extension not in {".vos", ".ust", ".vsqx", ".svp", ".mid", ".midi", ".json", ".vose"}:
             self.statusBar().showMessage(
                 f"未対応のファイル形式です: {extension}", 4000
             )
@@ -1538,7 +1544,7 @@ class ProjectIOMixin:
     def save_file_dialog_and_save_midi(self: Any) -> bool:
         """Save the current project, prompting only before its first save."""
         current_path = str(getattr(self, "current_project_path", "") or "")
-        if current_path and os.path.splitext(current_path)[1].lower() in {".vose", ".json"}:
+        if current_path and os.path.splitext(current_path)[1].lower() in {".vos", ".vose", ".json"}:
             return bool(self.on_save_project_clicked(current_path))
         return bool(self.on_save_project_clicked())
 
@@ -2632,21 +2638,30 @@ class ProjectIOMixin:
                     logger.exception("終了時にDownloads自動保存ファイルを削除できません")
 
     def on_save_project_clicked(self: Any, file_path: Optional[str] = None) -> bool:
-        """Save the project; omit file_path to show the Save As dialog."""
+        """Save the current project as portable .vos by default; keep legacy JSON import/export."""
         if not file_path:
-            file_path, _ = QFileDialog.getSaveFileName(
-                self, "プロジェクトを保存", "project.vose",
-                "VO-SE Project (*.vose);;JSON Files (*.json);;All Files (*)",
+            file_path, _selected_filter = QFileDialog.getSaveFileName(
+                self,
+                "プロジェクトを保存",
+                "project.vos",
+                "VO-SE Project (*.vos);;Legacy VO-SE JSON (*.vose *.json);;All Files (*)",
             )
+            if file_path and not os.path.splitext(file_path)[1]:
+                file_path += ".vos"
         if not file_path:
             return False
         file_path = os.path.abspath(os.path.expanduser(str(file_path)))
         tmp_file_path = f"{file_path}.tmp"
         try:
             project_data = ProjectIOMixin._build_project_data(self, file_path)
-            with open(tmp_file_path, "w", encoding="utf-8") as handle:
-                json.dump(project_data, handle, ensure_ascii=False, indent=2)
-            os.replace(tmp_file_path, file_path)
+            if os.path.splitext(file_path)[1].lower() == ".vos":
+                from modules.utils.vos_archive import write_vos_project
+
+                write_vos_project(file_path, project_data)
+            else:
+                with open(tmp_file_path, "w", encoding="utf-8") as handle:
+                    json.dump(project_data, handle, ensure_ascii=False, indent=2, allow_nan=False)
+                os.replace(tmp_file_path, file_path)
             self.current_project_path = file_path
             ProjectIOMixin._reset_project_autosave_baseline(self, clear_recovery=True)
             self.statusBar().showMessage(f"保存完了: {os.path.basename(file_path)}", 3000)

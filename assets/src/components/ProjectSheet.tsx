@@ -10,8 +10,8 @@ interface ProjectSheetProps {
   onClose?: () => void;
   onImportClick?: () => void;
   onImport?: () => void;
-  onExportClick?: (fmt: 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
-  onExportProject?: (fmt: 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
+  onExportClick?: (fmt: 'vos' | 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
+  onExportProject?: (fmt: 'vos' | 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
   onRenderWasm?: () => void;
   onExportWav?: () => void;
   isRendering?: boolean;
@@ -125,49 +125,22 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
         </button>
       </div>
 
-      {/* Export Formats */}
+      {/* Portable Project Export */}
       <div>
         <h4 className="text-xs font-semibold text-[var(--vose-text-secondary)] mb-2 flex items-center space-x-1.5">
           <Download className="w-4 h-4 text-[#86efac]" />
-          <span>形式を指定して書き出し (Export)</span>
+          <span>プロジェクトを書き出し (Portable Project)</span>
         </h4>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => handleExport('vose')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[#86efac]/50 rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
-          >
-            <Save className="w-3.5 h-3.5 text-[#86efac]" />
-            <span>.VOSE (全トラック)</span>
-          </button>
-          <button
-            onClick={() => handleExport('ust')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#86efac]" />
-            <span>.UST (UTAU)</span>
-          </button>
-          <button
-            onClick={() => handleExport('vsqx')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#bf5af2]" />
-            <span>.VSQX (VOCALOID)</span>
-          </button>
-          <button
-            onClick={() => handleExport('svp')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#30d158]" />
-            <span>.SVP (Synthesizer V)</span>
-          </button>
-          <button
-            onClick={() => handleExport('midi')}
-            className="min-h-10 h-10 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center space-x-1.5 text-[var(--vose-text-primary)] transition cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
-          >
-            <Music className="w-3.5 h-3.5 text-[#ff9f0a]" />
-            <span>Standard MIDI (.mid)</span>
-          </button>
-        </div>
+        <button
+          onClick={() => handleExport('vos')}
+          className="w-full min-h-11 h-11 bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border border-[#86efac]/50 rounded-lg flex items-center justify-center space-x-2 text-[var(--vose-text-primary)] transition cursor-pointer font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+        >
+          <Save className="w-4 h-4 text-[#86efac]" />
+          <span>.VOS (Web / Desktop 共通プロジェクト)</span>
+        </button>
+        <p className="mt-2 text-[10px] text-[var(--vose-text-secondary)]">
+          編集可能なプロジェクトは .vos 形式で保存します。完成した音声は上の WAV レンダリングから書き出せます。
+        </p>
       </div>
     </div>
   );

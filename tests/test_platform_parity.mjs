@@ -24,6 +24,10 @@ const projectSheet = fs.readFileSync(
   path.join(root, 'assets', 'src', 'components', 'ProjectSheet.tsx'),
   'utf8'
 );
+const vosArchive = fs.readFileSync(
+  path.join(root, 'assets', 'src', 'utils', 'vosArchive.js'),
+  'utf8'
+);
 
 test('shared track mixer cases use normalized gain and pan values', () => {
   for (const item of fixture.cases) {
@@ -135,17 +139,23 @@ test('Web imports Desktop .vose files and restores the complete track collection
   assert.match(voseCodec, /normalizeVoseEffectChain\(raw\.effects/);
 });
 
-test('Web exports a Desktop-compatible .vose project from every track', () => {
+test('Web exports a portable .vos project archive for Web and Desktop', () => {
   assert.match(app, /serializeVoseProjectJson\(state\)/);
-  assert.match(app, /tracks: tracks\.map\(\(track\) =>/);
-  assert.match(app, /downloadBlob\(new Blob\(\[json\]/);
-  assert.match(projectSheet, /handleExport\('vose'\)/);
-  assert.match(projectSheet, /\.VOSE \(全トラック\)/);
+  assert.match(app, /createVosArchive\(json, archiveAssets\)/);
+  assert.match(app, /downloadBlob\(/);
+  assert.match(app, /safeName \+ '\.vos'/);
+  assert.match(projectSheet, /handleExport\('vos'\)/);
+  assert.match(projectSheet, /\.VOS \(Web \/ Desktop/);
+  assert.doesNotMatch(projectSheet, /handleExport\('(ust|vsqx|svp|midi)'/);
+  assert.match(voseCodec, /asset_id: track\.assetId/);
+  assert.match(voseCodec, /assetId: String\(raw\.asset_id/);
   assert.match(voseCodec, /note_number: note\.noteNum/);
   assert.match(voseCodec, /start_time: note\.tick \* secondsPerTick/);
   assert.match(voseCodec, /duration: note\.length \* secondsPerTick/);
   assert.match(voseCodec, /effect_chain: normalizeVoseEffectChain\(state\.masterEffects/);
   assert.match(voseCodec, /effects: normalizeVoseEffectChain\(track\.effects/);
+  assert.match(vosArchive, /SHA-256/);
+  assert.match(vosArchive, /Unsafe .vos archive path/);
 });
 
 
@@ -198,7 +208,12 @@ test('VO-SE Web project parser rejects unknown track/effect types and string boo
   assert.match(voseCodec, /must be booleans/);
 });
 
-test('Web .vose export warns when uploaded WAV data is only a browser blob', () => {
-  assert.match(app, /browserOnlyAudioTracks/);
-  assert.match(app, /ブラウザ内だけのWAVデータはJSONに含まれない/);
+test('Web .vos stores browser wave blobs as archive assets and warns when unavailable', () => {
+  assert.match(app, /fetch\(sourceUrl\)/);
+  assert.match(app, /archiveAssets\.push/);
+  assert.match(app, /missingAudioTracks/);
+  assert.match(app, /再リンクしてください/);
+  assert.match(app, /fileName\.endsWith\('\.vos'\)/);
+  assert.match(vosArchive, /manifest\.json/);
+  assert.match(vosArchive, /project\.json/);
 });

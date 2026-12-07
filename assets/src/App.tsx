@@ -20,6 +20,8 @@ import {
   serializeVoseProjectJson,
   type VoseProjectState,
 } from './utils/voseProject';
+import { createVosArchive, parseVosArchive } from './utils/vosArchive';
+import type { VosAssetInput } from './utils/vosArchive';
 import {
   parsePitchBend,
   msToTicks,
@@ -345,6 +347,14 @@ export default function App() {
   const [isBatchLyricModalOpen, setIsBatchLyricModalOpen] = useState<boolean>(false);
   const [isUstImportModalOpen, setIsUstImportModalOpen] = useState<boolean>(false);
   const projectFileInputRef = useRef<HTMLInputElement>(null);
+  const vosAssetObjectUrlsRef = useRef<string[]>([]);
+
+  const clearVosAssetObjectUrls = useCallback(() => {
+    for (const objectUrl of vosAssetObjectUrlsRef.current) URL.revokeObjectURL(objectUrl);
+    vosAssetObjectUrlsRef.current = [];
+  }, []);
+
+  useEffect(() => () => clearVosAssetObjectUrls(), [clearVosAssetObjectUrls]);
 
   // Responsive & Mobile State
   const responsive = useResponsive();
@@ -2412,7 +2422,24 @@ export default function App() {
     try {
       let pData: ProjectData | null = null;
 
+      if (fileName.endsWith('.vos')) {
+        const archive = await parseVosArchive(await file.arrayBuffer());
+        const project = parseVoseProjectJson(archive.projectJson);
+        clearVosAssetObjectUrls();
+        const tracksWithAssets = project.tracks.map((track) => {
+          const asset = track.assetId ? archive.assets.get(track.assetId) : undefined;
+          if (!asset) return track;
+          const audioBlob = new Blob([asset.data.slice().buffer as ArrayBuffer], { type: asset.mediaType });
+          const audioUrl = URL.createObjectURL(audioBlob);
+          vosAssetObjectUrlsRef.current.push(audioUrl);
+          return { ...track, audioUrl, sourcePath: undefined };
+        });
+        applyVoseProject({ ...project, tracks: tracksWithAssets }, file.name);
+        return;
+      }
+
       if (fileName.endsWith('.vose')) {
+        clearVosAssetObjectUrls();
         const buffer = await file.arrayBuffer();
         const project = parseVoseProjectJson(decodeTextBuffer(buffer));
         applyVoseProject(project, file.name);
@@ -2474,14 +2501,43 @@ export default function App() {
     }
   };
 
-  // Export either a complete Desktop-compatible .vose project or a standard interchange file.
-  const handleExportProject = (format: 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => {
-    if (format === 'vose') {
+  // Export an interoperable .vos project archive; WAV rendering remains a separate download.
+  const handleExportProject = async (format: 'vos' | 'ust' | 'vsqx' | 'svp' | 'midi') => {
+    if (format === 'vos') {
       if (tracks.length === 0) {
         setToast({ type: 'error', title: '保存エラー', desc: '保存するトラックがありません。' });
         return;
       }
       try {
+        const safeName = (projectName || 'VO-SE_Project').replace(/\s+/g, '_');
+        const assetIds = new Map<string, string>();
+        const archiveAssets: VosAssetInput[] = [];
+        const missingAudioTracks: string[] = [];
+
+        await Promise.all(tracks.map(async (track, index) => {
+          if (track.type !== 'wave') return;
+          const sourceUrl = track.audioUrl;
+          if (!sourceUrl) {
+            if (track.sourcePath) missingAudioTracks.push(track.name);
+            return;
+          }
+          try {
+            const response = await fetch(sourceUrl);
+            if (!response.ok) throw new Error('Unable to read wave audio: ' + response.status);
+            const data = new Uint8Array(await response.arrayBuffer());
+            const assetId = 'wave-' + (index + 1);
+            assetIds.set(track.id, assetId);
+            archiveAssets.push({
+              id: assetId,
+              fileName: safeName + '_wave_' + (index + 1) + '.wav',
+              mediaType: response.headers.get('content-type') || 'audio/wav',
+              data,
+            });
+          } catch {
+            missingAudioTracks.push(track.name);
+          }
+        }));
+
         const state: VoseProjectState = {
           projectName: projectName || 'VO-SE Project',
           tempo,
@@ -2491,25 +2547,27 @@ export default function App() {
           currentTime: currentTick / Math.max(1, tempo * 480 / 60),
           tracks: tracks.map((track) => ({
             ...track,
+            assetId: assetIds.get(track.id),
+            // A browser Blob URL or machine-specific path is never a portable reference.
+            audioUrl: track.type === 'wave' ? undefined : track.audioUrl,
+            sourcePath: track.type === 'wave' ? undefined : track.sourcePath,
             effects: track.effects ?? [],
           })),
           masterEffects: projectMasterEffects,
           parameters: projectAutomation,
         };
         const json = serializeVoseProjectJson(state);
-        const safeName = (projectName || 'VO-SE_Project').replace(/\\s+/g, '_');
-        const browserOnlyAudioTracks = tracks.filter(
-          (track) => track.type === 'wave'
-            && Boolean(track.audioUrl?.startsWith('blob:'))
-            && !track.sourcePath
+        const archiveBuffer = await createVosArchive(json, archiveAssets);
+        downloadBlob(
+          new Blob([archiveBuffer.buffer as ArrayBuffer], { type: 'application/vnd.vo-se.project+zip' }),
+          safeName + '.vos'
         );
-        downloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), `${safeName}.vose`);
         setToast({
-          type: browserOnlyAudioTracks.length > 0 ? 'warning' : 'success',
+          type: missingAudioTracks.length > 0 ? 'warning' : 'success',
           title: 'VO-SEプロジェクト保存完了',
-          desc: browserOnlyAudioTracks.length > 0
-            ? `${safeName}.vose を保存しました。ブラウザ内だけのWAVデータはJSONに含まれないため、${browserOnlyAudioTracks.length}トラックは再読み込み時に再リンクが必要です。`
-            : `${safeName}.vose に全${tracks.length}トラックとエフェクト設定を保存しました。`,
+          desc: missingAudioTracks.length > 0
+            ? safeName + '.vosを保存しました。次の音声素材はブラウザから取得できず、パッケージに含まれていません: ' + missingAudioTracks.join('、') + '。該当トラックは別端末で再リンクしてください。'
+            : safeName + '.vosに全' + tracks.length + 'トラックと取得可能な音声素材を保存しました。',
         });
       } catch (err: any) {
         setToast({ type: 'error', title: '保存エラー', desc: err?.message || 'VO-SEプロジェクトを保存できませんでした。' });
@@ -3428,7 +3486,7 @@ export default function App() {
           <input
             ref={projectFileInputRef}
             type="file"
-            accept="*/*,.vose,.VOSE,.ust,.UST,.vsqx,.VSQX,.svp,.SVP,.mid,.MID,.midi,.MIDI,.txt,.TXT,text/plain,application/octet-stream"
+            accept="*/*,.vos,.VOS,.vose,.VOSE,.ust,.UST,.vsqx,.VSQX,.svp,.SVP,.mid,.MID,.midi,.MIDI,.txt,.TXT,text/plain,application/octet-stream"
             onChange={handleProjectFileUpload}
             className="hidden"
           />
