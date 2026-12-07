@@ -14,18 +14,11 @@ export class GoogleDriveError extends Error {
   }
 }
 
-export class GoogleDriveConflictError extends GoogleDriveError {
-  constructor(message = 'Google Drive上のプロジェクトが別の端末で更新されています。最新ファイルを開き直してください。') {
-    super(message, { status: 412, code: 'DRIVE_CONFLICT' });
-    this.name = 'GoogleDriveConflictError';
-  }
-}
-
 function escapeDriveQuery(value) {
   return String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
-function normalizeFile(data, etag = null) {
+function normalizeFile(data) {
   return {
     id: String(data.id || ''),
     name: String(data.name || ''),
@@ -35,7 +28,6 @@ function normalizeFile(data, etag = null) {
     size: data.size == null ? null : Number(data.size),
     webViewLink: data.webViewLink || null,
     md5Checksum: data.md5Checksum || null,
-    etag: etag || null,
   };
 }
 
@@ -65,7 +57,6 @@ export class GoogleDriveClient {
       } catch {
         // Keep the HTTP status as the actionable fallback.
       }
-      if (response.status === 412) throw new GoogleDriveConflictError();
       const code = response.status === 401 ? 'AUTH_EXPIRED'
         : response.status === 403 ? 'PERMISSION_DENIED'
           : response.status === 404 ? 'FILE_NOT_FOUND' : 'DRIVE_HTTP_ERROR';
@@ -143,19 +134,15 @@ export class GoogleDriveClient {
       .sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
   }
 
-  async getFileMetadata(fileId) {
+  async downloadProject(fileId) {
     if (typeof fileId !== 'string' || !fileId.trim()) {
       throw new GoogleDriveError('DriveファイルIDが不正です。', { code: 'INVALID_FILE_ID' });
     }
     const params = new URLSearchParams({
       fields: 'id,name,mimeType,modifiedTime,version,size,webViewLink,md5Checksum',
     });
-    const response = await this.request(DRIVE_API + '/files/' + encodeURIComponent(fileId) + '?' + params.toString());
-    return normalizeFile(await response.json(), response.headers.get('etag'));
-  }
-
-  async downloadProject(fileId) {
-    const metadata = await this.getFileMetadata(fileId);
+    const metaResponse = await this.request(DRIVE_API + '/files/' + encodeURIComponent(fileId) + '?' + params.toString());
+    const metadata = normalizeFile(await metaResponse.json());
     if (!metadata.name.toLowerCase().endsWith('.vos')) {
       throw new GoogleDriveError('VO-SEプロジェクト（.vos）以外は開けません。', { code: 'UNSUPPORTED_FILE' });
     }
@@ -172,7 +159,10 @@ export class GoogleDriveClient {
     return { blob, metadata };
   }
 
-  async saveProject({ name, blob, fileId = null, expectedVersion = null, expectedEtag = null } = {}) {
+  // Every save creates a new immutable snapshot. This avoids silently overwriting
+  // a newer copy from another device when the API offers no documented atomic
+  // compare-and-swap contract for this workflow.
+  async saveProject({ name, blob } = {}) {
     const safeName = String(name || '').trim();
     if (!safeName || !safeName.toLowerCase().endsWith('.vos') || /[\\/\\u0000-\\u001f]/.test(safeName)) {
       throw new GoogleDriveError('保存ファイル名は安全な .vos ファイル名にしてください。', { code: 'INVALID_FILE_NAME' });
@@ -182,25 +172,11 @@ export class GoogleDriveClient {
     }
 
     const folderId = await this.ensureProjectFolder();
-    let method = 'POST';
-    let endpoint = DRIVE_UPLOAD_API + '/files?uploadType=multipart';
-    const metadata = { name: safeName, mimeType: PROJECT_MIME_TYPE };
-    const headers = {};
-    if (fileId) {
-      const current = await this.getFileMetadata(fileId);
-      if (expectedVersion == null || String(current.version) !== String(expectedVersion)) {
-        throw new GoogleDriveConflictError();
-      }
-      if (!expectedEtag || !current.etag || current.etag !== expectedEtag) {
-        throw new GoogleDriveConflictError('Driveの更新検知情報を確認できません。上書きせず、最新のプロジェクトを開いてください。');
-      }
-      method = 'PATCH';
-      endpoint = DRIVE_UPLOAD_API + '/files/' + encodeURIComponent(fileId) + '?uploadType=multipart';
-      headers['If-Match'] = expectedEtag;
-    } else {
-      metadata.parents = [folderId];
-    }
-
+    const metadata = {
+      name: safeName,
+      mimeType: PROJECT_MIME_TYPE,
+      parents: [folderId],
+    };
     const boundary = 'vose_' + Math.random().toString(16).slice(2) + Date.now().toString(16);
     const body = new Blob([
       '--' + boundary + '\r\n',
@@ -211,16 +187,19 @@ export class GoogleDriveClient {
       blob,
       '\r\n--' + boundary + '--',
     ], { type: 'multipart/related; boundary=' + boundary });
-    headers['Content-Type'] = 'multipart/related; boundary=' + boundary;
     const response = await this.request(
-      endpoint + '&fields=id,name,mimeType,modifiedTime,version,size,webViewLink,md5Checksum',
-      { method, headers, body }
+      DRIVE_UPLOAD_API + '/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,version,size,webViewLink,md5Checksum',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
+        body,
+      }
     );
     const saved = await response.json();
     if (!saved.id || saved.name !== safeName) {
       throw new GoogleDriveError('Google Driveの保存結果を確認できませんでした。', { code: 'SAVE_UNCONFIRMED' });
     }
-    return normalizeFile(saved, response.headers.get('etag'));
+    return normalizeFile(saved);
   }
 }
 
