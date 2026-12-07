@@ -2,6 +2,9 @@
 import os
 import sys
 import pyopenjtalk
+from PyInstaller.utils.hooks import collect_submodules
+
+keyring_hiddenimports = collect_submodules('keyring.backends')
 
 block_cipher = None
 
@@ -50,7 +53,9 @@ a = Analysis(
         'mido',              # 🔥 mido本体を追加
         'mido.backends',     # 🔥 バックエンド全体を追加
         'mido.backends.rtmidi',
-        'modules.gui.mixins._mixin_base'
+        'modules.gui.mixins._mixin_base',
+        'keyring',
+        *keyring_hiddenimports,
     ],
     # 🔥 さらに collect-all でサブモジュールを強制収集
     hookspath=[],
