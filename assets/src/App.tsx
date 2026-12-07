@@ -360,14 +360,23 @@ export default function App() {
   const [localRecovery, setLocalRecovery] = useState<LocalProjectSnapshot | null>(null);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
+  const [driveAuthReady, setDriveAuthReady] = useState(false);
+  const [driveAuthError, setDriveAuthError] = useState('');
   const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
   const driveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
 
   useEffect(() => {
     if (!driveClientId) return;
-    preloadGoogleIdentityServices().catch((error) => {
+    let active = true;
+    setDriveAuthReady(false);
+    setDriveAuthError('');
+    preloadGoogleIdentityServices().then(() => {
+      if (active) setDriveAuthReady(true);
+    }).catch((error) => {
       console.warn('VO-SE Google Drive sign-in helper could not be preloaded:', error);
+      if (active) setDriveAuthError('Googleログインの読み込みに失敗しました。ネットワーク接続をご確認ください。');
     });
+    return () => { active = false; };
   }, [driveClientId]);
   const driveTokenRef = useRef<{ accessToken: string; expiresAt: number } | null>(null);
   const driveClientRef = useRef<GoogleDriveClient | null>(null);
@@ -2708,7 +2717,7 @@ export default function App() {
 
   const getDriveClient = async (forceReconnect = false): Promise<GoogleDriveClient> => {
     if (!driveClientId) {
-      throw new Error('Google Drive連携が未設定です。VITE_GOOGLE_CLIENT_IDを設定してWeb版を再ビルドしてください。');
+      throw new Error('このVO-SE Web版ではGoogle Driveログインの準備がまだ完了していません。');
     }
     const currentToken = driveTokenRef.current;
     if (!forceReconnect && currentToken && currentToken.expiresAt > Date.now() + 60000 && driveClientRef.current) {
@@ -4911,6 +4920,8 @@ shadow border gpu-accelerated group select-none touch-none ${
                 driveConfigured={Boolean(driveClientId)}
                 driveConnected={driveConnected}
                 driveBusy={driveBusy}
+                driveAuthReady={driveAuthReady}
+                driveAuthError={driveAuthError}
                 driveProjects={driveProjects}
                 onDriveConnect={handleDriveConnect}
                 onDriveDisconnect={handleDriveDisconnect}
