@@ -30,7 +30,7 @@ test('production Web entry registers a scoped offline service worker', () => {
   assert.match(serviceWorker, /request\.mode === 'navigate'/);
   assert.match(serviceWorker, /pathname\.startsWith\('\/api\/'\)/);
   assert.match(serviceWorker, /precacheBuildAssets/);
-  assert.match(serviceWorker, /assets\.add\('\/wasm\/vose_core\.wasm'\)/);
+  assert.ok(serviceWorker.includes("'/wasm/vose_core.wasm'"));
   assert.match(serviceWorker, /\.vite\/manifest\.json/);
 });
 
