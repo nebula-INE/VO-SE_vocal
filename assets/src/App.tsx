@@ -2832,10 +2832,6 @@ export default function App() {
         .replaceAll('-', '')
         .replaceAll(':', '')
         .replace('T', '_');
-        .replace(/[-:]/g, '')
-        .replace('T', '_')
-        .replace(/\\..+$/, '')
-        .replace(/Z$/, '');
       const filename = sameNameExists
         ? archive.filename.replace(/\\.vos$/i, '') + ' (' + timestamp + ').vos'
         : archive.filename;
