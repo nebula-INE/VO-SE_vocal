@@ -4,6 +4,8 @@ export interface GoogleDriveToken {
   scope: string;
 }
 
+export function preloadGoogleIdentityServices(): Promise<unknown>;
+
 export function requestGoogleDriveAccessToken(
   clientId: string,
   options?: { prompt?: string }
