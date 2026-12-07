@@ -17,7 +17,7 @@ The requested scope is only https://www.googleapis.com/auth/drive.file. VO-SE do
 Google requires an OAuth client belonging to the application publisher. Web and native Desktop apps use separate Google OAuth client IDs because they have different client types and redirect flows. These are public client identifiers, not secrets; never ship a client secret.
 
 1. Create or select the VO-SE Google Cloud project and enable the Google Drive API.
-2. Configure the Google Auth Platform consent screen with VO-SE's app name, support email, privacy/contact information, and the production audience. Publish the app for general users; while it is in Testing, only listed test users can sign in.
+2. Configure the Google Auth Platform consent screen with VO-SE's app name, support email, privacy/contact information, and the production audience. Set the external app to **In production** before opening sign-in to everyone. While it is in Testing, only listed test users can sign in; refresh tokens for an external Testing app expire after 7 days unless the requested scopes are limited to basic profile information. VO-SE requests Drive access, so Testing is suitable only for short-lived development checks.
 3. Create a **Web application** OAuth client. Add the actual production VO-SE origin under Authorized JavaScript origins.
 4. Create a **Desktop app** OAuth client for the native app.
 5. Set VITE_GOOGLE_CLIENT_ID in the Web hosting provider's **build environment**, then rebuild and redeploy the Web app.
