@@ -21,8 +21,8 @@ import threading
 from typing import Any, Dict, List, Optional, cast
 from copy import copy, deepcopy
 
-from PySide6.QtCore import QObject, QRunnable, QThread, QThreadPool, QTimer, Signal, Slot
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtCore import QObject, QRunnable, QThread, QThreadPool, QTimer, QSettings, Signal, Slot
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QInputDialog
 
 from modules.data.data_models import NoteEvent, PitchEvent
 from modules.data.ust_parser import UstParser, UstConverter
@@ -211,6 +211,12 @@ def _parse_external_project_file(file_path: str) -> Dict[str, Any]:
         initial_tempo = get_midi_initial_tempo(file_path)
         prepared = _prepare_midi_note_tracks(notes, tempo_bpm=initial_tempo)
         return {"format": "midi", "notes": notes, **prepared}
+    if extension == ".vos":
+        from modules.utils.vos_archive import read_vos_project
+
+        data = read_vos_project(file_path)
+        prepared = _prepare_json_note_tracks(data)
+        return {"format": "json", "data": data, **prepared}
     if extension in {".json", ".vose"}:
         with open(file_path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
@@ -334,6 +340,52 @@ class _VoiceBankImportWorker(QThread):
 class _ExternalProjectLoadSignals(QObject):
     completed = Signal(str, object)
     failed = Signal(str, str)
+
+
+class _GoogleDriveActionWorker(QThread):
+    """Run desktop OAuth and Google Drive I/O away from the Qt GUI thread."""
+
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, action, parent=None):
+        super().__init__(parent)
+        self.action = action
+
+    def run(self) -> None:
+        try:
+            self.completed.emit(self.action())
+        except Exception as exc:
+            logger.exception("Google Drive操作に失敗しました")
+            self.failed.emit(str(exc) or exc.__class__.__name__)
+
+
+class _GoogleDriveActionBridge(QObject):
+    """Deliver worker results to the owning window's Qt thread."""
+
+    def __init__(self, owner, title: str, on_success, parent=None):
+        super().__init__(parent)
+        self.owner = owner
+        self.title = title
+        self.on_success = on_success
+
+    @Slot(object)
+    def handle_completed(self, result) -> None:
+        try:
+            self.on_success(result)
+        except Exception as exc:
+            logger.exception("Google Drive結果の画面反映に失敗しました")
+            QMessageBox.warning(self.owner, self.title, str(exc) or exc.__class__.__name__)
+
+    @Slot(str)
+    def handle_failed(self, message: str) -> None:
+        QMessageBox.warning(self.owner, self.title, message)
+
+    @Slot()
+    def handle_finished(self) -> None:
+        self.owner._google_drive_worker = None
+        self.owner._google_drive_bridge = None
+        self.deleteLater()
 
 
 class _ExternalProjectLoadWorker(QRunnable):
@@ -893,12 +945,12 @@ class ProjectIOMixin:
             self,
             "プロジェクトを開く",
             "",
-            "対応ファイル (*.ust *.vsqx *.svp *.mid *.midi *.json *.vose);;"
+            "対応ファイル (*.vos *.ust *.vsqx *.svp *.mid *.midi *.json *.vose);;"
             "UTAU プロジェクト (*.ust);;"
             "Vocaloid プロジェクト (*.vsqx);;"
             "Synthesizer V プロジェクト (*.svp);;"
             "MIDI ファイル (*.mid *.midi);;"
-            "VO-SE プロジェクト (*.vose *.json);;"
+            "VO-SE プロジェクト (*.vos *.vose *.json);;"
             "JSON ファイル (*.json)",
         )
         if file_path:
@@ -909,7 +961,7 @@ class ProjectIOMixin:
         if not file_path:
             return False
         extension = os.path.splitext(file_path)[1].lower()
-        if extension not in {".ust", ".vsqx", ".svp", ".mid", ".midi", ".json", ".vose"}:
+        if extension not in {".vos", ".ust", ".vsqx", ".svp", ".mid", ".midi", ".json", ".vose"}:
             self.statusBar().showMessage(
                 f"未対応のファイル形式です: {extension}", 4000
             )
@@ -1535,11 +1587,265 @@ class ProjectIOMixin:
     # JSON プロジェクト保存・読み込み (従来通り)
     # ------------------------------------------------------------------
 
+    def _start_google_drive_task(
+        self: Any,
+        action,
+        on_success,
+        *,
+        title: str = "Google Drive",
+    ) -> bool:
+        """Run one Drive operation with Qt-safe completion and error delivery."""
+        running = getattr(self, "_google_drive_worker", None)
+        if running is not None and running.isRunning():
+            QMessageBox.information(
+                self, title, "Google Driveの処理が実行中です。完了してからもう一度お試しください。"
+            )
+            return False
+
+        worker = _GoogleDriveActionWorker(action, self)
+        bridge = _GoogleDriveActionBridge(self, title, on_success, self)
+        worker.completed.connect(bridge.handle_completed)
+        worker.failed.connect(bridge.handle_failed)
+        worker.finished.connect(bridge.handle_finished)
+        worker.finished.connect(worker.deleteLater)
+        self._google_drive_worker = worker
+        self._google_drive_bridge = bridge
+        worker.start()
+        return True
+
+    def show_google_drive_setup(self: Any) -> bool:
+        """Configure the public Desktop OAuth client ID (never a client secret)."""
+        current = str(
+            QSettings("VO-SE", "vocal").value(
+                "google_drive/desktop_client_id",
+                os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", ""),
+            ) or ""
+        )
+        client_id, accepted = QInputDialog.getText(
+            self,
+            "Google Drive連携の設定",
+            "Google Cloudで作成した「Desktop app」OAuthクライアントIDを入力してください。\n"
+            "クライアントシークレットは入力しないでください。",
+            text=current,
+        )
+        if not accepted:
+            return False
+        client_id = client_id.strip()
+        if not client_id or not client_id.endswith(".apps.googleusercontent.com"):
+            QMessageBox.warning(
+                self, "Google Drive連携の設定",
+                "Desktop OAuthクライアントIDの形式が正しくありません。",
+            )
+            return False
+        QSettings("VO-SE", "vocal").setValue(
+            "google_drive/desktop_client_id", client_id
+        )
+        os.environ["VOSE_GOOGLE_DESKTOP_CLIENT_ID"] = client_id
+        self._google_drive_client = None
+        QMessageBox.information(
+            self, "Google Drive連携の設定",
+            "クライアントIDを保存しました。次に「Google Driveに接続」を実行してください。\n"
+            "Google CloudでDrive APIを有効化し、OAuthクライアントの種類を「Desktop app」にしてください。",
+        )
+        return True
+
+    def _get_google_drive_client(self: Any):
+        from modules.utils.google_drive import GoogleDriveDesktopClient
+
+        client = getattr(self, "_google_drive_client", None)
+        if client is None:
+            client_id = str(
+                QSettings("VO-SE", "vocal").value(
+                    "google_drive/desktop_client_id",
+                    os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", ""),
+                ) or ""
+            )
+            client = GoogleDriveDesktopClient(client_id)
+        return client
+
+    def connect_google_drive(self: Any) -> bool:
+        """Open the system browser and authorize optional Desktop Drive access."""
+        client = self._get_google_drive_client()
+        try:
+            client._require_client_id()
+        except Exception as exc:
+            QMessageBox.information(self, "Google Drive", str(exc))
+            return False
+
+        def connect_and_list():
+            persistent = client.connect()
+            projects = client.list_projects()
+            return {
+                "client": client,
+                "persistent": persistent,
+                "warning": client.credential_storage_warning,
+                "project_count": len(projects),
+            }
+
+        def connected(result):
+            self._google_drive_client = result["client"]
+            if result["persistent"]:
+                detail = "OSの資格情報ストアに接続情報を安全に保存しました。"
+            else:
+                detail = (
+                    result["warning"]
+                    or "OS資格情報ストアへ保存できなかったため、接続はVO-SEを起動している間だけ有効です。"
+                )
+            self.statusBar().showMessage(
+                f"Google Drive接続完了: .vosプロジェクト {result['project_count']} 件", 8000
+            )
+            QMessageBox.information(
+                self, "Google Driveに接続しました",
+                detail + "\n音源フォルダはアップロードせず、.vosプロジェクトのみを扱います。"
+            )
+
+        return self._start_google_drive_task(
+            connect_and_list, connected, title="Google Drive接続エラー"
+        )
+
+    def disconnect_google_drive(self: Any) -> bool:
+        """Revoke and clear the OS-stored refresh token when possible."""
+        client = self._get_google_drive_client()
+
+        def disconnect():
+            client.disconnect()
+            return True
+
+        def disconnected(_result):
+            self._google_drive_client = None
+            self.statusBar().showMessage(
+                "Google Driveを切断しました。ローカル保存と編集は引き続き利用できます。", 6000
+            )
+
+        return self._start_google_drive_task(
+            disconnect, disconnected, title="Google Drive切断エラー"
+        )
+
+    def save_project_to_google_drive(self: Any) -> bool:
+        """Create a new immutable .vos snapshot in the user's Drive folder."""
+        import tempfile
+        from pathlib import Path
+        from modules.utils.vos_archive import write_vos_project
+
+        client = self._get_google_drive_client()
+        current_path = str(getattr(self, "current_project_path", "") or "")
+        try:
+            snapshot = ProjectIOMixin._build_project_data(
+                self, current_path or os.path.join(os.getcwd(), "VO-SE_Project.vos")
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Google Drive保存エラー", str(exc))
+            return False
+
+        def upload():
+            with tempfile.TemporaryDirectory(prefix="vose-drive-save-") as temp_dir:
+                base = str(snapshot.get("project_name") or "VO-SE_Project")
+                safe = "".join(
+                    "_" if ord(char) < 32 or char in '/\\:*?"<>|' else char
+                    for char in base
+                ).strip(" .") or "VO-SE_Project"
+                local_path = Path(temp_dir) / (safe + ".vos")
+                write_vos_project(local_path, snapshot)
+                project_bytes = local_path.read_bytes()
+            saved = client.save_project_bytes(safe + ".vos", project_bytes)
+            return saved
+
+        def saved(metadata):
+            self._google_drive_client = client
+            self.statusBar().showMessage(
+                f"Google Driveに保存しました: {metadata.get('name', '')}", 8000
+            )
+            QMessageBox.information(
+                self, "Google Drive保存完了",
+                f"{metadata.get('name', 'プロジェクト.vos')} を「VO-SE Projects」に新しい履歴として保存しました。"
+            )
+
+        return self._start_google_drive_task(
+            upload, saved, title="Google Drive保存エラー"
+        )
+
+    def open_project_from_google_drive(self: Any) -> bool:
+        """List remote snapshots, let the user choose one, and validate it as .vos."""
+        import tempfile
+        from pathlib import Path
+        from modules.utils.vos_archive import read_vos_project
+
+        client = self._get_google_drive_client()
+
+        def list_projects():
+            return client.list_projects()
+
+        def choose_project(projects):
+            self._google_drive_client = client
+            if not projects:
+                QMessageBox.information(
+                    self, "Google Drive", "VO-SE Projectsフォルダに .vos プロジェクトがありません。"
+                )
+                return
+            labels = []
+            for item in projects:
+                modified = str(item.get("modifiedTime") or "更新日時不明")
+                labels.append(f"{item.get('name', 'Project.vos')} — {modified}")
+            selected, accepted = QInputDialog.getItem(
+                self, "Google Driveから開く",
+                "読み込むプロジェクトを選択してください:", labels, 0, False
+            )
+            if not accepted:
+                return
+            index = labels.index(selected)
+            selected_project = projects[index]
+
+            def download_and_validate():
+                metadata, archive_bytes = client.download_project_bytes(str(selected_project["id"]))
+                with tempfile.NamedTemporaryFile(
+                    prefix="vose-drive-open-", suffix=".vos", delete=False
+                ) as handle:
+                    temp_path = Path(handle.name)
+                    handle.write(archive_bytes)
+                    handle.flush()
+                try:
+                    project_data = read_vos_project(temp_path)
+                finally:
+                    try:
+                        temp_path.unlink(missing_ok=True)
+                    except OSError:
+                        logger.warning("Drive一時プロジェクトを削除できません: %s", temp_path)
+                return {"metadata": metadata, "project": project_data}
+
+            def apply_download(result):
+                metadata = result["metadata"]
+                logical_path = "drive://" + str(metadata.get("id", "project")) + "/" + str(metadata.get("name", "project.vos"))
+                loaded = ProjectIOMixin.load_json_project(
+                    self, logical_path, parsed_data=result["project"]
+                )
+                if not loaded:
+                    raise ValueError("Driveプロジェクトをエディターに反映できませんでした。")
+                # A cloud-opened document has no writable local path. Ctrl+S asks for
+                # a local .vos Save As; Drive snapshots remain available explicitly.
+                self.current_project_path = ""
+                self._google_drive_client = client
+                self._reset_project_autosave_baseline(clear_recovery=True)
+                self.statusBar().showMessage(
+                    f"Google Driveから開きました: {metadata.get('name', '')}", 8000
+                )
+
+            self._start_google_drive_task(
+                download_and_validate,
+                apply_download,
+                title="Google Drive読み込みエラー",
+            )
+
+        return self._start_google_drive_task(
+            list_projects, choose_project, title="Google Drive一覧取得エラー"
+        )
+
     def save_file_dialog_and_save_midi(self: Any) -> bool:
         """Save the current project, prompting only before its first save."""
         current_path = str(getattr(self, "current_project_path", "") or "")
-        if current_path and os.path.splitext(current_path)[1].lower() in {".vose", ".json"}:
+        if current_path and os.path.splitext(current_path)[1].lower() == ".vos":
             return bool(self.on_save_project_clicked(current_path))
+        # Opening a legacy JSON project and pressing Save migrates it via Save As;
+        # the original .vose/.json file is never overwritten by the new package.
         return bool(self.on_save_project_clicked())
 
     def load_json_project(
@@ -2632,21 +2938,30 @@ class ProjectIOMixin:
                     logger.exception("終了時にDownloads自動保存ファイルを削除できません")
 
     def on_save_project_clicked(self: Any, file_path: Optional[str] = None) -> bool:
-        """Save the project; omit file_path to show the Save As dialog."""
+        """Save the current project as portable .vos by default; keep legacy JSON import/export."""
         if not file_path:
-            file_path, _ = QFileDialog.getSaveFileName(
-                self, "プロジェクトを保存", "project.vose",
-                "VO-SE Project (*.vose);;JSON Files (*.json);;All Files (*)",
+            file_path, _selected_filter = QFileDialog.getSaveFileName(
+                self,
+                "プロジェクトを保存",
+                "project.vos",
+                "VO-SE Project (*.vos);;Legacy VO-SE JSON (*.vose *.json);;All Files (*)",
             )
+            if file_path and not os.path.splitext(file_path)[1]:
+                file_path += ".vos"
         if not file_path:
             return False
         file_path = os.path.abspath(os.path.expanduser(str(file_path)))
         tmp_file_path = f"{file_path}.tmp"
         try:
             project_data = ProjectIOMixin._build_project_data(self, file_path)
-            with open(tmp_file_path, "w", encoding="utf-8") as handle:
-                json.dump(project_data, handle, ensure_ascii=False, indent=2)
-            os.replace(tmp_file_path, file_path)
+            if os.path.splitext(file_path)[1].lower() == ".vos":
+                from modules.utils.vos_archive import write_vos_project
+
+                write_vos_project(file_path, project_data)
+            else:
+                with open(tmp_file_path, "w", encoding="utf-8") as handle:
+                    json.dump(project_data, handle, ensure_ascii=False, indent=2, allow_nan=False)
+                os.replace(tmp_file_path, file_path)
             self.current_project_path = file_path
             ProjectIOMixin._reset_project_autosave_baseline(self, clear_recovery=True)
             self.statusBar().showMessage(f"保存完了: {os.path.basename(file_path)}", 3000)

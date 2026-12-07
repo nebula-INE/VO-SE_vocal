@@ -24,3 +24,6 @@ packaging>=23.1,<24.0
 wheel>=0.43,<0.48
 python-rtmidi
 psutil>=5.9.0
+# Native OAuth refresh tokens are stored in the OS credential manager.
+keyring>=25.5,<26
+secretstorage>=3.3; sys_platform == 'linux'

@@ -20,6 +20,18 @@ import {
   serializeVoseProjectJson,
   type VoseProjectState,
 } from './utils/voseProject';
+import { createVosArchive, parseVosArchive } from './utils/vosArchive';
+import type { VosAssetInput } from './utils/vosArchive';
+import {
+  clearLocalProjectSnapshot,
+  isLocalProjectStorageAvailable,
+  loadLocalProjectSnapshot,
+  saveLocalProjectSnapshot,
+} from './utils/localProjectStore';
+import type { LocalProjectSnapshot } from './utils/localProjectStore';
+import { preloadGoogleIdentityServices, requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
+import { GoogleDriveClient } from './utils/googleDriveClient';
+import type { GoogleDriveProjectFile } from './utils/googleDriveClient';
 import {
   parsePitchBend,
   msToTicks,
@@ -94,6 +106,7 @@ interface Track {
   isSolo: boolean;
   audioUrl?: string;
   sourcePath?: string;
+  assetId?: string;
   engineType?: string;
   colorLabel?: string;
 }
@@ -344,7 +357,70 @@ export default function App() {
   const [showGhostNotes, setShowGhostNotes] = useState<boolean>(true);
   const [isBatchLyricModalOpen, setIsBatchLyricModalOpen] = useState<boolean>(false);
   const [isUstImportModalOpen, setIsUstImportModalOpen] = useState<boolean>(false);
+  const [localRecovery, setLocalRecovery] = useState<LocalProjectSnapshot | null>(null);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
+  const driveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+  useEffect(() => {
+    if (!driveClientId) return;
+    preloadGoogleIdentityServices().catch((error) => {
+      console.warn('VO-SE Google Drive sign-in helper could not be preloaded:', error);
+    });
+  }, [driveClientId]);
+  const driveTokenRef = useRef<{ accessToken: string; expiresAt: number } | null>(null);
+  const driveClientRef = useRef<GoogleDriveClient | null>(null);
+  const [localRecoveryChecked, setLocalRecoveryChecked] = useState(false);
+  const [localAutosaveStatus, setLocalAutosaveStatus] = useState<'checking' | 'ready' | 'saving' | 'saved' | 'warning' | 'unavailable'>('checking');
+  const localPersistenceReadyRef = useRef(false);
+  const localPersistenceAvailableRef = useRef(false);
+  const localAutosaveBaselineRef = useRef(false);
+  const localAutosaveRevisionRef = useRef(0);
+  const localAutosaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const localAssetBlobCacheRef = useRef<Map<string, Blob>>(new Map());
   const projectFileInputRef = useRef<HTMLInputElement>(null);
+  const vosAssetObjectUrlsRef = useRef<string[]>([]);
+
+  const clearVosAssetObjectUrls = useCallback(() => {
+    for (const objectUrl of vosAssetObjectUrlsRef.current) URL.revokeObjectURL(objectUrl);
+    vosAssetObjectUrlsRef.current = [];
+  }, []);
+
+  useEffect(() => () => clearVosAssetObjectUrls(), [clearVosAssetObjectUrls]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isLocalProjectStorageAvailable()) {
+      localPersistenceReadyRef.current = true;
+      localPersistenceAvailableRef.current = false;
+      setLocalAutosaveStatus('unavailable');
+      setLocalRecoveryChecked(true);
+      return () => { cancelled = true; };
+    }
+    loadLocalProjectSnapshot()
+      .then((snapshot) => {
+        if (cancelled) return;
+        localPersistenceAvailableRef.current = true;
+        if (snapshot) {
+          setLocalRecovery(snapshot);
+          setLocalAutosaveStatus('ready');
+        } else {
+          localPersistenceReadyRef.current = true;
+          setLocalAutosaveStatus('ready');
+          setLocalRecoveryChecked(true);
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        localPersistenceAvailableRef.current = false;
+        localPersistenceReadyRef.current = true;
+        setLocalAutosaveStatus('unavailable');
+        setLocalRecoveryChecked(true);
+        console.warn('VO-SE local project recovery is unavailable:', error);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   // Responsive & Mobile State
   const responsive = useResponsive();
@@ -2252,6 +2328,7 @@ export default function App() {
       return;
     }
 
+    localAutosaveBaselineRef.current = true;
     if (pData.tempo) setTempo(pData.tempo);
     if (pData.projectName) setProjectName(pData.projectName);
 
@@ -2352,6 +2429,7 @@ export default function App() {
   };
 
   const applyVoseProject = (project: VoseProjectState, sourceName?: string) => {
+    localAutosaveBaselineRef.current = true;
     const selectedIndex = Math.max(0, Math.min(project.tracks.length - 1, project.currentTrackIndex));
     const importedTracks: Track[] = project.tracks.map((track, index) => {
       const installedVoicebank = customVoicebanks.find((vb) =>
@@ -2372,6 +2450,7 @@ export default function App() {
         isSolo: track.isSolo,
         audioUrl: track.audioUrl,
         sourcePath: track.sourcePath,
+        assetId: track.assetId,
         engineType: track.engineType,
         colorLabel: track.colorLabel,
       };
@@ -2405,18 +2484,178 @@ export default function App() {
     });
   };
 
-  // Universal Project File Loader (.vose, .ust, .vsqx, .svp, .mid/.midi)
+  const restoreLocalRecovery = async () => {
+    if (!localRecovery) return;
+    try {
+      const project = parseVoseProjectJson(localRecovery.projectJson);
+      const assets = new Map(localRecovery.assets.map((asset) => [asset.id, asset]));
+      clearVosAssetObjectUrls();
+      const tracksWithAssets = project.tracks.map((track) => {
+        const asset = track.assetId ? assets.get(track.assetId) : undefined;
+        if (!asset) return track;
+        const audioUrl = URL.createObjectURL(asset.blob);
+        vosAssetObjectUrlsRef.current.push(audioUrl);
+        localAssetBlobCacheRef.current.set(track.id + '::' + audioUrl, asset.blob);
+        return { ...track, audioUrl, sourcePath: undefined };
+      });
+      applyVoseProject({ ...project, tracks: tracksWithAssets }, 'ローカル自動保存');
+      localPersistenceReadyRef.current = true;
+      localPersistenceAvailableRef.current = true;
+      setLocalRecovery(null);
+      setLocalRecoveryChecked(true);
+      setLocalAutosaveStatus('saved');
+      setToast({
+        type: 'success',
+        title: '前回の作業を復元しました',
+        desc: '端末内に保存されていた「' + localRecovery.projectName + '」を復元しました。',
+      });
+    } catch (error: any) {
+      setToast({
+        type: 'error',
+        title: '自動復旧に失敗しました',
+        desc: error?.message || 'ローカル保存データを復元できませんでした。.vosバックアップをお試しください。',
+      });
+      setLocalAutosaveStatus('warning');
+    }
+  };
+
+  const discardLocalRecovery = async () => {
+    try {
+      await clearLocalProjectSnapshot();
+      setLocalRecovery(null);
+      localPersistenceReadyRef.current = true;
+      localPersistenceAvailableRef.current = true;
+      setLocalRecoveryChecked(true);
+      setLocalAutosaveStatus('ready');
+    } catch (error: any) {
+      setToast({
+        type: 'error',
+        title: '復旧データ削除エラー',
+        desc: error?.message || '前回の復旧データを削除できませんでした。',
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!localRecoveryChecked || !localPersistenceReadyRef.current || !localPersistenceAvailableRef.current) return;
+    if (!localAutosaveBaselineRef.current) {
+      localAutosaveBaselineRef.current = true;
+      return;
+    }
+
+    const revision = ++localAutosaveRevisionRef.current;
+    const timeoutId = window.setTimeout(() => {
+      localAutosaveQueueRef.current = localAutosaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          if (revision !== localAutosaveRevisionRef.current) return;
+          setLocalAutosaveStatus('saving');
+          try {
+            const assetIds = new Map<string, string>();
+            const assets: LocalProjectSnapshot['assets'] = [];
+            const missingWaveAssets: string[] = [];
+            const activeCacheKeys = new Set<string>();
+
+            await Promise.all(tracks.map(async (track, index) => {
+              if (track.type !== 'wave') return;
+              const audioUrl = track.audioUrl;
+              if (!audioUrl) {
+                if (track.sourcePath) missingWaveAssets.push(track.name);
+                return;
+              }
+              const cacheKey = track.id + '::' + audioUrl;
+              activeCacheKeys.add(cacheKey);
+              try {
+                let blob = localAssetBlobCacheRef.current.get(cacheKey);
+                if (!blob) {
+                  const response = await fetch(audioUrl);
+                  if (!response.ok) throw new Error('HTTP ' + response.status);
+                  blob = await response.blob();
+                  localAssetBlobCacheRef.current.set(cacheKey, blob);
+                }
+                const assetId = 'wave-' + (index + 1);
+                assetIds.set(track.id, assetId);
+                assets.push({
+                  id: assetId,
+                  fileName: (projectName || 'VO-SE_Project') + '_wave_' + (index + 1) + '.wav',
+                  mediaType: blob.type || 'audio/wav',
+                  blob,
+                });
+              } catch {
+                missingWaveAssets.push(track.name);
+              }
+            }));
+
+            for (const key of localAssetBlobCacheRef.current.keys()) {
+              if (!activeCacheKeys.has(key)) localAssetBlobCacheRef.current.delete(key);
+            }
+
+            const state: VoseProjectState = {
+              projectName: projectName || 'VO-SE Project',
+              tempo,
+              currentTrackIndex: Math.max(0, tracks.findIndex((track) => track.id === currentTrackId)),
+              currentVoiceId: tracks.find((track) => track.id === currentTrackId)?.voicebankId,
+              currentVoiceName: tracks.find((track) => track.id === currentTrackId)?.voicebank,
+              currentTime: currentTick / Math.max(1, tempo * 480 / 60),
+              tracks: tracks.map((track) => ({
+                ...track,
+                assetId: assetIds.get(track.id),
+                audioUrl: undefined,
+                sourcePath: undefined,
+              })),
+              masterEffects: projectMasterEffects,
+              parameters: projectAutomation,
+            };
+            const projectJson = serializeVoseProjectJson(state);
+            if (revision !== localAutosaveRevisionRef.current) return;
+            await saveLocalProjectSnapshot({
+              projectName: projectName || 'VO-SE Project',
+              projectJson,
+              assets,
+              savedAt: new Date().toISOString(),
+            });
+            if (revision === localAutosaveRevisionRef.current) {
+              setLocalAutosaveStatus(missingWaveAssets.length > 0 ? 'warning' : 'saved');
+            }
+          } catch (error) {
+            console.warn('VO-SE local autosave failed:', error);
+            if (revision === localAutosaveRevisionRef.current) setLocalAutosaveStatus('warning');
+          }
+        });
+    }, 1800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [tracks, projectName, tempo, projectMasterEffects, projectAutomation, currentTrackId, localRecoveryChecked]);
+
+  // Universal Project File Loader (.vos, .vose, .ust, .vsqx, .svp, .mid/.midi)
   const loadProjectFile = async (file: File) => {
     const fileName = file.name.toLowerCase();
 
     try {
       let pData: ProjectData | null = null;
 
+      if (fileName.endsWith('.vos')) {
+        const archive = await parseVosArchive(await file.arrayBuffer());
+        const project = parseVoseProjectJson(archive.projectJson);
+        clearVosAssetObjectUrls();
+        const tracksWithAssets = project.tracks.map((track) => {
+          const asset = track.assetId ? archive.assets.get(track.assetId) : undefined;
+          if (!asset) return track;
+          const audioBlob = new Blob([asset.data.slice().buffer as ArrayBuffer], { type: asset.mediaType });
+          const audioUrl = URL.createObjectURL(audioBlob);
+          vosAssetObjectUrlsRef.current.push(audioUrl);
+          return { ...track, audioUrl, sourcePath: undefined };
+        });
+        applyVoseProject({ ...project, tracks: tracksWithAssets }, file.name);
+        return true;
+      }
+
       if (fileName.endsWith('.vose')) {
         const buffer = await file.arrayBuffer();
         const project = parseVoseProjectJson(decodeTextBuffer(buffer));
+        clearVosAssetObjectUrls();
         applyVoseProject(project, file.name);
-        return;
+        return true;
       }
 
       if (fileName.endsWith('.mid') || fileName.endsWith('.midi')) {
@@ -2438,13 +2677,16 @@ export default function App() {
       }
 
       if (pData && pData.notes && pData.notes.length > 0) {
+        clearVosAssetObjectUrls();
         handleApplyProjectData(pData, file.name, 'replace');
+        return true;
       } else {
         setToast({
           type: 'error',
           title: '読み込みエラー',
           desc: 'ファイル内に有効な音符データが見つかりませんでした。USTファイルの内容・形式をご確認ください。'
         });
+        return false;
       }
     } catch (err: any) {
       setToast({
@@ -2452,6 +2694,7 @@ export default function App() {
         title: '解析エラー',
         desc: `ファイルの読み込みに失敗しました: ${err.message}`
       });
+      return false;
     }
   };
 
@@ -2460,6 +2703,181 @@ export default function App() {
     if (projectFileInputRef.current) {
       projectFileInputRef.current.value = '';
       projectFileInputRef.current.click();
+    }
+  };
+
+  const getDriveClient = async (forceReconnect = false): Promise<GoogleDriveClient> => {
+    if (!driveClientId) {
+      throw new Error('Google Drive連携が未設定です。VITE_GOOGLE_CLIENT_IDを設定してWeb版を再ビルドしてください。');
+    }
+    const currentToken = driveTokenRef.current;
+    if (!forceReconnect && currentToken && currentToken.expiresAt > Date.now() + 60000 && driveClientRef.current) {
+      return driveClientRef.current;
+    }
+    const token = await requestGoogleDriveAccessToken(driveClientId);
+    driveTokenRef.current = { accessToken: token.accessToken, expiresAt: token.expiresAt };
+    const client = new GoogleDriveClient({ accessToken: token.accessToken });
+    driveClientRef.current = client;
+    return client;
+  };
+
+  const refreshDriveProjects = async (client?: GoogleDriveClient) => {
+    const activeClient = client || await getDriveClient();
+    const projects = await activeClient.listProjects();
+    setDriveProjects(projects);
+    setDriveConnected(true);
+    return projects;
+  };
+
+  const handleDriveConnect = async () => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient(true);
+      await refreshDriveProjects(client);
+      setToast({ type: 'success', title: 'Google Driveに接続しました', desc: 'VO-SE Projectsフォルダのプロジェクトを読み込めます。ログインなしのローカル編集も引き続き利用できます。' });
+    } catch (error: any) {
+      setToast({ type: 'error', title: 'Google Drive接続エラー', desc: error?.message || 'Google Driveに接続できませんでした。' });
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleDriveDisconnect = () => {
+    driveTokenRef.current = null;
+    driveClientRef.current = null;
+    setDriveConnected(false);
+    setDriveProjects([]);
+    setToast({ type: 'info', title: 'Google Driveを切断しました', desc: 'ローカル編集・自動保存・.vosファイル保存は引き続き利用できます。' });
+  };
+
+  const handleDriveRefresh = async () => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient();
+      await refreshDriveProjects(client);
+    } catch (error: any) {
+      if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
+      setToast({ type: 'error', title: 'Drive一覧の更新に失敗しました', desc: error?.message || 'Google Driveを確認できませんでした。' });
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const buildCurrentVosArchive = async () => {
+    if (tracks.length === 0) throw new Error('保存するトラックがありません。');
+    const invalidFilenameCharacters = '/:*?"<>|' + String.fromCharCode(92);
+    const safeName = Array.from(projectName || 'VO-SE_Project')
+      .map((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127
+        || invalidFilenameCharacters.includes(character) ? '_' : character)
+      .join('')
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+      .join('_') || 'VO-SE_Project';
+    const assetIds = new Map<string, string>();
+    const archiveAssets: VosAssetInput[] = [];
+    const missingAudioTracks: string[] = [];
+
+    await Promise.all(tracks.map(async (track, index) => {
+      if (track.type !== 'wave') return;
+      const sourceUrl = track.audioUrl;
+      if (!sourceUrl) {
+        if (track.sourcePath) missingAudioTracks.push(track.name);
+        return;
+      }
+      try {
+        const response = await fetch(sourceUrl);
+        if (!response.ok) throw new Error('Unable to read wave audio: ' + response.status);
+        const data = new Uint8Array(await response.arrayBuffer());
+        const assetId = 'wave-' + (index + 1);
+        assetIds.set(track.id, assetId);
+        archiveAssets.push({
+          id: assetId,
+          fileName: safeName + '_wave_' + (index + 1) + '.wav',
+          mediaType: response.headers.get('content-type') || 'audio/wav',
+          data,
+        });
+      } catch {
+        missingAudioTracks.push(track.name);
+      }
+    }));
+
+    const state: VoseProjectState = {
+      projectName: projectName || 'VO-SE Project',
+      tempo,
+      currentTrackIndex: Math.max(0, tracks.findIndex((track) => track.id === currentTrackId)),
+      currentVoiceId: tracks.find((track) => track.id === currentTrackId)?.voicebankId,
+      currentVoiceName: tracks.find((track) => track.id === currentTrackId)?.voicebank,
+      currentTime: currentTick / Math.max(1, tempo * 480 / 60),
+      tracks: tracks.map((track) => ({
+        ...track,
+        assetId: assetIds.get(track.id),
+        audioUrl: undefined,
+        sourcePath: undefined,
+        effects: track.effects ?? [],
+      })),
+      masterEffects: projectMasterEffects,
+      parameters: projectAutomation,
+    };
+    const projectJson = serializeVoseProjectJson(state);
+    const archiveBuffer = await createVosArchive(projectJson, archiveAssets);
+    return {
+      blob: new Blob([archiveBuffer.buffer as ArrayBuffer], { type: 'application/vnd.vo-se.project+zip' }),
+      filename: safeName + '.vos',
+      missingAudioTracks,
+    };
+  };
+
+  const handleDriveSave = async () => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient();
+      const archive = await buildCurrentVosArchive();
+      const existing = await client.listProjects();
+      const sameNameExists = existing.some((file) => file.name.toLowerCase() === archive.filename.toLowerCase());
+      const timestamp = new Date().toISOString()
+        .replaceAll('-', '')
+        .replaceAll(':', '')
+        .replace('.', '_')
+        .replace('T', '_')
+        .replace('Z', '');
+      const filename = sameNameExists
+        ? archive.filename.slice(0, -4) + ' (' + timestamp + ').vos'
+        : archive.filename;
+      const saved = await client.saveProject({ name: filename, blob: archive.blob });
+      await refreshDriveProjects(client);
+      setToast({
+        type: archive.missingAudioTracks.length > 0 ? 'warning' : 'success',
+        title: 'Google Driveに保存しました',
+        desc: archive.missingAudioTracks.length > 0
+          ? saved.name + 'を新しい履歴として保存しました。一部のWave素材は取得できず含まれていません: ' + archive.missingAudioTracks.join('、')
+          : saved.name + 'をVO-SE Projectsフォルダへ新しい履歴として保存しました。既存ファイルは上書きしていません。',
+      });
+    } catch (error: any) {
+      if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
+      setToast({ type: 'error', title: 'Google Drive保存エラー', desc: error?.message || 'Google Driveに保存できませんでした。' });
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleDriveOpen = async (fileId: string) => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient();
+      const remote = await client.downloadProject(fileId);
+      const projectFile = new File([remote.blob], remote.metadata.name, {
+        type: 'application/vnd.vo-se.project+zip',
+      });
+      const loaded = await loadProjectFile(projectFile);
+      if (!loaded) return;
+      await refreshDriveProjects(client);
+      setToast({ type: 'success', title: 'Google Driveから開きました', desc: remote.metadata.name + 'を読み込みました。変更後にDrive保存できます。' });
+    } catch (error: any) {
+      if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
+      setToast({ type: 'error', title: 'Drive読み込みエラー', desc: error?.message || 'Google Driveからプロジェクトを開けませんでした。' });
+    } finally {
+      setDriveBusy(false);
     }
   };
 
@@ -2474,14 +2892,43 @@ export default function App() {
     }
   };
 
-  // Export either a complete Desktop-compatible .vose project or a standard interchange file.
-  const handleExportProject = (format: 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => {
-    if (format === 'vose') {
+  // Export an interoperable .vos project archive; WAV rendering remains a separate download.
+  const handleExportProject = async (format: 'vos' | 'ust' | 'vsqx' | 'svp' | 'midi') => {
+    if (format === 'vos') {
       if (tracks.length === 0) {
         setToast({ type: 'error', title: '保存エラー', desc: '保存するトラックがありません。' });
         return;
       }
       try {
+        const safeName = (projectName || 'VO-SE_Project').replace(/\s+/g, '_');
+        const assetIds = new Map<string, string>();
+        const archiveAssets: VosAssetInput[] = [];
+        const missingAudioTracks: string[] = [];
+
+        await Promise.all(tracks.map(async (track, index) => {
+          if (track.type !== 'wave') return;
+          const sourceUrl = track.audioUrl;
+          if (!sourceUrl) {
+            if (track.sourcePath) missingAudioTracks.push(track.name);
+            return;
+          }
+          try {
+            const response = await fetch(sourceUrl);
+            if (!response.ok) throw new Error('Unable to read wave audio: ' + response.status);
+            const data = new Uint8Array(await response.arrayBuffer());
+            const assetId = 'wave-' + (index + 1);
+            assetIds.set(track.id, assetId);
+            archiveAssets.push({
+              id: assetId,
+              fileName: safeName + '_wave_' + (index + 1) + '.wav',
+              mediaType: response.headers.get('content-type') || 'audio/wav',
+              data,
+            });
+          } catch {
+            missingAudioTracks.push(track.name);
+          }
+        }));
+
         const state: VoseProjectState = {
           projectName: projectName || 'VO-SE Project',
           tempo,
@@ -2491,25 +2938,27 @@ export default function App() {
           currentTime: currentTick / Math.max(1, tempo * 480 / 60),
           tracks: tracks.map((track) => ({
             ...track,
+            assetId: assetIds.get(track.id),
+            // Browser Blob URLs and machine-specific paths never belong in portable project JSON.
+            audioUrl: undefined,
+            sourcePath: undefined,
             effects: track.effects ?? [],
           })),
           masterEffects: projectMasterEffects,
           parameters: projectAutomation,
         };
         const json = serializeVoseProjectJson(state);
-        const safeName = (projectName || 'VO-SE_Project').replace(/\\s+/g, '_');
-        const browserOnlyAudioTracks = tracks.filter(
-          (track) => track.type === 'wave'
-            && Boolean(track.audioUrl?.startsWith('blob:'))
-            && !track.sourcePath
+        const archiveBuffer = await createVosArchive(json, archiveAssets);
+        downloadBlob(
+          new Blob([archiveBuffer.buffer as ArrayBuffer], { type: 'application/vnd.vo-se.project+zip' }),
+          safeName + '.vos'
         );
-        downloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), `${safeName}.vose`);
         setToast({
-          type: browserOnlyAudioTracks.length > 0 ? 'warning' : 'success',
+          type: missingAudioTracks.length > 0 ? 'warning' : 'success',
           title: 'VO-SEプロジェクト保存完了',
-          desc: browserOnlyAudioTracks.length > 0
-            ? `${safeName}.vose を保存しました。ブラウザ内だけのWAVデータはJSONに含まれないため、${browserOnlyAudioTracks.length}トラックは再読み込み時に再リンクが必要です。`
-            : `${safeName}.vose に全${tracks.length}トラックとエフェクト設定を保存しました。`,
+          desc: missingAudioTracks.length > 0
+            ? safeName + '.vosを保存しました。次の音声素材はブラウザから取得できず、パッケージに含まれていません: ' + missingAudioTracks.join('、') + '。該当トラックは別端末で再リンクしてください。'
+            : safeName + '.vosに全' + tracks.length + 'トラックと取得可能な音声素材を保存しました。',
         });
       } catch (err: any) {
         setToast({ type: 'error', title: '保存エラー', desc: err?.message || 'VO-SEプロジェクトを保存できませんでした。' });
@@ -3289,6 +3738,44 @@ export default function App() {
         }
       }}
     >
+      {localRecovery && !localRecoveryChecked && (
+        <div className="absolute inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="presentation">
+          <section
+            className="w-full max-w-md rounded-2xl border border-[#3a3a40] bg-[#1f1f22] p-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="local-recovery-title"
+          >
+            <div className="flex items-center gap-2 mb-3">
+              <HardDrive className="w-5 h-5 text-[#86efac]" />
+              <h2 id="local-recovery-title" className="text-base font-bold text-[#f0f0f2]">前回の作業データがあります</h2>
+            </div>
+            <p className="text-sm text-[#c4c4cc] leading-relaxed">
+              このブラウザに「{localRecovery.projectName}」の自動保存データが残っています。
+              前回の編集内容を復元しますか？
+            </p>
+            <p className="mt-2 text-[11px] text-[#8f8f98]">
+              保存日時: {new Date(localRecovery.savedAt).toLocaleString()}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={discardLocalRecovery}
+                className="px-3 py-2 rounded-lg border border-[#45454d] text-[#c4c4cc] hover:bg-[#2a2a2e] text-sm"
+              >
+                復元せず開始
+              </button>
+              <button
+                type="button"
+                onClick={restoreLocalRecovery}
+                className="px-4 py-2 rounded-lg bg-[#86efac] text-[#102018] hover:bg-[#6ee7b7] font-bold text-sm"
+              >
+                作業を復元
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {/* Drag & Drop Visual Overlay */}
       {isDraggingFile && (
         <div className="absolute inset-0 z-50 bg-[#18181a]/90 backdrop-blur-sm border-2 border-dashed border-[#86efac] flex flex-col items-center justify-center p-8 pointer-events-none animate-in fade-in duration-150">
@@ -3313,6 +3800,16 @@ export default function App() {
               <h1 className="font-bold text-[#f0f0f2] tracking-wide text-sm sm:text-base">VO-SEvocal</h1>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40">
                 v1.0.0
+              </span>
+              <span
+                className="text-[9px] font-mono text-[#9a9aa2] hidden sm:inline"
+                title="Googleアカウント不要。編集内容はこのブラウザの端末内に自動保存されます。"
+              >
+                {localAutosaveStatus === 'saving' ? '端末内保存中' :
+                  localAutosaveStatus === 'saved' ? '端末内保存済み' :
+                  localAutosaveStatus === 'warning' ? '保存確認' :
+                  localAutosaveStatus === 'unavailable' ? '手動バックアップ推奨' :
+                  localAutosaveStatus === 'checking' ? '保存領域確認中' : 'ローカル保存有効'}
               </span>
             </div>
             <p className="text-[10px] sm:text-xs text-[#9a9aa2] hidden sm:block">Vocal Synthesizer Engine & Editor</p>
@@ -3428,7 +3925,7 @@ export default function App() {
           <input
             ref={projectFileInputRef}
             type="file"
-            accept="*/*,.vose,.VOSE,.ust,.UST,.vsqx,.VSQX,.svp,.SVP,.mid,.MID,.midi,.MIDI,.txt,.TXT,text/plain,application/octet-stream"
+            accept="*/*,.vos,.VOS,.vose,.VOSE,.ust,.UST,.vsqx,.VSQX,.svp,.SVP,.mid,.MID,.midi,.MIDI,.txt,.TXT,text/plain,application/octet-stream"
             onChange={handleProjectFileUpload}
             className="hidden"
           />
@@ -4411,6 +4908,15 @@ shadow border gpu-accelerated group select-none touch-none ${
                 formatEta={formatEta}
                 tempo={tempo}
                 onUpdateTempo={setTempo}
+                driveConfigured={Boolean(driveClientId)}
+                driveConnected={driveConnected}
+                driveBusy={driveBusy}
+                driveProjects={driveProjects}
+                onDriveConnect={handleDriveConnect}
+                onDriveDisconnect={handleDriveDisconnect}
+                onDriveSave={handleDriveSave}
+                onDriveRefresh={handleDriveRefresh}
+                onDriveOpen={handleDriveOpen}
               />
 
               {/* Floating Inline Lyric Input */}

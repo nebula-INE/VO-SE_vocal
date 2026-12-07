@@ -23,6 +23,7 @@ export interface VoseWebTrack {
   isSolo: boolean;
   audioUrl?: string;
   sourcePath?: string;
+  assetId?: string;
   engineType?: string;
   colorLabel?: string;
 }
@@ -262,6 +263,7 @@ export function parseVoseProjectJson(jsonText: string): VoseProjectState {
       isSolo,
       ...(audioUrl ? { audioUrl } : {}),
       ...(audioPath ? { sourcePath: audioPath } : {}),
+      ...(String(raw.asset_id ?? '') ? { assetId: String(raw.asset_id) } : {}),
       ...(raw.engine_type ? { engineType: String(raw.engine_type) } : {}),
       ...(raw.color_label ? { colorLabel: String(raw.color_label) } : {}),
     };
@@ -338,6 +340,7 @@ export function serializeVoseProjectJson(state: VoseProjectState): string {
     type: track.type,
     audio_path: track.sourcePath ?? '',
     audio_url: track.audioUrl && !track.audioUrl.startsWith('blob:') ? track.audioUrl : '',
+    asset_id: track.assetId ?? '',
     volume: finiteNumber(track.volume, 1, `${track.name}.volume`, 0, 1),
     pan: finiteNumber(track.pan, 0, `${track.name}.pan`, -1, 1),
     is_muted: Boolean(track.isMuted),

@@ -275,18 +275,26 @@ def test_project_save_persists_the_current_voice_identity(tmp_path, monkeypatch)
     assert window.current_project_path == str(project_path.resolve())
 
 
-def test_save_shortcut_reuses_current_project_path(tmp_path, monkeypatch):
+def test_save_shortcut_migrates_legacy_project_without_overwriting_source(tmp_path, monkeypatch):
     window = _ProjectWindow()
-    project_path = tmp_path / "existing-project.vose"
-    window.current_project_path = str(project_path)
+    legacy_path = tmp_path / "existing-project.vose"
+    legacy_contents = '{"legacy_project": true}'
+    legacy_path.write_text(legacy_contents, encoding="utf-8")
+    target_path = tmp_path / "existing-project.vos"
+    window.current_project_path = str(legacy_path)
     window.on_save_project_clicked = lambda path=None: ProjectIOMixin.on_save_project_clicked(window, path)
     monkeypatch.setattr(
         project_io_module.QFileDialog,
         "getSaveFileName",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("Save dialog should not open")),
+        lambda *_args, **_kwargs: (str(target_path), "VO-SE Project (*.vos)"),
     )
+
     assert ProjectIOMixin.save_file_dialog_and_save_midi(window) is True
-    assert project_path.is_file()
+
+    assert legacy_path.read_text(encoding="utf-8") == legacy_contents
+    assert target_path.is_file()
+    assert target_path.read_bytes().startswith(b"PK")
+    assert window.current_project_path == str(target_path.resolve())
 
 
 def test_project_load_remembers_absolute_path(tmp_path, monkeypatch):
