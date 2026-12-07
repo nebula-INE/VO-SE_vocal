@@ -246,6 +246,16 @@ export async function createVosArchive(projectJson, assets = []) {
   if (!project || typeof project !== 'object' || Array.isArray(project)) {
     throw new Error('プロジェクトJSONのルート形式が不正です。');
   }
+  const projectTracks = project.tracks === undefined ? [] : project.tracks;
+  if (!Array.isArray(projectTracks)) throw new Error('tracks must be an array');
+  for (const track of projectTracks) {
+    if (!track || typeof track !== 'object' || Array.isArray(track)) throw new Error('Invalid project track');
+    if (['audio_path', 'audio_url', 'sourcePath', 'audioUrl'].some((key) =>
+      typeof track[key] === 'string' && track[key].trim().length > 0
+    )) {
+      throw new Error('ローカルファイルパスやブラウザURLを.vosに保存できません。音声素材として同梱してください。');
+    }
+  }
   if (!Array.isArray(assets)) throw new TypeError('assets must be an array');
 
   const manifestAssets = [];
@@ -307,6 +317,14 @@ export async function parseVosArchive(input) {
     throw new Error('未対応の.vos形式、またはマニフェストが不正です。');
   }
   if (manifest.assets.length > MAX_ENTRIES - 2) throw new Error('.vos内の素材数が上限を超えています。');
+  for (const track of Array.isArray(project.tracks) ? project.tracks : []) {
+    if (!track || typeof track !== 'object' || Array.isArray(track)) throw new Error('トラックデータの形式が不正です。');
+    if (['audio_path', 'audio_url', 'sourcePath', 'audioUrl'].some((key) =>
+      typeof track[key] === 'string' && track[key].trim().length > 0
+    )) {
+      throw new Error('.vosにローカルファイルパスまたはブラウザURLが含まれています。');
+    }
+  }
 
   const assets = new Map();
   const declaredPaths = new Set(['manifest.json', 'project.json']);

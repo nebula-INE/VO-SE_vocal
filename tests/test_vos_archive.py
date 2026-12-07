@@ -58,6 +58,9 @@ def test_vos_does_not_package_voicebank_paths(tmp_path: Path) -> None:
     with zipfile.ZipFile(archive_path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
     assert manifest["assets"] == []
+    with zipfile.ZipFile(archive_path) as archive:
+        packaged_project = json.loads(archive.read("project.json"))
+    assert "audio_path" not in packaged_project["tracks"][0]
 
 
 def test_vos_rejects_path_traversal(tmp_path: Path) -> None:
@@ -99,3 +102,17 @@ def test_vos_rejects_compressed_entries(tmp_path: Path) -> None:
         archive.writestr("project.json", '{"tracks":[]}')
     with pytest.raises(ValueError, match="圧縮方式"):
         read_vos_project(path)
+
+
+def test_vos_rejects_non_portable_paths_inside_project_json(tmp_path: Path) -> None:
+    path = tmp_path / "local-path.vos"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("manifest.json", json.dumps({
+            "format": "vo-se-project", "format_version": 1,
+            "project_uuid": "localpath", "assets": [],
+        }))
+        archive.writestr("project.json", json.dumps({
+            "tracks": [{"type": "wave", "audio_path": "/Users/example/recording.wav"}],
+        }))
+    with pytest.raises(ValueError, match="ローカルファイルパス"):
+        read_vos_project(path, asset_cache_dir=tmp_path / "cache")

@@ -51,3 +51,13 @@ test('rejects a project that references an asset absent from its manifest', asyn
     /音声素材がありません/
   );
 });
+
+
+test('rejects non-portable local paths in project JSON', async () => {
+  await assert.rejects(
+    () => createVosArchive(JSON.stringify({
+      tracks: [{ type: 'wave', audio_path: '/Users/example/audio.wav' }],
+    })),
+    /ローカルファイルパス/
+  );
+});

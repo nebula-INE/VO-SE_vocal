@@ -196,6 +196,12 @@ def read_vos_project(
             raise ValueError("未対応の.vos形式です。")
         if not isinstance(project, dict) or not isinstance(project.get("tracks", []), list):
             raise ValueError("プロジェクトJSONの形式が不正です。")
+        for track in project.get("tracks", []):
+            if not isinstance(track, dict):
+                raise ValueError("トラックデータの形式が不正です。")
+            for key in ("audio_path", "audio_url", "sourcePath", "audioUrl"):
+                if isinstance(track.get(key), str) and track[key].strip():
+                    raise ValueError(".vosにローカルファイルパスまたはブラウザURLが含まれています。")
         asset_specs = manifest.get("assets")
         if not isinstance(asset_specs, list) or len(asset_specs) > MAX_ENTRIES - 2:
             raise ValueError("素材マニフェストが不正です。")
