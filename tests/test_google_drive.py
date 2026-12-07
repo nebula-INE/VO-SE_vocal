@@ -5,7 +5,7 @@ import json
 import threading
 import urllib.parse
 import urllib.request
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 
@@ -32,19 +32,19 @@ class _Response(io.BytesIO):
 
 
 class _MemoryCredentialStore:
-    def __init__(self, record=None):
-        self.record = record
-        self.saved = None
+    def __init__(self, record: Optional[dict[str, Any]] = None) -> None:
+        self.record: Optional[dict[str, Any]] = record
+        self.saved: Optional[dict[str, Any]] = None
         self.deleted = False
 
-    def load(self):
+    def load(self) -> Optional[dict[str, Any]]:
         return self.record
 
-    def save(self, token_data):
+    def save(self, token_data: dict[str, Any]) -> None:
         self.saved = dict(token_data)
         self.record = {"refresh_token": token_data["refresh_token"]}
 
-    def delete(self):
+    def delete(self) -> None:
         self.deleted = True
         self.record = None
 
@@ -53,7 +53,7 @@ def _json_response(payload: Any):
     return _Response(json.dumps(payload).encode("utf-8"))
 
 
-def _connected_client(urlopen, *, clock=lambda: 1_800_000_000.0, store=None):
+def _connected_client(urlopen: Any, *, clock: Any = lambda: 1_800_000_000.0, store: Optional[_MemoryCredentialStore] = None) -> GoogleDriveDesktopClient:
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
         credential_store=store or _MemoryCredentialStore(),
@@ -263,7 +263,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch):
             "expires_in": 3600,
         })
 
-    monkeypatch.setattr(google_drive_module, "HTTPServer", _FakeServer)
+    monkeypatch.setattr(google_drive_module, "_OAuthCallbackServer", _FakeServer)
     store = _MemoryCredentialStore()
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
@@ -275,6 +275,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch):
     assert client.connect() is True
     assert len(browser_urls) == 1
     assert len(token_requests) == 1
+    assert store.saved is not None
     assert store.saved["refresh_token"] == "refresh-token"
 
 
