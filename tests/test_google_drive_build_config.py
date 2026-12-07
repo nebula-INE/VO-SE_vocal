@@ -17,7 +17,7 @@ def test_build_config_embeds_only_a_valid_public_google_client_id(tmp_path: Path
 
 
 def test_build_config_can_be_generated_without_google_login_enabled() -> None:
-    assert "DESKTOP_OAUTH_CLIENT_ID = ''" in render_config("")
+    assert 'DESKTOP_OAUTH_CLIENT_ID = ""' in render_config("")
 
 
 def test_build_config_rejects_non_google_client_ids() -> None:
