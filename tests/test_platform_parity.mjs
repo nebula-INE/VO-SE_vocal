@@ -208,6 +208,24 @@ test('VO-SE Web project parser rejects unknown track/effect types and string boo
   assert.match(voseCodec, /must be booleans/);
 });
 
+test('Web editor keeps account-free local autosave and recovery in IndexedDB', () => {
+  assert.match(app, /saveLocalProjectSnapshot\(/);
+  assert.match(app, /loadLocalProjectSnapshot\(/);
+  assert.match(app, /clearLocalProjectSnapshot\(/);
+  assert.match(app, /前回の作業データがあります/);
+  assert.match(app, /作業を復元/);
+  assert.match(app, /端末内保存済み/);
+  assert.match(app, /localPersistenceReadyRef/);
+});
+
+test('Web local recovery preserves packaged wave assets and voicebank identity', () => {
+  assert.match(app, /localAssetBlobCacheRef/);
+  assert.match(app, /assetId: track\.assetId/);
+  assert.match(app, /assetId: assetIds\.get\(track\.id\)/);
+  assert.match(app, /voicebankId: track\.voicebankId/);
+  assert.match(app, /audioUrl: undefined/);
+});
+
 test('Web .vos stores browser wave blobs as archive assets and warns when unavailable', () => {
   assert.match(app, /fetch\(sourceUrl\)/);
   assert.match(app, /archiveAssets\.push/);

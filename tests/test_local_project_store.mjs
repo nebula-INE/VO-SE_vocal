@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const store = fs.readFileSync(path.join(root, 'assets', 'src', 'utils', 'localProjectStore.js'), 'utf8');
+
+test('local project store uses IndexedDB and a versioned recovery snapshot', () => {
+  assert.match(store, /indexedDB\.open\(DATABASE_NAME, DATABASE_VERSION\)/);
+  assert.match(store, /schemaVersion !== 1/);
+  assert.match(store, /objectStore\(STORE_NAME\)\.put\(record\)/);
+  assert.match(store, /objectStore\(STORE_NAME\)\.get\(ACTIVE_SNAPSHOT_ID\)/);
+  assert.match(store, /objectStore\(STORE_NAME\)\.delete\(ACTIVE_SNAPSHOT_ID\)/);
+});
+
+test('local project store retains audio Blobs and enforces storage safety limits', () => {
+  assert.match(store, /asset\.blob instanceof Blob/);
+  assert.match(store, /MAX_ASSET_BYTES/);
+  assert.match(store, /MAX_TOTAL_BYTES/);
+  assert.match(store, /assetIds\.has\(asset\.id\)/);
+});

@@ -23,6 +23,13 @@ import {
 import { createVosArchive, parseVosArchive } from './utils/vosArchive';
 import type { VosAssetInput } from './utils/vosArchive';
 import {
+  clearLocalProjectSnapshot,
+  isLocalProjectStorageAvailable,
+  loadLocalProjectSnapshot,
+  saveLocalProjectSnapshot,
+} from './utils/localProjectStore';
+import type { LocalProjectSnapshot } from './utils/localProjectStore';
+import {
   parsePitchBend,
   msToTicks,
   smoothPitchBendPoints,
@@ -96,6 +103,7 @@ interface Track {
   isSolo: boolean;
   audioUrl?: string;
   sourcePath?: string;
+  assetId?: string;
   engineType?: string;
   colorLabel?: string;
 }
@@ -346,6 +354,15 @@ export default function App() {
   const [showGhostNotes, setShowGhostNotes] = useState<boolean>(true);
   const [isBatchLyricModalOpen, setIsBatchLyricModalOpen] = useState<boolean>(false);
   const [isUstImportModalOpen, setIsUstImportModalOpen] = useState<boolean>(false);
+  const [localRecovery, setLocalRecovery] = useState<LocalProjectSnapshot | null>(null);
+  const [localRecoveryChecked, setLocalRecoveryChecked] = useState(false);
+  const [localAutosaveStatus, setLocalAutosaveStatus] = useState<'checking' | 'ready' | 'saving' | 'saved' | 'warning' | 'unavailable'>('checking');
+  const localPersistenceReadyRef = useRef(false);
+  const localPersistenceAvailableRef = useRef(false);
+  const localAutosaveBaselineRef = useRef(false);
+  const localAutosaveRevisionRef = useRef(0);
+  const localAutosaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const localAssetBlobCacheRef = useRef<Map<string, Blob>>(new Map());
   const projectFileInputRef = useRef<HTMLInputElement>(null);
   const vosAssetObjectUrlsRef = useRef<string[]>([]);
 
@@ -355,6 +372,39 @@ export default function App() {
   }, []);
 
   useEffect(() => () => clearVosAssetObjectUrls(), [clearVosAssetObjectUrls]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isLocalProjectStorageAvailable()) {
+      localPersistenceReadyRef.current = true;
+      localPersistenceAvailableRef.current = false;
+      setLocalAutosaveStatus('unavailable');
+      setLocalRecoveryChecked(true);
+      return () => { cancelled = true; };
+    }
+    loadLocalProjectSnapshot()
+      .then((snapshot) => {
+        if (cancelled) return;
+        localPersistenceAvailableRef.current = true;
+        if (snapshot) {
+          setLocalRecovery(snapshot);
+          setLocalAutosaveStatus('ready');
+        } else {
+          localPersistenceReadyRef.current = true;
+          setLocalAutosaveStatus('ready');
+          setLocalRecoveryChecked(true);
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        localPersistenceAvailableRef.current = false;
+        localPersistenceReadyRef.current = true;
+        setLocalAutosaveStatus('unavailable');
+        setLocalRecoveryChecked(true);
+        console.warn('VO-SE local project recovery is unavailable:', error);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   // Responsive & Mobile State
   const responsive = useResponsive();
@@ -2382,6 +2432,7 @@ export default function App() {
         isSolo: track.isSolo,
         audioUrl: track.audioUrl,
         sourcePath: track.sourcePath,
+        assetId: track.assetId,
         engineType: track.engineType,
         colorLabel: track.colorLabel,
       };
@@ -2415,7 +2466,150 @@ export default function App() {
     });
   };
 
-  // Universal Project File Loader (.vose, .ust, .vsqx, .svp, .mid/.midi)
+  const restoreLocalRecovery = async () => {
+    if (!localRecovery) return;
+    try {
+      const project = parseVoseProjectJson(localRecovery.projectJson);
+      const assets = new Map(localRecovery.assets.map((asset) => [asset.id, asset]));
+      clearVosAssetObjectUrls();
+      const tracksWithAssets = project.tracks.map((track) => {
+        const asset = track.assetId ? assets.get(track.assetId) : undefined;
+        if (!asset) return track;
+        const audioUrl = URL.createObjectURL(asset.blob);
+        vosAssetObjectUrlsRef.current.push(audioUrl);
+        localAssetBlobCacheRef.current.set(track.id + '::' + audioUrl, asset.blob);
+        return { ...track, audioUrl, sourcePath: undefined };
+      });
+      applyVoseProject({ ...project, tracks: tracksWithAssets }, 'ローカル自動保存');
+      localPersistenceReadyRef.current = true;
+      localPersistenceAvailableRef.current = true;
+      setLocalRecovery(null);
+      setLocalRecoveryChecked(true);
+      setLocalAutosaveStatus('saved');
+      setToast({
+        type: 'success',
+        title: '前回の作業を復元しました',
+        desc: '端末内に保存されていた「' + localRecovery.projectName + '」を復元しました。',
+      });
+    } catch (error: any) {
+      setToast({
+        type: 'error',
+        title: '自動復旧に失敗しました',
+        desc: error?.message || 'ローカル保存データを復元できませんでした。.vosバックアップをお試しください。',
+      });
+      setLocalAutosaveStatus('warning');
+    }
+  };
+
+  const discardLocalRecovery = async () => {
+    try {
+      await clearLocalProjectSnapshot();
+      setLocalRecovery(null);
+      localPersistenceReadyRef.current = true;
+      localPersistenceAvailableRef.current = true;
+      setLocalRecoveryChecked(true);
+      setLocalAutosaveStatus('ready');
+    } catch (error: any) {
+      setToast({
+        type: 'error',
+        title: '復旧データ削除エラー',
+        desc: error?.message || '前回の復旧データを削除できませんでした。',
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!localRecoveryChecked || !localPersistenceReadyRef.current || !localPersistenceAvailableRef.current) return;
+    if (!localAutosaveBaselineRef.current) {
+      localAutosaveBaselineRef.current = true;
+      return;
+    }
+
+    const revision = ++localAutosaveRevisionRef.current;
+    const timeoutId = window.setTimeout(() => {
+      localAutosaveQueueRef.current = localAutosaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          if (revision !== localAutosaveRevisionRef.current) return;
+          setLocalAutosaveStatus('saving');
+          try {
+            const assetIds = new Map<string, string>();
+            const assets: LocalProjectSnapshot['assets'] = [];
+            const missingWaveAssets: string[] = [];
+            const activeCacheKeys = new Set<string>();
+
+            await Promise.all(tracks.map(async (track, index) => {
+              if (track.type !== 'wave') return;
+              const audioUrl = track.audioUrl;
+              if (!audioUrl) {
+                if (track.sourcePath) missingWaveAssets.push(track.name);
+                return;
+              }
+              const cacheKey = track.id + '::' + audioUrl;
+              activeCacheKeys.add(cacheKey);
+              try {
+                let blob = localAssetBlobCacheRef.current.get(cacheKey);
+                if (!blob) {
+                  const response = await fetch(audioUrl);
+                  if (!response.ok) throw new Error('HTTP ' + response.status);
+                  blob = await response.blob();
+                  localAssetBlobCacheRef.current.set(cacheKey, blob);
+                }
+                const assetId = 'wave-' + (index + 1);
+                assetIds.set(track.id, assetId);
+                assets.push({
+                  id: assetId,
+                  fileName: (projectName || 'VO-SE_Project') + '_wave_' + (index + 1) + '.wav',
+                  mediaType: blob.type || 'audio/wav',
+                  blob,
+                });
+              } catch {
+                missingWaveAssets.push(track.name);
+              }
+            }));
+
+            for (const key of localAssetBlobCacheRef.current.keys()) {
+              if (!activeCacheKeys.has(key)) localAssetBlobCacheRef.current.delete(key);
+            }
+
+            const state: VoseProjectState = {
+              projectName: projectName || 'VO-SE Project',
+              tempo,
+              currentTrackIndex: Math.max(0, tracks.findIndex((track) => track.id === currentTrackId)),
+              currentVoiceId: tracks.find((track) => track.id === currentTrackId)?.voicebankId,
+              currentVoiceName: tracks.find((track) => track.id === currentTrackId)?.voicebank,
+              currentTime: currentTick / Math.max(1, tempo * 480 / 60),
+              tracks: tracks.map((track) => ({
+                ...track,
+                assetId: assetIds.get(track.id),
+                audioUrl: undefined,
+                sourcePath: undefined,
+              })),
+              masterEffects: projectMasterEffects,
+              parameters: projectAutomation,
+            };
+            const projectJson = serializeVoseProjectJson(state);
+            if (revision !== localAutosaveRevisionRef.current) return;
+            await saveLocalProjectSnapshot({
+              projectName: projectName || 'VO-SE Project',
+              projectJson,
+              assets,
+              savedAt: new Date().toISOString(),
+            });
+            if (revision === localAutosaveRevisionRef.current) {
+              setLocalAutosaveStatus(missingWaveAssets.length > 0 ? 'warning' : 'saved');
+            }
+          } catch (error) {
+            console.warn('VO-SE local autosave failed:', error);
+            if (revision === localAutosaveRevisionRef.current) setLocalAutosaveStatus('warning');
+          }
+        });
+    }, 1800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [tracks, projectName, tempo, projectMasterEffects, projectAutomation, currentTrackId, localRecoveryChecked]);
+
+  // Universal Project File Loader (.vos, .vose, .ust, .vsqx, .svp, .mid/.midi)
   const loadProjectFile = async (file: File) => {
     const fileName = file.name.toLowerCase();
 
@@ -3348,6 +3542,44 @@ export default function App() {
         }
       }}
     >
+      {localRecovery && !localRecoveryChecked && (
+        <div className="absolute inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="presentation">
+          <section
+            className="w-full max-w-md rounded-2xl border border-[#3a3a40] bg-[#1f1f22] p-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="local-recovery-title"
+          >
+            <div className="flex items-center gap-2 mb-3">
+              <HardDrive className="w-5 h-5 text-[#86efac]" />
+              <h2 id="local-recovery-title" className="text-base font-bold text-[#f0f0f2]">前回の作業データがあります</h2>
+            </div>
+            <p className="text-sm text-[#c4c4cc] leading-relaxed">
+              このブラウザに「{localRecovery.projectName}」の自動保存データが残っています。
+              前回の編集内容を復元しますか？
+            </p>
+            <p className="mt-2 text-[11px] text-[#8f8f98]">
+              保存日時: {new Date(localRecovery.savedAt).toLocaleString()}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={discardLocalRecovery}
+                className="px-3 py-2 rounded-lg border border-[#45454d] text-[#c4c4cc] hover:bg-[#2a2a2e] text-sm"
+              >
+                復元せず開始
+              </button>
+              <button
+                type="button"
+                onClick={restoreLocalRecovery}
+                className="px-4 py-2 rounded-lg bg-[#86efac] text-[#102018] hover:bg-[#6ee7b7] font-bold text-sm"
+              >
+                作業を復元
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {/* Drag & Drop Visual Overlay */}
       {isDraggingFile && (
         <div className="absolute inset-0 z-50 bg-[#18181a]/90 backdrop-blur-sm border-2 border-dashed border-[#86efac] flex flex-col items-center justify-center p-8 pointer-events-none animate-in fade-in duration-150">
@@ -3372,6 +3604,16 @@ export default function App() {
               <h1 className="font-bold text-[#f0f0f2] tracking-wide text-sm sm:text-base">VO-SEvocal</h1>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40">
                 v1.0.0
+              </span>
+              <span
+                className="text-[9px] font-mono text-[#9a9aa2] hidden sm:inline"
+                title="Googleアカウント不要。編集内容はこのブラウザの端末内に自動保存されます。"
+              >
+                {localAutosaveStatus === 'saving' ? '端末内保存中' :
+                  localAutosaveStatus === 'saved' ? '端末内保存済み' :
+                  localAutosaveStatus === 'warning' ? '保存確認' :
+                  localAutosaveStatus === 'unavailable' ? '手動バックアップ推奨' :
+                  localAutosaveStatus === 'checking' ? '保存領域確認中' : 'ローカル保存有効'}
               </span>
             </div>
             <p className="text-[10px] sm:text-xs text-[#9a9aa2] hidden sm:block">Vocal Synthesizer Engine & Editor</p>
