@@ -383,9 +383,8 @@ class _GoogleDriveActionBridge(QObject):
 
     @Slot()
     def handle_finished(self) -> None:
-        worker = getattr(self.owner, "_google_drive_worker", None)
-        if worker is not None and not worker.isRunning():
-            self.owner._google_drive_worker = None
+        self.owner._google_drive_worker = None
+        self.owner._google_drive_bridge = None
         self.deleteLater()
 
 
