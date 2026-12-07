@@ -69,9 +69,19 @@ def _connected_client(urlopen: Any, *, clock: Any = lambda: 1_800_000_000.0, sto
     return client
 
 
+def test_desktop_client_uses_the_packaged_public_oauth_client_id(monkeypatch):
+    monkeypatch.setattr(
+        google_drive_module,
+        "get_desktop_oauth_client_id",
+        lambda: "packaged-desktop.apps.googleusercontent.com",
+    )
+    client = GoogleDriveDesktopClient()
+    assert client.client_id == "packaged-desktop.apps.googleusercontent.com"
+
+
 def test_desktop_client_requests_only_drive_file_scope_and_requires_client_id():
     client = GoogleDriveDesktopClient("", credential_store=_MemoryCredentialStore())
-    with pytest.raises(GoogleDriveError, match="VOSE_GOOGLE_DESKTOP_CLIENT_ID"):
+    with pytest.raises(GoogleDriveError, match="ログインの準備がまだ完了"):
         client.connect()
 
 
