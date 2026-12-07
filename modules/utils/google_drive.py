@@ -404,6 +404,16 @@ class GoogleDriveDesktopClient:
         token_to_revoke = None
         if tokens:
             token_to_revoke = tokens.get("refresh_token") or tokens.get("access_token")
+
+        # Revoke while credentials are still available. The revoke endpoint
+        # uses its own form token parameter and does not need an API bearer token.
+        if token_to_revoke:
+            try:
+                self._post_form(OAUTH_REVOKE_URL, {"token": str(token_to_revoke)})
+            except GoogleDriveError:
+                # Clear local credentials even if the network is unavailable.
+                pass
+
         self._tokens = None
         self.folder_id = None
         try:
@@ -411,12 +421,6 @@ class GoogleDriveDesktopClient:
         except GoogleDriveError:
             # Do not retain a plaintext fallback or a local copy of the refresh token.
             pass
-        if token_to_revoke:
-            try:
-                self._post_form(OAUTH_REVOKE_URL, {"token": str(token_to_revoke)})
-            except GoogleDriveError:
-                # Local disconnection still succeeds even if revocation needs a network retry.
-                pass
 
     def _api_request(
         self,
