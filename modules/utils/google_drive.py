@@ -17,7 +17,7 @@ import urllib.request
 import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, cast
 
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
@@ -137,9 +137,16 @@ class GoogleDriveCredentialStore:
             ) from exc
 
 
+class _OAuthCallbackServer(HTTPServer):
+    """Loopback OAuth receiver with explicitly typed request state."""
+
+    expected_state: str
+    oauth_result: Optional[dict[str, str]]
+
+
 class _OAuthCallbackHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
-        server = self.server
+        server = cast(_OAuthCallbackServer, self.server)
         remote = self.client_address[0]
         if remote not in {"127.0.0.1", "::1"} or self.path.split("?", 1)[0] != "/":
             self.send_error(404)
@@ -250,7 +257,7 @@ class GoogleDriveDesktopClient:
         code_verifier = _b64url(secrets.token_bytes(48))
         code_challenge = _b64url(hashlib.sha256(code_verifier.encode("ascii")).digest())
         state = secrets.token_urlsafe(32)
-        server = HTTPServer(("127.0.0.1", 0), _OAuthCallbackHandler)
+        server = _OAuthCallbackServer(("127.0.0.1", 0), _OAuthCallbackHandler)
         server.timeout = 0.5
         server.expected_state = state
         server.oauth_result = None
