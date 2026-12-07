@@ -10,6 +10,9 @@ import pytest
 from modules.utils.vos_archive import read_vos_project, write_vos_project
 
 
+pytestmark = pytest.mark.smoke
+
+
 def test_vos_round_trip_includes_user_wave_assets(tmp_path: Path) -> None:
     audio_path = tmp_path / "user-recording.wav"
     audio_bytes = b"RIFF\x04\x00\x00\x00WAVE"
