@@ -4386,7 +4386,7 @@ export default function App() {
                     </button>
                     <button
                       onClick={() => {
-                        if (!driveConnected && driveClientId) {
+                        if (!driveConnected && driveClientId && driveAuthReady) {
                           handleDriveConnect();
                         } else {
                           setActiveMobileSheet('project');
