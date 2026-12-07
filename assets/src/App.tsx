@@ -2833,7 +2833,7 @@ export default function App() {
         .replaceAll(':', '')
         .replace('T', '_');
       const filename = sameNameExists
-        ? archive.filename.replace(/\\.vos$/i, '') + ' (' + timestamp + ').vos'
+        ? archive.filename.slice(0, -4) + ' (' + timestamp + ').vos'
         : archive.filename;
       const saved = await client.saveProject({ name: filename, blob: archive.blob });
       await refreshDriveProjects(client);
