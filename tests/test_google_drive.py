@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import io
 import json
+import threading
 import urllib.parse
+import urllib.request
 from typing import Any
 
 import pytest
@@ -184,6 +186,35 @@ def test_download_rejects_non_vos_files():
         client.download_project_bytes("file-1")
     assert error.value.code == "UNSUPPORTED_FILE"
 
+
+
+def test_oauth_loopback_callback_rejects_state_mismatch_and_accepts_valid_state():
+    def send_callback(state: str):
+        server = google_drive_module._OAuthCallbackServer(
+            ("127.0.0.1", 0),
+            google_drive_module._OAuthCallbackHandler,
+        )
+        server.timeout = 2
+        server.expected_state = "expected-state"
+        server.oauth_result = None
+        worker = threading.Thread(target=server.handle_request, daemon=True)
+        worker.start()
+        try:
+            url = (
+                f"http://127.0.0.1:{server.server_port}/"
+                + urllib.parse.urlencode({"code": "authorization-code", "state": state})
+            )
+            with urllib.request.urlopen(url, timeout=3) as response:
+                assert response.status == 200
+                assert b"VO-SE" in response.read()
+            worker.join(timeout=3)
+            assert not worker.is_alive()
+            return server.oauth_result
+        finally:
+            server.server_close()
+
+    assert send_callback("wrong-state") == {"error": "state_mismatch"}
+    assert send_callback("expected-state") == {"code": "authorization-code"}
 
 
 def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch):
