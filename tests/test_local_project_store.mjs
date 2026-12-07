@@ -31,7 +31,7 @@ test('production Web entry registers a scoped offline service worker', () => {
   assert.match(serviceWorker, /pathname\.startsWith\('\/api\/'\)/);
   assert.match(serviceWorker, /precacheBuildAssets/);
   assert.ok(serviceWorker.includes("'/wasm/vose_core.wasm'"));
-  assert.match(serviceWorker, /\.vite\/manifest\.json/);
+  assert.ok(serviceWorker.includes('/vose-build-manifest.json'));
 });
 
 test('Web app manifest exposes a local-first standalone app identity', () => {
