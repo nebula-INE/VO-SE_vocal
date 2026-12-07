@@ -26,6 +26,14 @@ The project list is sorted by Drive's modification time. Users can reopen an ear
 
 A Google account is never mandatory. Disconnecting or denying Google access does not disable local editing, IndexedDB autosave, or manual .vos export.
 
-## Desktop status
+## Desktop configuration
 
-The browser token flow is Web-specific. Desktop requires its own native OAuth authorization-code flow with PKCE and OS credential storage; it must use a separate native OAuth client and must not embed a client secret. The desktop Drive adapter is a follow-up implementation. The shared .vos format remains the transfer path between Web and Desktop.
+Desktop uses a separate Google Cloud OAuth client of type **Desktop app**. In the VO-SE Desktop app, open **File → Google Drive (optional) → Google Drive connection setup** and paste the Desktop OAuth client ID. The app stores this public client ID in QSettings; it is not a secret. Do not paste or embed a client secret.
+
+The native flow opens the system browser and receives the authorization response on a random localhost loopback port. It uses PKCE S256 and the same narrow `drive.file` scope. The OAuth client secret is not used. The refresh token is stored through the operating system credential manager using Python `keyring` (Windows Credential Manager, macOS Keychain, or a supported Linux Secret Service backend). If no secure backend is available, VO-SE does not write the token to a file: the connection remains in memory for the current session and the user may need to reconnect after restarting the app.
+
+The Desktop File menu provides Connect, Save new snapshot, Open from Drive, and Disconnect. Drive operations run in a background Qt thread. Each save creates a new `.vos` history file; existing snapshots are never overwritten. Opening a Drive project validates the archive with the same Desktop .vos reader before applying it. A cloud-opened project has no local writable path, so the normal Save shortcut offers a local Save As while Drive snapshots remain a separate action.
+
+## Shared limitations
+
+Google Drive is still manual Save/Open, not continuous synchronization. There is no cross-device background sync or automatic merge. The shared .vos format remains the transfer path between Web and Desktop.
