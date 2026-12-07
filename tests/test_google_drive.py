@@ -149,7 +149,7 @@ def test_drive_save_creates_a_new_versioned_snapshot_without_overwriting():
 
     client = _connected_client(fake_urlopen)
     client.folder_id = "folder-1"
-    saved = client.save_project_bytes("Song.vos", b"PK\\x03\\x04 project bytes")
+    saved = client.save_project_bytes("Song.vos", bytes.fromhex("504b0304") + b" project bytes")
     assert saved["id"] == "new"
     assert saved["name"].startswith("Song (")
     assert saved["name"].endswith(".vos")
@@ -162,7 +162,7 @@ def test_download_checks_extension_and_returns_vos_bytes():
     def fake_urlopen(request, timeout=0):
         requests.append(request)
         if "alt=media" in request.full_url:
-            return _Response(b"PK\\x03\\x04project")
+            return _Response(bytes.fromhex("504b0304") + b"project")
         return _json_response({
             "id": "project-1",
             "name": "Song.vos",
