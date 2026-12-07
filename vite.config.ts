@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
-    manifest: true,
+    manifest: 'vose-build-manifest.json',
   },
   server: {
     port: 3000,
