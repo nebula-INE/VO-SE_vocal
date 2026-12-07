@@ -193,13 +193,17 @@ function readStoredZip(input) {
     const diskStart = view.getUint16(cursor + 34, true);
     const localOffset = view.getUint32(cursor + 42, true);
     const recordEnd = cursor + 46 + nameLength + extraLength + entryCommentLength;
-    if (recordEnd > endOffset || (flags & 0x0009) !== 0 || (flags & 0x0800) === 0
+    if (recordEnd > endOffset || (flags & 0x0009) !== 0
       || method !== 0 || diskStart !== 0 || extraLength !== 0 || entryCommentLength !== 0
       || compressedSize !== uncompressedSize || uncompressedSize > MAX_ENTRY_BYTES
       || localOffset >= centralOffset) {
       throw new Error('圧縮方式、暗号化、またはZIPエントリが未対応です。');
     }
-    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    const nameBytes = bytes.subarray(cursor + 46, cursor + 46 + nameLength);
+    if ((flags & 0x0800) === 0 && nameBytes.some((byte) => byte > 0x7f)) {
+      throw new Error('UTF-8フラグのないZIPに非ASCIIファイル名があります。');
+    }
+    const name = decoder.decode(nameBytes);
     safeArchivePath(name);
     if (entries.has(name)) throw new Error('ZIP内に重複ファイルがあります。');
     totalSize += uncompressedSize;
@@ -269,11 +273,9 @@ export async function createVosArchive(projectJson, assets = []) {
     entries.push({ path, data });
   }
 
-  const referencedAssets = new Set();
   for (const track of Array.isArray(project.tracks) ? project.tracks : []) {
-    if (track && typeof track.asset_id === 'string' && track.asset_id) {
-      if (!seenIds.has(track.asset_id)) throw new Error(`参照先の音声素材がありません: ${track.asset_id}`);
-      referencedAssets.add(track.asset_id);
+    if (track && typeof track.asset_id === 'string' && track.asset_id && !seenIds.has(track.asset_id)) {
+      throw new Error(`参照先の音声素材がありません: ${track.asset_id}`);
     }
   }
   const manifest = {

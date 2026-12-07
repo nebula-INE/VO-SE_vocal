@@ -2439,9 +2439,9 @@ export default function App() {
       }
 
       if (fileName.endsWith('.vose')) {
-        clearVosAssetObjectUrls();
         const buffer = await file.arrayBuffer();
         const project = parseVoseProjectJson(decodeTextBuffer(buffer));
+        clearVosAssetObjectUrls();
         applyVoseProject(project, file.name);
         return;
       }
@@ -2465,6 +2465,7 @@ export default function App() {
       }
 
       if (pData && pData.notes && pData.notes.length > 0) {
+        clearVosAssetObjectUrls();
         handleApplyProjectData(pData, file.name, 'replace');
       } else {
         setToast({

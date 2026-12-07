@@ -1,7 +1,6 @@
 import React from 'react';
 import {
-  Upload, Download, Sparkles, FolderOpen, Save, FileText, CheckCircle2,
-  RefreshCw, Music, HardDrive
+  Upload, Download, Sparkles, FolderOpen, Save, RefreshCw
 } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 
@@ -10,8 +9,8 @@ interface ProjectSheetProps {
   onClose?: () => void;
   onImportClick?: () => void;
   onImport?: () => void;
-  onExportClick?: (fmt: 'vos' | 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
-  onExportProject?: (fmt: 'vos' | 'vose' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
+  onExportClick?: (fmt: 'vos' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
+  onExportProject?: (fmt: 'vos' | 'ust' | 'vsqx' | 'svp' | 'midi') => void;
   onRenderWasm?: () => void;
   onExportWav?: () => void;
   isRendering?: boolean;

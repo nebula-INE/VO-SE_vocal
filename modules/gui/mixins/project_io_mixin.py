@@ -1544,8 +1544,10 @@ class ProjectIOMixin:
     def save_file_dialog_and_save_midi(self: Any) -> bool:
         """Save the current project, prompting only before its first save."""
         current_path = str(getattr(self, "current_project_path", "") or "")
-        if current_path and os.path.splitext(current_path)[1].lower() in {".vos", ".vose", ".json"}:
+        if current_path and os.path.splitext(current_path)[1].lower() == ".vos":
             return bool(self.on_save_project_clicked(current_path))
+        # Opening a legacy JSON project and pressing Save migrates it via Save As;
+        # the original .vose/.json file is never overwritten by the new package.
         return bool(self.on_save_project_clicked())
 
     def load_json_project(
