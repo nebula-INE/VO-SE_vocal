@@ -80,7 +80,27 @@ function validateSnapshot(snapshot) {
     }
     assetIds.add(asset.id);
   }
-  JSON.parse(snapshot.projectJson);
+  const project = JSON.parse(snapshot.projectJson);
+  if (!project || typeof project !== 'object' || Array.isArray(project)
+    || !Array.isArray(project.tracks)) {
+    throw new Error('ローカル自動保存されたプロジェクト本体が不正です。');
+  }
+  for (const track of project.tracks) {
+    if (!track || typeof track !== 'object' || Array.isArray(track)) {
+      throw new Error('ローカル自動保存されたトラックデータが不正です。');
+    }
+    for (const key of ['audio_path', 'audio_url', 'sourcePath', 'audioUrl']) {
+      if (typeof track[key] === 'string' && track[key].trim()) {
+        throw new Error('ローカル自動保存データに端末固有のファイルパスが含まれています。');
+      }
+    }
+    if (track.asset_id && !assetIds.has(track.asset_id)) {
+      throw new Error('ローカル自動保存データが存在しない音声素材を参照しています。');
+    }
+  }
+  if (!Number.isFinite(Date.parse(snapshot.savedAt))) {
+    throw new Error('ローカル自動保存時刻が不正です。');
+  }
   return snapshot;
 }
 
