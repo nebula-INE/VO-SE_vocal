@@ -11,11 +11,11 @@ async function precacheBuildAssets(cache) {
       const manifest = await response.json();
       for (const entry of Object.values(manifest)) {
         if (!entry || typeof entry !== 'object') continue;
-        if (typeof entry.file === 'string') assets.add('/' + entry.file.replace(/^\\//, ''));
+        if (typeof entry.file === 'string') assets.add('/' + (entry.file.startsWith('/') ? entry.file.slice(1) : entry.file));
         for (const group of ['css', 'assets']) {
           if (!Array.isArray(entry[group])) continue;
           for (const file of entry[group]) {
-            if (typeof file === 'string') assets.add('/' + file.replace(/^\\//, ''));
+            if (typeof file === 'string') assets.add('/' + (file.startsWith('/') ? file.slice(1) : file));
           }
         }
       }
