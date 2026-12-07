@@ -21,3 +21,20 @@ test('local project store retains audio Blobs and enforces storage safety limits
   assert.match(store, /MAX_TOTAL_BYTES/);
   assert.match(store, /assetIds\.has\(asset\.id\)/);
 });
+
+test('production Web entry registers a scoped offline service worker', () => {
+  const main = fs.readFileSync(path.join(root, 'assets', 'src', 'main.tsx'), 'utf8');
+  const serviceWorker = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
+  assert.match(main, /import\.meta\.env\.PROD/);
+  assert.match(main, /serviceWorker\.register\('\/sw\.js'/);
+  assert.match(serviceWorker, /request\.mode === 'navigate'/);
+  assert.match(serviceWorker, /pathname\.startsWith\('\/api\/'\)/);
+  assert.match(serviceWorker, /\.wasm/);
+});
+
+test('Web app manifest exposes a local-first standalone app identity', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public', 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.name, 'VO-SE Pro Vocal Synthesizer');
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.start_url, '/');
+});

@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "VO-SE Pro Vocal Synthesizer",
+  "short_name": "VO-SE",
+  "description": "Local-first vocal synthesis editor. No account required.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#18181a",
+  "theme_color": "#18181a",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "/icons/vose-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
