@@ -30,7 +30,7 @@ import {
 } from './utils/localProjectStore';
 import type { LocalProjectSnapshot } from './utils/localProjectStore';
 import { requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
-import { GoogleDriveClient, GoogleDriveConflictError } from './utils/googleDriveClient';
+import { GoogleDriveClient } from './utils/googleDriveClient';
 import type { GoogleDriveProjectFile } from './utils/googleDriveClient';
 import {
   parsePitchBend,
@@ -361,11 +361,9 @@ export default function App() {
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
-  const [driveConflict, setDriveConflict] = useState(false);
   const driveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
   const driveTokenRef = useRef<{ accessToken: string; expiresAt: number } | null>(null);
   const driveClientRef = useRef<GoogleDriveClient | null>(null);
-  const activeDriveFileRef = useRef<GoogleDriveProjectFile | null>(null);
   const [localRecoveryChecked, setLocalRecoveryChecked] = useState(false);
   const [localAutosaveStatus, setLocalAutosaveStatus] = useState<'checking' | 'ready' | 'saving' | 'saved' | 'warning' | 'unavailable'>('checking');
   const localPersistenceReadyRef = useRef(false);
@@ -2740,10 +2738,8 @@ export default function App() {
   const handleDriveDisconnect = () => {
     driveTokenRef.current = null;
     driveClientRef.current = null;
-    activeDriveFileRef.current = null;
     setDriveConnected(false);
     setDriveProjects([]);
-    setDriveConflict(false);
     setToast({ type: 'info', title: 'Google Driveを切断しました', desc: 'ローカル編集・自動保存・.vosファイル保存は引き続き利用できます。' });
   };
 
@@ -2817,40 +2813,33 @@ export default function App() {
     };
   };
 
-  const handleDriveSave = async (saveAsCopy = false) => {
+  const handleDriveSave = async () => {
     setDriveBusy(true);
     try {
       const client = await getDriveClient();
       const archive = await buildCurrentVosArchive();
-      const active = saveAsCopy ? null : activeDriveFileRef.current;
-      const filename = saveAsCopy
-        ? archive.filename.replace(/\\.vos$/i, '') + ' (copy ' + new Date().toISOString().replace(/[:.]/g, '-') + ').vos'
+      const existing = await client.listProjects();
+      const sameNameExists = existing.some((file) => file.name.toLowerCase() === archive.filename.toLowerCase());
+      const timestamp = new Date().toISOString()
+        .replace(/[-:]/g, '')
+        .replace('T', '_')
+        .replace(/\\..+$/, '')
+        .replace(/Z$/, '');
+      const filename = sameNameExists
+        ? archive.filename.replace(/\\.vos$/i, '') + ' (' + timestamp + ').vos'
         : archive.filename;
-      const saved = await client.saveProject({
-        name: filename,
-        blob: archive.blob,
-        fileId: active?.id || null,
-        expectedVersion: active?.version || null,
-        expectedEtag: active?.etag || null,
-      });
-      activeDriveFileRef.current = saved;
-      setDriveConflict(false);
+      const saved = await client.saveProject({ name: filename, blob: archive.blob });
       await refreshDriveProjects(client);
       setToast({
         type: archive.missingAudioTracks.length > 0 ? 'warning' : 'success',
-        title: saveAsCopy ? 'Driveに別コピーを保存しました' : 'Google Driveに保存しました',
+        title: 'Google Driveに保存しました',
         desc: archive.missingAudioTracks.length > 0
-          ? saved.name + 'を保存しました。一部のWave素材は取得できず含まれていません: ' + archive.missingAudioTracks.join('、')
-          : saved.name + 'をVO-SE Projectsフォルダに保存しました。',
+          ? saved.name + 'を新しい履歴として保存しました。一部のWave素材は取得できず含まれていません: ' + archive.missingAudioTracks.join('、')
+          : saved.name + 'をVO-SE Projectsフォルダへ新しい履歴として保存しました。既存ファイルは上書きしていません。',
       });
     } catch (error: any) {
-      if (error instanceof GoogleDriveConflictError || error?.code === 'DRIVE_CONFLICT') {
-        setDriveConflict(true);
-        setToast({ type: 'warning', title: 'Drive上で競合を検出しました', desc: '別の端末でプロジェクトが更新されています。最新のファイルを開くか、「別コピーとして保存」を選んでください。上書きは行っていません。' });
-      } else {
-        if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
-        setToast({ type: 'error', title: 'Google Drive保存エラー', desc: error?.message || 'Google Driveに保存できませんでした。' });
-      }
+      if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
+      setToast({ type: 'error', title: 'Google Drive保存エラー', desc: error?.message || 'Google Driveに保存できませんでした。' });
     } finally {
       setDriveBusy(false);
     }
@@ -2866,8 +2855,6 @@ export default function App() {
       });
       const loaded = await loadProjectFile(projectFile);
       if (!loaded) return;
-      activeDriveFileRef.current = remote.metadata;
-      setDriveConflict(false);
       await refreshDriveProjects(client);
       setToast({ type: 'success', title: 'Google Driveから開きました', desc: remote.metadata.name + 'を読み込みました。変更後にDrive保存できます。' });
     } catch (error: any) {
@@ -4909,11 +4896,9 @@ shadow border gpu-accelerated group select-none touch-none ${
                 driveConnected={driveConnected}
                 driveBusy={driveBusy}
                 driveProjects={driveProjects}
-                driveConflict={driveConflict}
                 onDriveConnect={handleDriveConnect}
                 onDriveDisconnect={handleDriveDisconnect}
-                onDriveSave={() => handleDriveSave(false)}
-                onDriveSaveCopy={() => handleDriveSave(true)}
+                onDriveSave={handleDriveSave}
                 onDriveRefresh={handleDriveRefresh}
                 onDriveOpen={handleDriveOpen}
               />
