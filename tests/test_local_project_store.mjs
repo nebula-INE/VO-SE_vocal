@@ -49,5 +49,6 @@ test('local project snapshots validate asset references and reject machine paths
 
 test('Vite publishes a build manifest for complete offline chunk precaching', () => {
   const vite = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
-  assert.match(vite, /manifest: ['\"]vose-build-manifest\\.json['\"]/);
+  assert.ok(vite.includes("manifest: 'vose-build-manifest.json'"));
 });
+
