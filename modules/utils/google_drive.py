@@ -75,7 +75,7 @@ class GoogleDriveCredentialStore:
             ) from exc
 
     def load(self) -> Optional[dict[str, Any]]:
-        backend = self._backend()
+        self._backend()
         try:
             raw = self._keyring.get_password(TOKEN_SERVICE_NAME, TOKEN_ACCOUNT_NAME)
         except Exception as exc:
@@ -250,8 +250,6 @@ class GoogleDriveDesktopClient:
         code_verifier = _b64url(secrets.token_bytes(48))
         code_challenge = _b64url(hashlib.sha256(code_verifier.encode("ascii")).digest())
         state = secrets.token_urlsafe(32)
-        holder: dict[str, Any] = {}
-
         server = HTTPServer(("127.0.0.1", 0), _OAuthCallbackHandler)
         server.timeout = 0.5
         server.expected_state = state
