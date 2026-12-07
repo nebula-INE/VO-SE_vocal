@@ -381,6 +381,13 @@ class _GoogleDriveActionBridge(QObject):
     def handle_failed(self, message: str) -> None:
         QMessageBox.warning(self.owner, self.title, message)
 
+    @Slot()
+    def handle_finished(self) -> None:
+        worker = getattr(self.owner, "_google_drive_worker", None)
+        if worker is not None and not worker.isRunning():
+            self.owner._google_drive_worker = None
+        self.deleteLater()
+
 
 class _ExternalProjectLoadWorker(QRunnable):
     """Run potentially expensive parsing outside the Qt GUI thread."""
@@ -1600,6 +1607,7 @@ class ProjectIOMixin:
         bridge = _GoogleDriveActionBridge(self, title, on_success, self)
         worker.completed.connect(bridge.handle_completed)
         worker.failed.connect(bridge.handle_failed)
+        worker.finished.connect(bridge.handle_finished)
         worker.finished.connect(worker.deleteLater)
         self._google_drive_worker = worker
         self._google_drive_bridge = bridge
