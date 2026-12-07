@@ -5,6 +5,10 @@ import pyopenjtalk
 from PyInstaller.utils.hooks import collect_submodules
 
 keyring_hiddenimports = collect_submodules('keyring.backends')
+try:
+    secretstorage_hiddenimports = collect_submodules('secretstorage')
+except Exception:
+    secretstorage_hiddenimports = []
 
 block_cipher = None
 
@@ -56,6 +60,7 @@ a = Analysis(
         'modules.gui.mixins._mixin_base',
         'keyring',
         *keyring_hiddenimports,
+        *secretstorage_hiddenimports,
     ],
     # 🔥 さらに collect-all でサブモジュールを強制収集
     hookspath=[],
