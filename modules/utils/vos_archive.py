@@ -76,8 +76,9 @@ def write_vos_project(file_path: str | os.PathLike[str], project_data: Mapping[s
         if not isinstance(track, dict):
             raise ValueError(f"Track {index + 1} の形式が不正です。")
         if str(track.get("type", track.get("track_type", "vocal"))).lower() != "wave":
-            # UTAU voicebanks and their source recordings are not packaged implicitly.
+            # UTAU voicebanks are represented by identity metadata, never machine-local paths.
             track.pop("asset_id", None)
+            track.pop("audio_path", None)
             continue
         source = str(track.get("audio_path", "") or "").strip()
         if not source:

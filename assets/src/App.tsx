@@ -2549,9 +2549,9 @@ export default function App() {
           tracks: tracks.map((track) => ({
             ...track,
             assetId: assetIds.get(track.id),
-            // A browser Blob URL or machine-specific path is never a portable reference.
-            audioUrl: track.type === 'wave' ? undefined : track.audioUrl,
-            sourcePath: track.type === 'wave' ? undefined : track.sourcePath,
+            // Browser Blob URLs and machine-specific paths never belong in portable project JSON.
+            audioUrl: undefined,
+            sourcePath: undefined,
             effects: track.effects ?? [],
           })),
           masterEffects: projectMasterEffects,

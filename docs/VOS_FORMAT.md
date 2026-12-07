@@ -8,7 +8,7 @@ VO-SE's portable project file is a standard ZIP container using ZIP method STORE
 - `project.json`: UTF-8 JSON payload compatible with VO-SE's project model.
 - `assets/audio/<asset-id>.<ext>`: optional user-owned audio assets.
 
-Each asset record contains `id`, `path`, `media_type`, `size` (uncompressed bytes), `sha256` (lowercase SHA-256), and `file_name` (display metadata only). Tracks refer to audio through `asset_id`. Absolute filesystem paths and browser Blob URLs are not portable references.
+Each asset record contains `id`, `path`, `media_type`, `size` (uncompressed bytes), `sha256` (lowercase SHA-256), and `file_name` (display metadata only). Tracks refer to audio through `asset_id`. Absolute filesystem paths and browser Blob URLs are not portable references; readers/writers must strip machine-local audio paths from project JSON. Voicebank identity metadata remains, but voicebank folders are never bundled implicitly.
 
 UTAU voicebanks are not copied into the archive by default. User-owned wave-track material can be packaged. Web and Desktop use the same manifest and project JSON layout.
 
