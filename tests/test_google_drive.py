@@ -201,7 +201,7 @@ def test_oauth_loopback_callback_rejects_state_mismatch_and_accepts_valid_state(
         worker.start()
         try:
             url = (
-                f"http://127.0.0.1:{server.server_port}/"
+                f"http://127.0.0.1:{server.server_port}/?"
                 + urllib.parse.urlencode({"code": "authorization-code", "state": state})
             )
             with urllib.request.urlopen(url, timeout=3) as response:
