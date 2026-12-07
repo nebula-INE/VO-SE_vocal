@@ -2312,6 +2312,7 @@ export default function App() {
       return;
     }
 
+    localAutosaveBaselineRef.current = true;
     if (pData.tempo) setTempo(pData.tempo);
     if (pData.projectName) setProjectName(pData.projectName);
 
@@ -2412,6 +2413,7 @@ export default function App() {
   };
 
   const applyVoseProject = (project: VoseProjectState, sourceName?: string) => {
+    localAutosaveBaselineRef.current = true;
     const selectedIndex = Math.max(0, Math.min(project.tracks.length - 1, project.currentTrackIndex));
     const importedTracks: Track[] = project.tracks.map((track, index) => {
       const installedVoicebank = customVoicebanks.find((vb) =>
