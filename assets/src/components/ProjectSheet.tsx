@@ -8,7 +8,6 @@ interface ProjectSheetProps {
   driveConfigured?: boolean;
   driveConnected?: boolean;
   driveBusy?: boolean;
-  driveConflict?: boolean;
   driveProjects?: Array<{
     id: string;
     name: string;
@@ -18,7 +17,6 @@ interface ProjectSheetProps {
   onDriveConnect?: () => void;
   onDriveDisconnect?: () => void;
   onDriveSave?: () => void;
-  onDriveSaveCopy?: () => void;
   onDriveRefresh?: () => void;
   onDriveOpen?: (fileId: string) => void;
   isOpen?: boolean;
@@ -61,12 +59,10 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
   driveConfigured = false,
   driveConnected = false,
   driveBusy = false,
-  driveConflict = false,
   driveProjects = [],
   onDriveConnect = () => {},
   onDriveDisconnect = () => {},
   onDriveSave = () => {},
-  onDriveSaveCopy = () => {},
   onDriveRefresh = () => {},
   onDriveOpen = () => {},
 }) => {
@@ -181,7 +177,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
           )}
         </div>
         <p className="text-[10px] leading-relaxed text-[var(--vose-text-secondary)]">
-          Googleアカウントは必須ではありません。接続すると .vos プロジェクトだけを「VO-SE Projects」フォルダへ保存・読み込みできます。音源フォルダはアップロードしません。
+          Googleアカウントは必須ではありません。接続すると .vos プロジェクトだけを「VO-SE Projects」フォルダへ保存・読み込みできます。毎回新しい履歴ファイルを作り、既存ファイルは上書きしません。音源フォルダはアップロードしません。
         </p>
         {!driveConfigured ? (
           <p className="text-[11px] text-amber-400">
@@ -216,20 +212,6 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
                 <span>一覧を更新</span>
               </button>
             </div>
-            {driveConflict && (
-              <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
-                <p className="text-[11px] text-amber-300">
-                  別端末で更新されたため上書きを止めました。最新ファイルを開くか、現在の編集内容を別コピーとして保存してください。
-                </p>
-                <button
-                  onClick={onDriveSaveCopy}
-                  disabled={driveBusy}
-                  className="w-full h-9 rounded-lg border border-amber-500/50 text-amber-200 font-semibold disabled:opacity-50"
-                >
-                  別コピーとして保存
-                </button>
-              </div>
-            )}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-semibold text-[var(--vose-text-secondary)]">VO-SE Projects</span>
