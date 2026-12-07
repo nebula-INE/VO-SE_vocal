@@ -71,6 +71,7 @@ def write_vos_project(file_path: str | os.PathLike[str], project_data: Mapping[s
 
     assets: list[dict[str, Any]] = []
     asset_entries: dict[str, bytes] = {}
+    total_asset_bytes = 0
     for index, track in enumerate(tracks):
         if not isinstance(track, dict):
             raise ValueError(f"Track {index + 1} の形式が不正です。")
@@ -88,7 +89,10 @@ def write_vos_project(file_path: str | os.PathLike[str], project_data: Mapping[s
         size = source_path.stat().st_size
         if size > MAX_ENTRY_BYTES:
             raise ValueError(f"音声素材が大きすぎます: {source_path.name}")
+        if total_asset_bytes + size > MAX_TOTAL_BYTES:
+            raise ValueError(".vos全体の素材サイズが上限を超えています。")
         audio = source_path.read_bytes()
+        total_asset_bytes += len(audio)
         digest = _sha256(audio)
         extension = source_path.suffix.lower()
         if not _ARCHIVE_EXT.fullmatch(extension):
@@ -135,7 +139,8 @@ def write_vos_project(file_path: str | os.PathLike[str], project_data: Mapping[s
             archive.writestr("project.json", project_bytes, compress_type=zipfile.ZIP_STORED)
             for asset in assets:
                 archive.writestr(asset["path"], asset_entries[asset["id"]], compress_type=zipfile.ZIP_STORED)
-        with temporary.open("rb") as handle:
+        with temporary.open("rb+") as handle:
+            handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, target)
     except Exception:
@@ -168,8 +173,10 @@ def read_vos_project(
             name = _safe_archive_path(info.filename)
             if name in entries or info.is_dir():
                 raise ValueError(".vos内に重複ファイルまたはディレクトリエントリがあります。")
-            if info.flag_bits & 0x0001 or info.compress_type != zipfile.ZIP_STORED:
-                raise ValueError("暗号化または未対応の圧縮方式を含む.vosです。")
+            if info.flag_bits & 0x0009 or info.compress_type != zipfile.ZIP_STORED:
+                raise ValueError("暗号化、data descriptor、または未対応の圧縮方式を含む.vosです。")
+            if info.extra or info.comment:
+                raise ValueError("未対応のZIP追加フィールドを含む.vosです。")
             mode = (info.external_attr >> 16) & 0xFFFF
             if mode and stat.S_ISLNK(mode):
                 raise ValueError("シンボリックリンクを含む.vosは開けません。")
