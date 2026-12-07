@@ -164,7 +164,13 @@ export class GoogleDriveClient {
   // compare-and-swap contract for this workflow.
   async saveProject({ name, blob } = {}) {
     const safeName = String(name || '').trim();
-    if (!safeName || !safeName.toLowerCase().endsWith('.vos') || /[\\/\\u0000-\\u001f]/.test(safeName)) {
+    const hasUnsafeFilenameCharacter = safeName.includes('/')
+      || safeName.includes(String.fromCharCode(92))
+      || Array.from(safeName).some((character) => {
+        const code = character.charCodeAt(0);
+        return code < 32 || code === 127;
+      });
+    if (!safeName || !safeName.toLowerCase().endsWith('.vos') || hasUnsafeFilenameCharacter) {
       throw new GoogleDriveError('保存ファイル名は安全な .vos ファイル名にしてください。', { code: 'INVALID_FILE_NAME' });
     }
     if (!(blob instanceof Blob) || blob.size === 0 || blob.size > MAX_PROJECT_BYTES) {
