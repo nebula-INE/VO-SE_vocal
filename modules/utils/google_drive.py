@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import os
 import secrets
 import time
 import urllib.error
@@ -18,6 +17,8 @@ import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Callable, Optional, Protocol, cast
+
+from modules.utils.google_drive_app_config import get_desktop_oauth_client_id
 
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
@@ -211,7 +212,7 @@ class GoogleDriveDesktopClient:
         clock: Callable[[], float] = time.time,
         auth_timeout: int = 180,
     ) -> None:
-        self.client_id = (client_id or os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "")).strip()
+        self.client_id = (client_id if client_id is not None else get_desktop_oauth_client_id()).strip()
         self.credential_store = credential_store or GoogleDriveCredentialStore()
         self._urlopen = urlopen
         self._browser_open = browser_open
@@ -225,7 +226,7 @@ class GoogleDriveDesktopClient:
     def _require_client_id(self) -> str:
         if not self.client_id:
             raise GoogleDriveError(
-                "Desktop版Google Drive連携が未設定です。VOSE_GOOGLE_DESKTOP_CLIENT_IDにGoogle CloudのDesktop OAuthクライアントIDを設定してください。",
+                "このVO-SE Desktop版ではGoogle Driveログインの準備がまだ完了していません。アプリ提供元にお問い合わせください。",
                 code="CLIENT_ID_MISSING",
             )
         return self.client_id
@@ -282,7 +283,7 @@ class GoogleDriveDesktopClient:
             "scope": DRIVE_FILE_SCOPE,
             "access_type": "offline",
             "include_granted_scopes": "true",
-            "prompt": "consent",
+            "prompt": "select_account",
             "state": state,
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",

@@ -34,12 +34,11 @@ export function preloadGoogleIdentityServices() {
   return loadGoogleIdentityServices();
 }
 
-export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select_account' } = {}) {
+export function requestGoogleDriveAccessToken(clientId, { prompt = '' } = {}) {
   if (typeof clientId !== 'string' || !clientId.trim()) {
-    throw new Error('VITE_GOOGLE_CLIENT_IDが未設定です。Google CloudのWeb OAuthクライアントIDを設定してください。');
+    throw new Error('このVO-SE Web版ではGoogle Driveログインの準備がまだ完了していません。アプリ提供元にお問い合わせください。');
   }
-  const google = await loadGoogleIdentityServices();
-  return new Promise((resolve, reject) => {
+  const startTokenRequest = (google) => new Promise((resolve, reject) => {
     let settled = false;
     const timeoutId = window.setTimeout(() => {
       if (settled) return;
@@ -74,11 +73,17 @@ export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select
           finish(reject, new Error(error?.message || 'Google認証ウィンドウを開けませんでした。ポップアップ設定を確認してください。'));
         },
       });
-      tokenClient.requestAccessToken({ prompt });
+      tokenClient.requestAccessToken(prompt ? { prompt } : {});
     } catch (error) {
       finish(reject, error instanceof Error ? error : new Error(String(error)));
     }
   });
+
+  // A preloaded GIS client must open its popup inside the original click gesture.
+  if (typeof window !== 'undefined' && window.google?.accounts?.oauth2) {
+    return startTokenRequest(window.google);
+  }
+  return loadGoogleIdentityServices().then(startTokenRequest);
 }
 
 export function isGoogleDriveClientConfigured(clientId) {

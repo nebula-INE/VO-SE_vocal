@@ -55,6 +55,12 @@ jobs:
           python-version: '3.10'
           cache: 'pip'
 
+      - name: Embed Desktop Google Drive sign-in configuration
+        shell: bash
+        env:
+          VOSE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID }}
+        run: python scripts/write_google_drive_build_config.py
+
       # 1. 依存関係を先にインストール（最重要）
       - name: Install build tools (macOS / Linux)
         if: startsWith(matrix.os, 'macos') || matrix.os == 'ubuntu-22.04'
@@ -473,6 +479,8 @@ jobs:
             $ICON_ARG \
             $PYSIDE_ARGS \
             --hidden-import=modules.gui.main_window \
+            --hidden-import=modules.utils.google_drive \
+            --hidden-import=modules.utils.google_drive_app_config \
             --hidden-import=modules.updater.update_checker \
             --hidden-import=modules.updater.update_manager \
             --hidden-import=modules.updater.update_installer \
@@ -604,6 +612,8 @@ jobs:
                 --paths modules \
                 --icon="assets/icon.ico" \
                 --hidden-import=modules.gui.main_window \
+                --hidden-import=modules.utils.google_drive \
+                --hidden-import=modules.utils.google_drive_app_config \
                 --hidden-import=modules.updater.update_checker \
                 --hidden-import=modules.updater.update_manager \
                 --hidden-import=modules.updater.update_installer \
@@ -635,6 +645,8 @@ jobs:
                 --hidden-import=PySide6.QtWidgets \
                 --hidden-import=PySide6.QtMultimedia \
                 --hidden-import=modules.gui.main_window \
+                --hidden-import=modules.utils.google_drive \
+                --hidden-import=modules.utils.google_drive_app_config \
                 --hidden-import=modules.updater.update_checker \
                 --hidden-import=modules.updater.update_manager \
                 --hidden-import=modules.updater.update_installer \
@@ -685,6 +697,8 @@ jobs:
                 --paths modules \
                 --icon="assets/icon.icns" \
                 --hidden-import=modules.gui.main_window \
+                --hidden-import=modules.utils.google_drive \
+                --hidden-import=modules.utils.google_drive_app_config \
                 --hidden-import=modules.updater.update_checker \
                 --hidden-import=modules.updater.update_manager \
                 --hidden-import=modules.updater.update_installer \

@@ -8,6 +8,8 @@ interface ProjectSheetProps {
   driveConfigured?: boolean;
   driveConnected?: boolean;
   driveBusy?: boolean;
+  driveAuthReady?: boolean;
+  driveAuthError?: string;
   driveProjects?: Array<{
     id: string;
     name: string;
@@ -59,6 +61,8 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
   driveConfigured = false,
   driveConnected = false,
   driveBusy = false,
+  driveAuthReady = false,
+  driveAuthError = '',
   driveProjects = [],
   onDriveConnect = () => {},
   onDriveDisconnect = () => {},
@@ -165,33 +169,36 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
         </p>
       </div>
 
-      {/* Optional Google Drive Storage */}
+      {/* Google Drive sign-in */}
       <div className="p-3.5 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-xl space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Cloud className="w-4 h-4 text-[#86efac] shrink-0" />
-            <h4 className="font-bold text-[var(--vose-text-primary)]">Google Drive（任意接続）</h4>
+            <h4 className="font-bold text-[var(--vose-text-primary)]">Google Drive</h4>
           </div>
           {driveConnected && (
             <span className="text-[10px] text-[#86efac] font-semibold">接続中</span>
           )}
         </div>
         <p className="text-[10px] leading-relaxed text-[var(--vose-text-secondary)]">
-          Googleアカウントは必須ではありません。接続すると .vos プロジェクトだけを「VO-SE Projects」フォルダへ保存・読み込みできます。毎回新しい履歴ファイルを作り、既存ファイルは上書きしません。音源フォルダはアップロードしません。
+          「Googleでログイン」を押してアカウントを選ぶだけで接続できます。接続後は .vos プロジェクトを「VO-SE Projects」へ保存・読み込みできます。既存ファイルは上書きせず、音源フォルダもアップロードしません。
         </p>
         {!driveConfigured ? (
           <p className="text-[11px] text-amber-400">
-            Drive機能は未設定です。Webビルド環境に VITE_GOOGLE_CLIENT_ID を設定すると有効になります。ローカル保存と .vos 書き出しは利用できます。
+            このWeb版ではGoogle Driveログインの準備がまだ完了していません。アプリ提供元による設定が完了すると、ここにログインボタンが表示されます。ローカル保存と .vos 書き出しは引き続き利用できます。
           </p>
         ) : !driveConnected ? (
           <button
             onClick={onDriveConnect}
-            disabled={driveBusy}
+            disabled={driveBusy || !driveAuthReady}
             className="w-full h-10 bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center gap-2 text-[var(--vose-text-primary)] font-semibold disabled:opacity-50"
           >
             {driveBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4 text-[#86efac]" />}
-            <span>Google Driveに接続</span>
+            <span>{driveBusy ? 'Googleに接続中…' : driveAuthReady ? 'Googleでログイン' : 'ログインを準備中…'}</span>
           </button>
+          {driveAuthError && (
+            <p className="text-[10px] text-amber-400">{driveAuthError} ページを再読み込みしてもう一度お試しください。</p>
+          )}
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

@@ -360,14 +360,23 @@ export default function App() {
   const [localRecovery, setLocalRecovery] = useState<LocalProjectSnapshot | null>(null);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
+  const [driveAuthReady, setDriveAuthReady] = useState(false);
+  const [driveAuthError, setDriveAuthError] = useState('');
   const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
   const driveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
 
   useEffect(() => {
     if (!driveClientId) return;
-    preloadGoogleIdentityServices().catch((error) => {
+    let active = true;
+    setDriveAuthReady(false);
+    setDriveAuthError('');
+    preloadGoogleIdentityServices().then(() => {
+      if (active) setDriveAuthReady(true);
+    }).catch((error) => {
       console.warn('VO-SE Google Drive sign-in helper could not be preloaded:', error);
+      if (active) setDriveAuthError('Googleログインの読み込みに失敗しました。ネットワーク接続をご確認ください。');
     });
+    return () => { active = false; };
   }, [driveClientId]);
   const driveTokenRef = useRef<{ accessToken: string; expiresAt: number } | null>(null);
   const driveClientRef = useRef<GoogleDriveClient | null>(null);
@@ -2809,7 +2818,7 @@ export default function App() {
 
   const getDriveClient = async (forceReconnect = false): Promise<GoogleDriveClient> => {
     if (!driveClientId) {
-      throw new Error('Google Drive連携が未設定です。VITE_GOOGLE_CLIENT_IDを設定してWeb版を再ビルドしてください。');
+      throw new Error('このVO-SE Web版ではGoogle Driveログインの準備がまだ完了していません。');
     }
     const currentToken = driveTokenRef.current;
     if (!forceReconnect && currentToken && currentToken.expiresAt > Date.now() + 60000 && driveClientRef.current) {
@@ -2836,6 +2845,7 @@ export default function App() {
       const client = await getDriveClient(true);
       await refreshDriveProjects(client);
       setToast({ type: 'success', title: 'Google Driveに接続しました', desc: 'VO-SE Projectsフォルダのプロジェクトを読み込めます。ログインなしのローカル編集も引き続き利用できます。' });
+      setActiveMobileSheet('project');
     } catch (error: any) {
       setToast({ type: 'error', title: 'Google Drive接続エラー', desc: error?.message || 'Google Driveに接続できませんでした。' });
     } finally {
@@ -4094,31 +4104,36 @@ export default function App() {
                   <div className="px-2.5 py-2 rounded-lg bg-[#18181a]/70 flex items-start gap-2.5 text-left opacity-75">
                     <Cloud className="w-4 h-4 text-[#9a9aa2] shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[#d5d5da]">Google Drive（未設定）</div>
+                      <div className="font-semibold text-[#d5d5da]">Google Drive</div>
                       <div className="text-[10px] text-[#9a9aa2] leading-snug">
-                        VITE_GOOGLE_CLIENT_ID 設定後に利用可能になります
+                        このWeb版ではGoogle Driveログインの準備がまだ完了していません。アプリ提供元の設定後に利用できます。
                       </div>
                     </div>
                   </div>
                 ) : !driveConnected ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={driveBusy}
-                    onClick={() => {
-                      setIsSaveMenuOpen(false);
-                      handleDriveConnect();
-                    }}
-                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 flex items-start gap-2.5 text-left transition cursor-pointer"
-                  >
-                    <LogIn className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[#f0f0f2]">Google Drive に接続</div>
-                      <div className="text-[10px] text-[#9a9aa2] leading-snug">
-                        VO-SE Projects フォルダへの保存・読込を有効化
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={driveBusy || !driveAuthReady}
+                      onClick={() => {
+                        setIsSaveMenuOpen(false);
+                        handleDriveConnect();
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 flex items-start gap-2.5 text-left transition cursor-pointer"
+                    >
+                      <LogIn className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-[#f0f0f2]">{driveBusy ? 'Googleに接続中…' : driveAuthReady ? 'Googleでログイン' : 'ログインを準備中…'}</div>
+                        <div className="text-[10px] text-[#9a9aa2] leading-snug">
+                          Googleアカウントを選ぶだけでVO-SE Projectsを利用できます
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                    {driveAuthError && (
+                      <p className="px-2.5 pb-2 text-[10px] text-amber-400">{driveAuthError} ページを再読み込みしてもう一度お試しください。</p>
+                    )}
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -5189,6 +5204,8 @@ shadow border gpu-accelerated group select-none touch-none ${
                 driveConfigured={Boolean(driveClientId)}
                 driveConnected={driveConnected}
                 driveBusy={driveBusy}
+                driveAuthReady={driveAuthReady}
+                driveAuthError={driveAuthError}
                 driveProjects={driveProjects}
                 onDriveConnect={handleDriveConnect}
                 onDriveDisconnect={handleDriveDisconnect}
