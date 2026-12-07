@@ -1,6 +1,7 @@
 """Embed the public Desktop Google OAuth client id into release builds."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
