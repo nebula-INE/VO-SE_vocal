@@ -1,39 +1,41 @@
-# Optional Google Drive project storage
+# Google Drive sign-in for VO-SE
 
-VO-SE keeps local editing available without a Google account. Google Drive is an optional cloud destination for portable `.vos` projects; it is not required for launch, editing, rendering, local autosave, or manual file export.
+Google Drive login is optional. Local editing, local autosave, rendering, and .vos import/export work without a Google account.
 
-## Web configuration
+## What the user does
 
-1. Create a Google Cloud project and enable the Google Drive API.
-2. Configure the OAuth consent screen for the intended testing/production audience.
-3. Create an OAuth Client ID of type **Web application**.
-4. Add the deployed VO-SE origin (and the exact local development origin) to **Authorized JavaScript origins**.
-5. Set `VITE_GOOGLE_CLIENT_ID=<Web OAuth client ID>` in the Web build environment and rebuild/redeploy.
+Once the app publisher has configured the VO-SE OAuth clients, users do not need to create a Google Cloud project, find a client ID, or enter any settings.
 
-Do not create or ship a client secret for the browser. The Web app uses Google Identity Services' token client and requests only the `drive.file` scope. The access token remains in memory and is never written to localStorage, IndexedDB, the project archive, or application logs.
+- **Web:** open Project / Files, choose **Googleでログイン**, select a Google account, and approve VO-SE's Drive file access.
+- **Desktop:** choose **File → Google Drive → Googleでログイン**, then select the account in the system browser and approve access.
+- After login, save and open .vos projects from the VO-SE Projects folder. The first Drive save creates this folder automatically.
 
-## Files and permissions
+The requested scope is only https://www.googleapis.com/auth/drive.file. VO-SE does not request full Drive access. Existing files are not overwritten: each save creates a new snapshot. Voicebank directories and voicebank samples are never uploaded implicitly.
 
-The first Drive operation creates a normal, user-visible `VO-SE Projects` folder in My Drive. VO-SE lists and opens only `.vos` project files in that folder. Saving a project creates a normal Drive file; opening downloads its bytes and passes them through the same .vos validation path used by local imports.
+## One-time setup by the app publisher
 
-Voicebank folders, sample data, and other files are never uploaded. Wave audio included in the .vos archive is user-owned material already selected into the project; the archive export rules and size limits still apply.
+Google requires an OAuth client belonging to the application publisher. Web and native Desktop apps use separate Google OAuth client IDs because they have different client types and redirect flows. These are public client identifiers, not secrets; never ship a client secret.
 
-## Version-safe saving
+1. Create or select the VO-SE Google Cloud project and enable the Google Drive API.
+2. Configure the Google Auth Platform consent screen with VO-SE's app name, support email, privacy/contact information, and the production audience. Publish the app for general users; while it is in Testing, only listed test users can sign in.
+3. Create a **Web application** OAuth client. Add the actual production VO-SE origin under Authorized JavaScript origins.
+4. Create a **Desktop app** OAuth client for the native app.
+5. Set VITE_GOOGLE_CLIENT_ID in the Web hosting provider's **build environment**, then rebuild and redeploy the Web app.
+6. In GitHub repository **Settings → Secrets and variables → Actions → Variables**, add VOSE_GOOGLE_DESKTOP_CLIENT_ID with the Desktop app client ID. The desktop release workflow embeds this public ID into Windows, macOS, and Linux builds automatically.
 
-Every Drive save creates a new `.vos` snapshot in the VO-SE Projects folder. Existing Drive files are never overwritten by this first implementation. This is intentionally non-destructive: the current Drive API references do not establish a documented atomic compare-and-swap contract for the conditional content update flow used here, so client-side revision checks alone would not be sufficient to guarantee that simultaneous saves cannot overwrite one another.
+The Desktop build script deliberately leaves the packaged client ID empty if the repository variable is absent. The app then shows a friendly app-not-configured message instead of asking each user to paste an OAuth ID. Setting the GitHub variable does not retroactively change already-published installers; publish a new release after it is configured.
 
-The project list is sorted by Drive's modification time. Users can reopen an earlier snapshot or save a new snapshot from any device. Duplicate base names are disambiguated by adding a timestamp to later saves. This is manual Save/Open, not continuous sync or automatic merging of concurrent edits.
+For local development, developers may set VITE_GOOGLE_CLIENT_ID and VOSE_GOOGLE_DESKTOP_CLIENT_ID in their local environment. End users do not need either variable.
 
-A Google account is never mandatory. Disconnecting or denying Google access does not disable local editing, IndexedDB autosave, or manual .vos export.
+## Security and storage
 
-## Desktop configuration
+- Web uses Google Identity Services and keeps the short-lived access token in memory only. The authentication library is preloaded before enabling the sign-in button so popup blockers are less likely to interfere.
+- Desktop uses the installed-app OAuth flow with a localhost loopback callback and PKCE S256. Refresh tokens are stored through the operating system credential manager (Windows Credential Manager, macOS Keychain, or a supported Linux Secret Service backend). No client secret is used.
+- If the OS credential manager is unavailable, Desktop keeps credentials in memory for the current session only and does not write tokens to plaintext files.
+- Disconnecting or denying Google access never disables local editing, local autosave, or manual .vos backups.
 
-Desktop uses a separate Google Cloud OAuth client of type **Desktop app**. In the VO-SE Desktop app, open **File → Google Drive (optional) → Google Drive connection setup** and paste the Desktop OAuth client ID. The app stores this public client ID in QSettings; it is not a secret. Do not paste or embed a client secret.
+## Drive storage behavior
 
-The native flow opens the system browser and receives the authorization response on a random localhost loopback port. It uses PKCE S256 and the same narrow `drive.file` scope. The OAuth client secret is not used. The refresh token is stored through the operating system credential manager using Python `keyring` (Windows Credential Manager, macOS Keychain, or a supported Linux Secret Service backend). If no secure backend is available, VO-SE does not write the token to a file: the connection remains in memory for the current session and the user may need to reconnect after restarting the app.
+VO-SE creates a normal, user-visible VO-SE Projects folder in My Drive. It lists and opens only .vos project files in that folder. A Drive-opened project is validated using the normal .vos reader before it replaces the current project.
 
-The Desktop File menu provides Connect, Save new snapshot, Open from Drive, and Disconnect. Drive operations run in a background Qt thread. Each save creates a new `.vos` history file; existing snapshots are never overwritten. Opening a Drive project validates the archive with the same Desktop .vos reader before applying it. A cloud-opened project has no local writable path, so the normal Save shortcut offers a local Save As while Drive snapshots remain a separate action.
-
-## Shared limitations
-
-Google Drive is still manual Save/Open, not continuous synchronization. There is no cross-device background sync or automatic merge. The shared .vos format remains the transfer path between Web and Desktop.
+Every save creates a new .vos snapshot. This is manual Save/Open, not continuous synchronization; there is no automatic cross-device merge or background sync.
