@@ -17,7 +17,7 @@ import urllib.request
 import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any, Callable, Optional, cast
+from typing import Any, Callable, Optional, Protocol, cast
 
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
@@ -40,6 +40,19 @@ class GoogleDriveError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.status = status
+
+
+class _CredentialStoreProtocol(Protocol):
+    """Minimal interface for secure or session-only credential storage."""
+
+    def load(self) -> Optional[dict[str, Any]]:
+        ...
+
+    def save(self, token_data: dict[str, Any]) -> None:
+        ...
+
+    def delete(self) -> None:
+        ...
 
 
 class GoogleDriveCredentialStore:
@@ -192,7 +205,7 @@ class GoogleDriveDesktopClient:
         self,
         client_id: Optional[str] = None,
         *,
-        credential_store: Optional[GoogleDriveCredentialStore] = None,
+        credential_store: Optional[_CredentialStoreProtocol] = None,
         urlopen: Callable[..., Any] = urllib.request.urlopen,
         browser_open: Callable[[str], bool] = webbrowser.open,
         clock: Callable[[], float] = time.time,
