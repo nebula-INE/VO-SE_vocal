@@ -345,8 +345,18 @@ class GoogleDriveDesktopClient:
         return tokens
 
     def get_access_token(self, *, interactive: bool = False) -> str:
-        if self._tokens and float(self._tokens.get("expires_at", 0)) > self._clock() + 60:
-            return str(self._tokens["access_token"])
+        if self._tokens:
+            if float(self._tokens.get("expires_at", 0)) > self._clock() + 60:
+                return str(self._tokens["access_token"])
+            in_memory_refresh = self._tokens.get("refresh_token")
+            if isinstance(in_memory_refresh, str) and in_memory_refresh:
+                try:
+                    tokens = self._refresh_access_token(in_memory_refresh)
+                    return str(tokens["access_token"])
+                except GoogleDriveError as exc:
+                    if exc.code != "invalid_grant":
+                        raise
+                    self._tokens = None
 
         stored: Optional[dict[str, Any]] = None
         try:
