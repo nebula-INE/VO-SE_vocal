@@ -188,17 +188,19 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
             このWeb版ではGoogle Driveログインの準備がまだ完了していません。アプリ提供元による設定が完了すると、ここにログインボタンが表示されます。ローカル保存と .vos 書き出しは引き続き利用できます。
           </p>
         ) : !driveConnected ? (
-          <button
-            onClick={onDriveConnect}
-            disabled={driveBusy || !driveAuthReady}
-            className="w-full h-10 bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center gap-2 text-[var(--vose-text-primary)] font-semibold disabled:opacity-50"
-          >
-            {driveBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4 text-[#86efac]" />}
-            <span>{driveBusy ? 'Googleに接続中…' : driveAuthReady ? 'Googleでログイン' : 'ログインを準備中…'}</span>
-          </button>
-          {driveAuthError && (
-            <p className="text-[10px] text-amber-400">{driveAuthError} ページを再読み込みしてもう一度お試しください。</p>
-          )}
+          <>
+            <button
+              onClick={onDriveConnect}
+              disabled={driveBusy || !driveAuthReady}
+              className="w-full h-10 bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center gap-2 text-[var(--vose-text-primary)] font-semibold disabled:opacity-50"
+            >
+              {driveBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4 text-[#86efac]" />}
+              <span>{driveBusy ? 'Googleに接続中…' : driveAuthReady ? 'Googleでログイン' : 'ログインを準備中…'}</span>
+            </button>
+            {driveAuthError && (
+              <p className="text-[10px] text-amber-400">{driveAuthError} ページを再読み込みしてもう一度お試しください。</p>
+            )}
+          </>
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
