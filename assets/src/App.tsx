@@ -2711,7 +2711,6 @@ export default function App() {
     driveTokenRef.current = { accessToken: token.accessToken, expiresAt: token.expiresAt };
     const client = new GoogleDriveClient({ accessToken: token.accessToken });
     driveClientRef.current = client;
-    setDriveConnected(true);
     return client;
   };
 
@@ -2719,6 +2718,7 @@ export default function App() {
     const activeClient = client || await getDriveClient();
     const projects = await activeClient.listProjects();
     setDriveProjects(projects);
+    setDriveConnected(true);
     return projects;
   };
 
