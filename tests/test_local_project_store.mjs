@@ -29,7 +29,9 @@ test('production Web entry registers a scoped offline service worker', () => {
   assert.match(main, /serviceWorker\.register\('\/sw\.js'/);
   assert.match(serviceWorker, /request\.mode === 'navigate'/);
   assert.match(serviceWorker, /pathname\.startsWith\('\/api\/'\)/);
-  assert.match(serviceWorker, /\.wasm/);
+  assert.match(serviceWorker, /precacheBuildAssets/);
+  assert.match(serviceWorker, /assets\.add\('\/wasm\/vose_core\.wasm'\)/);
+  assert.match(serviceWorker, /\.vite\/manifest\.json/);
 });
 
 test('Web app manifest exposes a local-first standalone app identity', () => {
@@ -43,4 +45,9 @@ test('local project snapshots validate asset references and reject machine paths
   assert.match(store, /track\.asset_id && !assetIds\.has\(track\.asset_id\)/);
   assert.match(store, /端末固有のファイルパス/);
   assert.match(store, /Date\.parse\(snapshot\.savedAt\)/);
+});
+
+test('Vite publishes a build manifest for complete offline chunk precaching', () => {
+  const vite = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
+  assert.match(vite, /manifest: true/);
 });

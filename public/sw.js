@@ -1,14 +1,44 @@
 const CACHE_PREFIX = 'vo-se-app-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v1';
+const CACHE_NAME = CACHE_PREFIX + 'v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/vose-icon.svg'];
 const STATIC_FILE = /\.(?:js|mjs|css|wasm|woff2?|svg|png|ico)$/i;
 
+async function precacheBuildAssets(cache) {
+  const assets = new Set(['/wasm/vose_core.js', '/wasm/vose_core.wasm']);
+  try {
+    const response = await fetch('/.vite/manifest.json', { cache: 'no-store' });
+    if (response.ok) {
+      const manifest = await response.json();
+      for (const entry of Object.values(manifest)) {
+        if (!entry || typeof entry !== 'object') continue;
+        if (typeof entry.file === 'string') assets.add('/' + entry.file.replace(/^\\//, ''));
+        for (const group of ['css', 'assets']) {
+          if (!Array.isArray(entry[group])) continue;
+          for (const file of entry[group]) {
+            if (typeof file === 'string') assets.add('/' + file.replace(/^\\//, ''));
+          }
+        }
+      }
+    }
+  } catch {
+    // The app shell can still be installed on hosts that do not publish the Vite manifest.
+  }
+
+  await Promise.allSettled(Array.from(assets).filter((asset) => STATIC_FILE.test(asset)).map(async (asset) => {
+    const assetResponse = await fetch(asset, { cache: 'no-store' });
+    if (assetResponse.ok && assetResponse.type === 'basic') {
+      await cache.put(asset, assetResponse);
+    }
+  }));
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(APP_SHELL);
+    await precacheBuildAssets(cache);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
