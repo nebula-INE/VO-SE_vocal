@@ -15,8 +15,10 @@ test('Drive client creates a visible VO-SE Projects folder when missing', async 
     accessToken: 'test-token',
     fetchImpl: async (url, options = {}) => {
       calls.push({ url: String(url), options });
-      if (String(url).includes('/files?')) return jsonResponse({ files: [] });
-      return jsonResponse({ id: 'folder-1', name: 'VO-SE Projects', mimeType: 'application/vnd.google-apps.folder' });
+      if (options.method === 'POST') {
+        return jsonResponse({ id: 'folder-1', name: 'VO-SE Projects', mimeType: 'application/vnd.google-apps.folder' });
+      }
+      return jsonResponse({ files: [] });
     },
   });
 
@@ -42,6 +44,7 @@ test('Drive client lists only .vos files from the app project folder', async () 
           files: [
             { id: 'p1', name: 'Song.vos', version: '4', modifiedTime: '2026-12-01T00:00:00Z' },
             { id: 'x1', name: 'notes.txt', version: '1' },
+            { id: 'p2', name: 'another.VOS', version: '5', modifiedTime: '2026-12-02T00:00:00Z' },
           ],
         });
       }
@@ -50,9 +53,8 @@ test('Drive client lists only .vos files from the app project folder', async () 
   });
 
   const files = await client.listProjects();
-  assert.equal(files.length, 1);
-  assert.equal(files[0].id, 'p1');
-  assert.equal(files[0].version, '4');
+  assert.deepEqual(files.map((file) => file.id), ['p2', 'p1']);
+  assert.equal(files[0].version, '5');
   assert.equal(calls.length, 2);
 });
 
@@ -62,9 +64,11 @@ test('Drive saves create new snapshots and never issue an overwrite request', as
     accessToken: 'test-token',
     fetchImpl: async (url, options = {}) => {
       calls.push({ url: String(url), options });
-      if (String(url).includes('/files?')) return jsonResponse({ files: [{ id: 'folder-1', name: 'VO-SE Projects' }] });
       if (String(url).includes('/upload/drive/v3/files?')) {
         return jsonResponse({ id: 'snapshot-1', name: 'Song.vos', version: '1' });
+      }
+      if (String(url).includes('/files?')) {
+        return jsonResponse({ files: [{ id: 'folder-1', name: 'VO-SE Projects' }] });
       }
       throw new Error('Unexpected request: ' + url);
     },
@@ -76,6 +80,35 @@ test('Drive saves create new snapshots and never issue an overwrite request', as
   assert.equal(calls[1].options.method, 'POST');
   assert.match(calls[1].url, /uploadType=multipart/);
   assert.equal(calls.some((call) => call.options.method === 'PATCH' || call.options.method === 'PUT'), false);
+  assert.match(calls[1].options.body.type, /multipart\/related/);
+});
+
+test('Drive client downloads project metadata and the .vos payload', async () => {
+  const calls = [];
+  const client = new GoogleDriveClient({
+    accessToken: 'test-token',
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      if (String(url).includes('alt=media')) {
+        return new Response(new Blob(['vos-payload']));
+      }
+      return jsonResponse({ id: 'file-1', name: 'Song.vos', version: '2' });
+    },
+  });
+
+  const result = await client.downloadProject('file-1');
+  assert.equal(result.metadata.id, 'file-1');
+  assert.equal(result.blob.size, 'vos-payload'.length);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /alt=media/);
+});
+
+test('Drive client refuses non-.vos downloads', async () => {
+  const client = new GoogleDriveClient({
+    accessToken: 'test-token',
+    fetchImpl: async () => jsonResponse({ id: 'file-1', name: 'notes.txt' }),
+  });
+  await assert.rejects(client.downloadProject('file-1'), (error) => error.code === 'UNSUPPORTED_FILE');
 });
 
 test('Drive client requires a safe .vos filename and bounded non-empty Blob', async () => {
