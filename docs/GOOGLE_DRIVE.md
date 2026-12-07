@@ -18,11 +18,13 @@ The first Drive operation creates a normal, user-visible `VO-SE Projects` folder
 
 Voicebank folders, sample data, and other files are never uploaded. Wave audio included in the .vos archive is user-owned material already selected into the project; the archive export rules and size limits still apply.
 
-## Revision safety and limitations
+## Version-safe saving
 
-When a cloud project is opened, VO-SE retains its Drive file ID, version, and ETag in memory. A later save checks the current remote revision and uses an HTTP conditional update. If the remote revision changed, VO-SE refuses the overwrite so the newer cloud copy is not silently replaced. The user can reopen the latest copy or save a separate copy.
+Every Drive save creates a new `.vos` snapshot in the VO-SE Projects folder. Existing Drive files are never overwritten by this first implementation. This is intentionally non-destructive: the current Drive API references do not establish a documented atomic compare-and-swap contract for the conditional content update flow used here, so client-side revision checks alone would not be sufficient to guarantee that simultaneous saves cannot overwrite one another.
 
-This first Web integration is manual Save/Open, not continuous cloud sync. There is no cross-device background sync or automatic merge of simultaneous edits. A Google account is never mandatory, and disconnecting/denying Google access does not disable local editing.
+The project list is sorted by Drive's modification time. Users can reopen an earlier snapshot or save a new snapshot from any device. Duplicate base names are disambiguated by adding a timestamp to later saves. This is manual Save/Open, not continuous sync or automatic merging of concurrent edits.
+
+A Google account is never mandatory. Disconnecting or denying Google access does not disable local editing, IndexedDB autosave, or manual .vos export.
 
 ## Desktop status
 
