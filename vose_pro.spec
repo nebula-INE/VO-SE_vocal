@@ -58,6 +58,8 @@ a = Analysis(
         'mido.backends',     # 🔥 バックエンド全体を追加
         'mido.backends.rtmidi',
         'modules.gui.mixins._mixin_base',
+        'modules.utils.google_drive',
+        'modules.utils.google_drive_app_config',
         'keyring',
         *keyring_hiddenimports,
         *secretstorage_hiddenimports,
