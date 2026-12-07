@@ -30,6 +30,10 @@ function loadGoogleIdentityServices() {
   return gisLoadPromise;
 }
 
+export function preloadGoogleIdentityServices() {
+  return loadGoogleIdentityServices();
+}
+
 export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select_account' } = {}) {
   if (typeof clientId !== 'string' || !clientId.trim()) {
     throw new Error('VITE_GOOGLE_CLIENT_IDが未設定です。Google CloudのWeb OAuthクライアントIDを設定してください。');
