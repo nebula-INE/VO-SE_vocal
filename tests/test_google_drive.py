@@ -10,10 +10,12 @@ import pytest
 from modules.utils.google_drive import (
     DRIVE_API,
     DRIVE_UPLOAD_API,
+    OAUTH_TOKEN_URL,
     GoogleDriveCredentialStore,
     GoogleDriveDesktopClient,
     GoogleDriveError,
 )
+import modules.utils.google_drive as google_drive_module
 
 pytestmark = pytest.mark.smoke
 
@@ -181,6 +183,89 @@ def test_download_rejects_non_vos_files():
     with pytest.raises(GoogleDriveError) as error:
         client.download_project_bytes("file-1")
     assert error.value.code == "UNSUPPORTED_FILE"
+
+
+
+def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch):
+    servers = []
+
+    class _FakeServer:
+        def __init__(self, address, _handler):
+            assert address == ("127.0.0.1", 0)
+            self.server_port = 43127
+            self.timeout = None
+            self.expected_state = ""
+            self.oauth_result = None
+            servers.append(self)
+
+        def handle_request(self):
+            self.oauth_result = {"code": "authorization-code"}
+
+        def server_close(self):
+            pass
+
+    browser_urls = []
+    token_requests = []
+
+    def fake_browser_open(url):
+        browser_urls.append(url)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        assert query["redirect_uri"] == ["http://127.0.0.1:43127"]
+        assert query["response_type"] == ["code"]
+        assert query["code_challenge_method"] == ["S256"]
+        assert query["scope"] == ["https://www.googleapis.com/auth/drive.file"]
+        assert len(query["state"][0]) >= 32
+        assert len(query["code_challenge"][0]) >= 43
+        return True
+
+    def fake_urlopen(request, timeout=0):
+        token_requests.append(request)
+        assert request.full_url == OAUTH_TOKEN_URL
+        form = urllib.parse.parse_qs(request.data.decode("ascii"))
+        assert form["grant_type"] == ["authorization_code"]
+        assert form["code"] == ["authorization-code"]
+        assert form["redirect_uri"] == ["http://127.0.0.1:43127"]
+        assert len(form["code_verifier"][0]) >= 43
+        return _json_response({
+            "access_token": "access-token",
+            "refresh_token": "refresh-token",
+            "expires_in": 3600,
+        })
+
+    monkeypatch.setattr(google_drive_module, "HTTPServer", _FakeServer)
+    store = _MemoryCredentialStore()
+    client = GoogleDriveDesktopClient(
+        "desktop-client.apps.googleusercontent.com",
+        credential_store=store,
+        urlopen=fake_urlopen,
+        browser_open=fake_browser_open,
+        clock=lambda: 1_800_000_000.0,
+    )
+    assert client.connect() is True
+    assert len(browser_urls) == 1
+    assert len(token_requests) == 1
+    assert store.saved["refresh_token"] == "refresh-token"
+
+
+def test_disconnect_revokes_refresh_token_before_clearing_local_state():
+    store = _MemoryCredentialStore({"refresh_token": "refresh-token"})
+    client = _connected_client(
+        lambda request, timeout=0: _json_response({}),
+        store=store,
+    )
+    observed = []
+
+    def revoke(url, form):
+        observed.append((url, form, client._tokens is not None))
+        return {}
+
+    client._post_form = revoke
+    client.disconnect()
+
+    assert observed[0][1] == {"token": "refresh-token"}
+    assert observed[0][2] is True
+    assert client._tokens is None
+    assert store.deleted is True
 
 
 def test_disconnect_clears_keyring_and_session_tokens():
