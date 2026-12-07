@@ -29,6 +29,9 @@ import {
   saveLocalProjectSnapshot,
 } from './utils/localProjectStore';
 import type { LocalProjectSnapshot } from './utils/localProjectStore';
+import { requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
+import { GoogleDriveClient, GoogleDriveConflictError } from './utils/googleDriveClient';
+import type { GoogleDriveProjectFile } from './utils/googleDriveClient';
 import {
   parsePitchBend,
   msToTicks,
@@ -355,6 +358,14 @@ export default function App() {
   const [isBatchLyricModalOpen, setIsBatchLyricModalOpen] = useState<boolean>(false);
   const [isUstImportModalOpen, setIsUstImportModalOpen] = useState<boolean>(false);
   const [localRecovery, setLocalRecovery] = useState<LocalProjectSnapshot | null>(null);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
+  const [driveConflict, setDriveConflict] = useState(false);
+  const driveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const driveTokenRef = useRef<{ accessToken: string; expiresAt: number } | null>(null);
+  const driveClientRef = useRef<GoogleDriveClient | null>(null);
+  const activeDriveFileRef = useRef<GoogleDriveProjectFile | null>(null);
   const [localRecoveryChecked, setLocalRecoveryChecked] = useState(false);
   const [localAutosaveStatus, setLocalAutosaveStatus] = useState<'checking' | 'ready' | 'saving' | 'saved' | 'warning' | 'unavailable'>('checking');
   const localPersistenceReadyRef = useRef(false);
@@ -2631,7 +2642,7 @@ export default function App() {
           return { ...track, audioUrl, sourcePath: undefined };
         });
         applyVoseProject({ ...project, tracks: tracksWithAssets }, file.name);
-        return;
+        return true;
       }
 
       if (fileName.endsWith('.vose')) {
@@ -2639,7 +2650,7 @@ export default function App() {
         const project = parseVoseProjectJson(decodeTextBuffer(buffer));
         clearVosAssetObjectUrls();
         applyVoseProject(project, file.name);
-        return;
+        return true;
       }
 
       if (fileName.endsWith('.mid') || fileName.endsWith('.midi')) {
@@ -2663,12 +2674,14 @@ export default function App() {
       if (pData && pData.notes && pData.notes.length > 0) {
         clearVosAssetObjectUrls();
         handleApplyProjectData(pData, file.name, 'replace');
+        return true;
       } else {
         setToast({
           type: 'error',
           title: '読み込みエラー',
           desc: 'ファイル内に有効な音符データが見つかりませんでした。USTファイルの内容・形式をご確認ください。'
         });
+        return false;
       }
     } catch (err: any) {
       setToast({
@@ -2676,6 +2689,7 @@ export default function App() {
         title: '解析エラー',
         desc: `ファイルの読み込みに失敗しました: ${err.message}`
       });
+      return false;
     }
   };
 
@@ -2684,6 +2698,183 @@ export default function App() {
     if (projectFileInputRef.current) {
       projectFileInputRef.current.value = '';
       projectFileInputRef.current.click();
+    }
+  };
+
+  const getDriveClient = async (forceReconnect = false): Promise<GoogleDriveClient> => {
+    if (!driveClientId) {
+      throw new Error('Google Drive連携が未設定です。VITE_GOOGLE_CLIENT_IDを設定してWeb版を再ビルドしてください。');
+    }
+    const currentToken = driveTokenRef.current;
+    if (!forceReconnect && currentToken && currentToken.expiresAt > Date.now() + 60000 && driveClientRef.current) {
+      return driveClientRef.current;
+    }
+    const token = await requestGoogleDriveAccessToken(driveClientId);
+    driveTokenRef.current = { accessToken: token.accessToken, expiresAt: token.expiresAt };
+    const client = new GoogleDriveClient({ accessToken: token.accessToken });
+    driveClientRef.current = client;
+    setDriveConnected(true);
+    return client;
+  };
+
+  const refreshDriveProjects = async (client?: GoogleDriveClient) => {
+    const activeClient = client || await getDriveClient();
+    const projects = await activeClient.listProjects();
+    setDriveProjects(projects);
+    return projects;
+  };
+
+  const handleDriveConnect = async () => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient(true);
+      await refreshDriveProjects(client);
+      setToast({ type: 'success', title: 'Google Driveに接続しました', desc: 'VO-SE Projectsフォルダのプロジェクトを読み込めます。ログインなしのローカル編集も引き続き利用できます。' });
+    } catch (error: any) {
+      setToast({ type: 'error', title: 'Google Drive接続エラー', desc: error?.message || 'Google Driveに接続できませんでした。' });
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleDriveDisconnect = () => {
+    driveTokenRef.current = null;
+    driveClientRef.current = null;
+    activeDriveFileRef.current = null;
+    setDriveConnected(false);
+    setDriveProjects([]);
+    setDriveConflict(false);
+    setToast({ type: 'info', title: 'Google Driveを切断しました', desc: 'ローカル編集・自動保存・.vosファイル保存は引き続き利用できます。' });
+  };
+
+  const handleDriveRefresh = async () => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient();
+      await refreshDriveProjects(client);
+    } catch (error: any) {
+      if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
+      setToast({ type: 'error', title: 'Drive一覧の更新に失敗しました', desc: error?.message || 'Google Driveを確認できませんでした。' });
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const buildCurrentVosArchive = async () => {
+    if (tracks.length === 0) throw new Error('保存するトラックがありません。');
+    const safeName = (projectName || 'VO-SE_Project').replace(/[\\/:*?"<>|\\u0000-\\u001f]/g, '_').replace(/\\s+/g, '_');
+    const assetIds = new Map<string, string>();
+    const archiveAssets: VosAssetInput[] = [];
+    const missingAudioTracks: string[] = [];
+
+    await Promise.all(tracks.map(async (track, index) => {
+      if (track.type !== 'wave') return;
+      const sourceUrl = track.audioUrl;
+      if (!sourceUrl) {
+        if (track.sourcePath) missingAudioTracks.push(track.name);
+        return;
+      }
+      try {
+        const response = await fetch(sourceUrl);
+        if (!response.ok) throw new Error('Unable to read wave audio: ' + response.status);
+        const data = new Uint8Array(await response.arrayBuffer());
+        const assetId = 'wave-' + (index + 1);
+        assetIds.set(track.id, assetId);
+        archiveAssets.push({
+          id: assetId,
+          fileName: safeName + '_wave_' + (index + 1) + '.wav',
+          mediaType: response.headers.get('content-type') || 'audio/wav',
+          data,
+        });
+      } catch {
+        missingAudioTracks.push(track.name);
+      }
+    }));
+
+    const state: VoseProjectState = {
+      projectName: projectName || 'VO-SE Project',
+      tempo,
+      currentTrackIndex: Math.max(0, tracks.findIndex((track) => track.id === currentTrackId)),
+      currentVoiceId: tracks.find((track) => track.id === currentTrackId)?.voicebankId,
+      currentVoiceName: tracks.find((track) => track.id === currentTrackId)?.voicebank,
+      currentTime: currentTick / Math.max(1, tempo * 480 / 60),
+      tracks: tracks.map((track) => ({
+        ...track,
+        assetId: assetIds.get(track.id),
+        audioUrl: undefined,
+        sourcePath: undefined,
+        effects: track.effects ?? [],
+      })),
+      masterEffects: projectMasterEffects,
+      parameters: projectAutomation,
+    };
+    const projectJson = serializeVoseProjectJson(state);
+    const archiveBuffer = await createVosArchive(projectJson, archiveAssets);
+    return {
+      blob: new Blob([archiveBuffer.buffer as ArrayBuffer], { type: 'application/vnd.vo-se.project+zip' }),
+      filename: safeName + '.vos',
+      missingAudioTracks,
+    };
+  };
+
+  const handleDriveSave = async (saveAsCopy = false) => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient();
+      const archive = await buildCurrentVosArchive();
+      const active = saveAsCopy ? null : activeDriveFileRef.current;
+      const filename = saveAsCopy
+        ? archive.filename.replace(/\\.vos$/i, '') + ' (copy ' + new Date().toISOString().replace(/[:.]/g, '-') + ').vos'
+        : archive.filename;
+      const saved = await client.saveProject({
+        name: filename,
+        blob: archive.blob,
+        fileId: active?.id || null,
+        expectedVersion: active?.version || null,
+        expectedEtag: active?.etag || null,
+      });
+      activeDriveFileRef.current = saved;
+      setDriveConflict(false);
+      await refreshDriveProjects(client);
+      setToast({
+        type: archive.missingAudioTracks.length > 0 ? 'warning' : 'success',
+        title: saveAsCopy ? 'Driveに別コピーを保存しました' : 'Google Driveに保存しました',
+        desc: archive.missingAudioTracks.length > 0
+          ? saved.name + 'を保存しました。一部のWave素材は取得できず含まれていません: ' + archive.missingAudioTracks.join('、')
+          : saved.name + 'をVO-SE Projectsフォルダに保存しました。',
+      });
+    } catch (error: any) {
+      if (error instanceof GoogleDriveConflictError || error?.code === 'DRIVE_CONFLICT') {
+        setDriveConflict(true);
+        setToast({ type: 'warning', title: 'Drive上で競合を検出しました', desc: '別の端末でプロジェクトが更新されています。最新のファイルを開くか、「別コピーとして保存」を選んでください。上書きは行っていません。' });
+      } else {
+        if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
+        setToast({ type: 'error', title: 'Google Drive保存エラー', desc: error?.message || 'Google Driveに保存できませんでした。' });
+      }
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleDriveOpen = async (fileId: string) => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient();
+      const remote = await client.downloadProject(fileId);
+      const projectFile = new File([remote.blob], remote.metadata.name, {
+        type: 'application/vnd.vo-se.project+zip',
+      });
+      const loaded = await loadProjectFile(projectFile);
+      if (!loaded) return;
+      activeDriveFileRef.current = remote.metadata;
+      setDriveConflict(false);
+      await refreshDriveProjects(client);
+      setToast({ type: 'success', title: 'Google Driveから開きました', desc: remote.metadata.name + 'を読み込みました。変更後にDrive保存できます。' });
+    } catch (error: any) {
+      if (error?.code === 'AUTH_EXPIRED') handleDriveDisconnect();
+      setToast({ type: 'error', title: 'Drive読み込みエラー', desc: error?.message || 'Google Driveからプロジェクトを開けませんでした。' });
+    } finally {
+      setDriveBusy(false);
     }
   };
 
@@ -4714,6 +4905,17 @@ shadow border gpu-accelerated group select-none touch-none ${
                 formatEta={formatEta}
                 tempo={tempo}
                 onUpdateTempo={setTempo}
+                driveConfigured={Boolean(driveClientId)}
+                driveConnected={driveConnected}
+                driveBusy={driveBusy}
+                driveProjects={driveProjects}
+                driveConflict={driveConflict}
+                onDriveConnect={handleDriveConnect}
+                onDriveDisconnect={handleDriveDisconnect}
+                onDriveSave={() => handleDriveSave(false)}
+                onDriveSaveCopy={() => handleDriveSave(true)}
+                onDriveRefresh={handleDriveRefresh}
+                onDriveOpen={handleDriveOpen}
               />
 
               {/* Floating Inline Lyric Input */}
