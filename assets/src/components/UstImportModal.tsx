@@ -144,40 +144,40 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-200" role="presentation">
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="ust-import-title" className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl shadow-2xl w-full max-w-xl flex flex-col overflow-hidden">
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="ust-import-title" className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl shadow-2xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-[#303034] flex items-center justify-between bg-[#18181a]">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#86efac]/20 border border-[#86efac]/40 flex items-center justify-center text-[#86efac]">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#303034] flex items-center justify-between gap-2 bg-[#18181a] shrink-0">
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-[#86efac]/20 border border-[#86efac]/40 flex items-center justify-center text-[#86efac]">
               <Upload className="w-4 h-4" />
             </div>
-            <div>
-              <h2 id="ust-import-title" className="text-sm font-bold text-[#f0f0f2]">プロジェクト / USTファイルの読み込み</h2>
-              <p className="text-xs text-[#9a9aa2]">UST, VSQX, SVP, MIDI ファイルまたはテキストをインポート</p>
+            <div className="min-w-0">
+              <h2 id="ust-import-title" className="text-sm font-bold text-[#f0f0f2] truncate">プロジェクト / USTファイルの読み込み</h2>
+              <p className="text-xs text-[#9a9aa2] truncate">UST, VSQX, SVP, MIDI ファイルまたはテキストをインポート</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 min-w-10 min-h-10 text-[#9a9aa2] hover:text-[#f0f0f2] rounded-lg hover:bg-[#2a2a2e] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]" aria-label="閉じる" title="閉じる"
+            className="p-2 min-w-10 min-h-10 shrink-0 text-[#9a9aa2] hover:text-[#f0f0f2] rounded-lg hover:bg-[#2a2a2e] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]" aria-label="閉じる" title="閉じる"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-[#303034] bg-[#18181a] px-5 pt-3 space-x-4 text-xs font-semibold">
+        <div className="flex flex-wrap border-b border-[#303034] bg-[#18181a] px-4 sm:px-5 pt-3 gap-x-4 gap-y-1 text-xs font-semibold shrink-0">
           <button
             onClick={() => {
               setActiveTab('file');
               setErrorMsg(null);
             }}
-            className={`pb-2.5 flex items-center space-x-1.5 border-b-2 transition cursor-pointer ${
+            className={`pb-2.5 flex items-center space-x-1.5 border-b-2 transition cursor-pointer whitespace-nowrap ${
               activeTab === 'file'
                 ? 'border-[#86efac] text-[#86efac]'
                 : 'border-transparent text-[#9a9aa2] hover:text-[#f0f0f2]'
             }`}
           >
-            <FolderOpen className="w-3.5 h-3.5" />
+            <FolderOpen className="w-3.5 h-3.5 shrink-0" />
             <span>ファイルを選択して読込 (.ust / .mid / etc.)</span>
           </button>
 
@@ -186,23 +186,23 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
               setActiveTab('paste');
               setErrorMsg(null);
             }}
-            className={`pb-2.5 flex items-center space-x-1.5 border-b-2 transition cursor-pointer ${
+            className={`pb-2.5 flex items-center space-x-1.5 border-b-2 transition cursor-pointer whitespace-nowrap ${
               activeTab === 'paste'
                 ? 'border-[#86efac] text-[#86efac]'
                 : 'border-transparent text-[#9a9aa2] hover:text-[#f0f0f2]'
             }`}
           >
-            <Clipboard className="w-3.5 h-3.5" />
+            <Clipboard className="w-3.5 h-3.5 shrink-0" />
             <span>USTテキスト直接貼り付け</span>
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {/* Target Track Mode Option */}
-          <div className="flex items-center justify-between bg-[#18181a] p-3 rounded-lg border border-[#303034] text-xs">
-            <span className="text-[#f0f0f2] font-medium">読み込み先:</span>
-            <div className="flex items-center space-x-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-[#18181a] p-3 rounded-lg border border-[#303034] text-xs">
+            <span className="text-[#f0f0f2] font-medium shrink-0">読み込み先:</span>
+            <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center space-x-1.5 cursor-pointer text-[#d5d5da] hover:text-[#f0f0f2]">
                 <input
                   type="radio"
@@ -300,7 +300,7 @@ export const UstImportModal: React.FC<UstImportModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-5 py-3 border-t border-[#303034] bg-[#18181a] flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 border-t border-[#303034] bg-[#18181a] flex items-center justify-between gap-2 shrink-0">
           <button
             onClick={onClose}
             className="px-4 py-1.5 text-xs text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e] rounded-lg transition cursor-pointer"

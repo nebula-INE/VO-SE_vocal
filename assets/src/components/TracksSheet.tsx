@@ -51,30 +51,33 @@ export const TracksSheet: React.FC<TracksSheetProps> = ({
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <button
             onClick={() => onAddTrack('vocal')}
-            className="min-h-10 h-10 px-3 bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] font-semibold rounded-lg flex items-center space-x-1.5 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22]"
+            className="min-h-10 h-10 px-2.5 sm:px-3 bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] font-semibold rounded-lg flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22]"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span className="sm:hidden">Vocal</span>
             <span className="hidden sm:inline">+ ボーカルトラック</span>
           </button>
           <button
             onClick={() => onAddTrack('wave')}
-            className="min-h-10 h-10 px-3 bg-[#2a2a2e] hover:bg-[#34343a] active:bg-[#2a2a2e]/80 text-[#f0f0f2] font-medium rounded-lg flex items-center space-x-1.5 transition cursor-pointer border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22]"
+            className="min-h-10 h-10 px-2.5 sm:px-3 bg-[#2a2a2e] hover:bg-[#34343a] active:bg-[#2a2a2e]/80 text-[#f0f0f2] font-medium rounded-lg flex items-center space-x-1.5 transition cursor-pointer border border-[#3a3a40] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22]"
           >
-            <Music className="w-3.5 h-3.5 text-[#bf5af2]" />
+            <Music className="w-3.5 h-3.5 text-[#bf5af2] shrink-0" />
+            <span className="sm:hidden">WAV</span>
             <span className="hidden sm:inline">+ WAV伴奏</span>
           </button>
         </div>
 
         <button
           onClick={handleToggleGhost}
-          className={`min-h-10 h-10 px-2.5 rounded-lg border flex items-center space-x-1.5 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22] ${
+          className={`min-h-10 h-10 px-2.5 rounded-lg border flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22] ${
             showGhostNotes
               ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]'
               : 'bg-[#18181a] text-[#9a9aa2] border-[#3a3a40]'
           }`}
           title="他トラックの透かし表示" aria-label="他トラックの透かし表示"
         >
-          {showGhostNotes ? <Eye className="w-3.5 h-3.5 text-[#86efac]" /> : <EyeOff className="w-3.5 h-3.5 text-[#7d7d86]" />}
+          {showGhostNotes ? <Eye className="w-3.5 h-3.5 text-[#86efac] shrink-0" /> : <EyeOff className="w-3.5 h-3.5 text-[#7d7d86] shrink-0" />}
+          <span className="sm:hidden">透視</span>
           <span className="hidden sm:inline">他トラック透視</span>
         </button>
       </div>
@@ -103,17 +106,17 @@ export const TracksSheet: React.FC<TracksSheetProps> = ({
                   : 'bg-[#18181a] hover:bg-[#232327] border-[#303034] text-[#d5d5da]'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className={`w-3 h-3 rounded-full ${isSelected ? 'bg-[#86efac] shadow-sm shadow-[#86efac]' : 'bg-[#3a3a40]'}`} />
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center space-x-2 min-w-0 flex-1">
+                  <div className={`w-3 h-3 shrink-0 rounded-full ${isSelected ? 'bg-[#86efac] shadow-sm shadow-[#86efac]' : 'bg-[#3a3a40]'}`} />
                   <input
                     type="text"
                     value={t.name}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => onUpdateTrack(t.id, { name: e.target.value })}
-                    className="font-bold text-[#f0f0f2] bg-transparent border-b border-transparent focus:border-[#86efac] focus:outline-none max-w-[150px]"
+                    className="font-bold text-[#f0f0f2] bg-transparent border-b border-transparent focus:border-[#86efac] focus:outline-none min-w-0 flex-1 max-w-[150px]"
                   />
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#18181a] text-[#9a9aa2] border border-[#3a3a40] font-mono">
+                  <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#18181a] text-[#9a9aa2] border border-[#3a3a40] font-mono">
                     {t.type}
                   </span>
                 </div>

@@ -82,7 +82,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
           onChange={(e) => onUpdateProjectName(e.target.value)}
           className="w-full h-9 bg-[var(--vose-bg-elevated)] border border-[var(--vose-border)] rounded-lg px-2.5 text-[var(--vose-text-primary)] font-bold focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
         />
-        <div className="flex items-center justify-between text-[11px] text-[var(--vose-text-secondary)] pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--vose-text-secondary)] pt-1">
           <div className="flex items-center space-x-1.5">
             <span>テンポ:</span>
             {onUpdateTempo ? (
@@ -194,7 +194,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
           </button>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 onClick={onDriveSave}
                 disabled={driveBusy}

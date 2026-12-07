@@ -26,21 +26,21 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
   const content = (
     <div className="space-y-4 text-xs">
       {/* Active Voicebank Banner */}
-      <div className="p-3 bg-[#86efac]/15 border border-[#86efac]/50 rounded-xl flex items-center justify-between">
-        <div className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#86efac]/20 text-[#86efac] flex items-center justify-center border border-[#86efac]/40">
+      <div className="p-3 bg-[#86efac]/15 border border-[#86efac]/50 rounded-xl flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center space-x-2.5 min-w-0 flex-1">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-[#86efac]/20 text-[#86efac] flex items-center justify-center border border-[#86efac]/40">
             <CheckCircle2 className="w-5 h-5 text-[#30d158]" />
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-[10px] text-[var(--vose-text-secondary)] block">選択中の歌声 (Active Voice)</span>
-            <span className="text-sm font-bold text-[var(--vose-text-primary)]">{selectedVoicebank}</span>
+            <span className="text-sm font-bold text-[var(--vose-text-primary)] block truncate">{selectedVoicebank || '未選択'}</span>
           </div>
         </div>
 
         {onOpenVoicebankTab && (
           <button
             onClick={onOpenVoicebankTab}
-            className="min-h-10 px-2.5 py-1.5 rounded-lg bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] border border-[var(--vose-border)] font-medium transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
+            className="min-h-10 px-2.5 py-1.5 rounded-lg bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] border border-[var(--vose-border)] font-medium transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)]"
           >
             ライブラリ管理
           </button>
@@ -71,17 +71,17 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
                 type="button"
                 key={vb.name}
                 onClick={() => onSelectVoicebank(vb.name)}
-                className={`w-full text-left p-3 rounded-xl border flex items-center justify-between transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)] ${
+                className={`w-full text-left p-3 rounded-xl border flex items-center justify-between gap-2 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)] ${
 
                   isSelected
                     ? 'bg-[#86efac]/20 border-[#86efac] shadow-sm shadow-[#86efac]/20'
                     : 'bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border-[var(--vose-border)] text-[#d5d5da]'
                 }`}
               >
-                <div className="flex items-center space-x-2.5">
-                  <div className={`w-3 h-3 rounded-full ${isSelected ? 'bg-[#86efac] shadow-sm shadow-[#86efac]' : 'bg-[#3a3a40]'}`} />
-                  <div>
-                    <div className="font-bold text-[var(--vose-text-primary)] text-xs">{vb.name}</div>
+                <div className="flex items-center space-x-2.5 min-w-0 flex-1">
+                  <div className={`w-3 h-3 shrink-0 rounded-full ${isSelected ? 'bg-[#86efac] shadow-sm shadow-[#86efac]' : 'bg-[#3a3a40]'}`} />
+                  <div className="min-w-0">
+                    <div className="font-bold text-[var(--vose-text-primary)] text-xs truncate">{vb.name}</div>
                     <div className="text-[10px] text-[var(--vose-text-secondary)]">
                       {vb.aliasCount} 音素エイリアス {vb.hasVcv ? '・連続音 (VCV)' : '・単独音'}
                     </div>
@@ -89,7 +89,7 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
                 </div>
 
                 {isSelected && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40 font-medium">
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40 font-medium whitespace-nowrap shrink-0">
                     選択中
                   </span>
                 )}
@@ -122,7 +122,7 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="音源・歌声選択 (Voicebank)"
-      subtitle={`現在: ${selectedVoicebank}`}
+      subtitle={`現在: ${selectedVoicebank || '未選択'}`}
       icon={<Library className="w-5 h-5" />}
     >
       {content}

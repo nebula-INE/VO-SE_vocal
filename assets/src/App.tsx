@@ -4,7 +4,7 @@ import {
   Monitor, Cpu, Volume2, Sliders, Layers, Sparkles, FileText, CheckCircle2,
   AlertCircle, ChevronRight, ChevronDown, ChevronUp, AudioWaveform, Plus, Trash2, Edit3, HelpCircle, Loader2,
   Activity, Zap, X, Library, DownloadCloud, HardDrive, Check, Search, FolderPlus, Star, ShieldAlert, ZoomIn, ZoomOut, RotateCcw, Maximize2,
-  Type, PanelRight, Menu
+  Type, PanelRight, Menu, Save, Cloud, CloudUpload, LogIn
 } from 'lucide-react';
 import { bufferToWav } from './utils/audioEncoder';
 import {
@@ -381,6 +381,32 @@ export default function App() {
   const localAssetBlobCacheRef = useRef<Map<string, Blob>>(new Map());
   const projectFileInputRef = useRef<HTMLInputElement>(null);
   const vosAssetObjectUrlsRef = useRef<string[]>([]);
+  const [isSaveMenuOpen, setIsSaveMenuOpen] = useState<boolean>(false);
+  const [saveMenuTop, setSaveMenuTop] = useState<number>(64);
+  const [isSavingLocal, setIsSavingLocal] = useState<boolean>(false);
+  const saveMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isSaveMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (saveMenuRef.current && !saveMenuRef.current.contains(event.target as Node)) {
+        setIsSaveMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsSaveMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isSaveMenuOpen]);
 
   const clearVosAssetObjectUrls = useCallback(() => {
     for (const objectUrl of vosAssetObjectUrlsRef.current) URL.revokeObjectURL(objectUrl);
@@ -544,6 +570,8 @@ export default function App() {
   const keybedScrollRef = useRef<HTMLDivElement>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const rulerScrollRef = useRef<HTMLDivElement>(null);
+  const rulerInnerRef = useRef<HTMLDivElement>(null);
+  const scrollSyncSourceRef = useRef<'grid' | 'keybed' | null>(null);
   const pianoRollTouchRef = useRef<{ dist: number; initialZoomX: number; initialRowHeight: number } | null>(null);
 
   // High performance DOM Playhead refs
@@ -620,17 +648,38 @@ export default function App() {
   }, [totalTicks, pianoRollZoomX, updateVisibleRangeFromScroll]);
 
   const handlePianoRollScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    if (keybedScrollRef.current) {
-      keybedScrollRef.current.scrollTop = e.currentTarget.scrollTop;
+    const scrollTop = e.currentTarget.scrollTop;
+    const scrollLeft = e.currentTarget.scrollLeft;
+
+    if (keybedScrollRef.current && scrollSyncSourceRef.current !== 'keybed') {
+      scrollSyncSourceRef.current = 'grid';
+      keybedScrollRef.current.scrollTop = scrollTop;
+      requestAnimationFrame(() => {
+        if (scrollSyncSourceRef.current === 'grid') {
+          scrollSyncSourceRef.current = null;
+        }
+      });
     }
     if (rulerScrollRef.current) {
-      rulerScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+      rulerScrollRef.current.scrollLeft = scrollLeft;
     }
 
     if (scrollUpdateRafRef.current === null) {
       scrollUpdateRafRef.current = requestAnimationFrame(() => {
         updateVisibleRangeFromScroll();
         scrollUpdateRafRef.current = null;
+      });
+    }
+  };
+
+  const handleKeybedScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (gridScrollRef.current && scrollSyncSourceRef.current !== 'grid') {
+      scrollSyncSourceRef.current = 'keybed';
+      gridScrollRef.current.scrollTop = e.currentTarget.scrollTop;
+      requestAnimationFrame(() => {
+        if (scrollSyncSourceRef.current === 'keybed') {
+          scrollSyncSourceRef.current = null;
+        }
       });
     }
   };
@@ -1479,7 +1528,7 @@ export default function App() {
       gridPlayheadRef.current.style.left = `${(newTick / totalTicks) * 100}%`;
     }
     if (rulerPlayheadRef.current) {
-      rulerPlayheadRef.current.style.left = `${(newTick / totalTicks) * 100 * pianoRollZoomX}%`;
+      rulerPlayheadRef.current.style.left = `${(newTick / totalTicks) * 100}%`;
     }
     if (tickDisplayRef.current) {
       tickDisplayRef.current.textContent = String(Math.round(newTick));
@@ -2536,6 +2585,125 @@ export default function App() {
     }
   };
 
+  const persistLocalSnapshot = useCallback(async (revision: number) => {
+    if (revision !== localAutosaveRevisionRef.current) return { aborted: true as const, missingWaveAssets: [] as string[] };
+    setLocalAutosaveStatus('saving');
+    const assetIds = new Map<string, string>();
+    const assets: LocalProjectSnapshot['assets'] = [];
+    const missingWaveAssets: string[] = [];
+    const activeCacheKeys = new Set<string>();
+
+    await Promise.all(tracks.map(async (track, index) => {
+      if (track.type !== 'wave') return;
+      const audioUrl = track.audioUrl;
+      if (!audioUrl) {
+        if (track.sourcePath) missingWaveAssets.push(track.name);
+        return;
+      }
+      const cacheKey = track.id + '::' + audioUrl;
+      activeCacheKeys.add(cacheKey);
+      try {
+        let blob = localAssetBlobCacheRef.current.get(cacheKey);
+        if (!blob) {
+          const response = await fetch(audioUrl);
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          blob = await response.blob();
+          localAssetBlobCacheRef.current.set(cacheKey, blob);
+        }
+        const assetId = 'wave-' + (index + 1);
+        assetIds.set(track.id, assetId);
+        assets.push({
+          id: assetId,
+          fileName: (projectName || 'VO-SE_Project') + '_wave_' + (index + 1) + '.wav',
+          mediaType: blob.type || 'audio/wav',
+          blob,
+        });
+      } catch {
+        missingWaveAssets.push(track.name);
+      }
+    }));
+
+    for (const key of localAssetBlobCacheRef.current.keys()) {
+      if (!activeCacheKeys.has(key)) localAssetBlobCacheRef.current.delete(key);
+    }
+
+    const state: VoseProjectState = {
+      projectName: projectName || 'VO-SE Project',
+      tempo,
+      currentTrackIndex: Math.max(0, tracks.findIndex((track) => track.id === currentTrackId)),
+      currentVoiceId: tracks.find((track) => track.id === currentTrackId)?.voicebankId,
+      currentVoiceName: tracks.find((track) => track.id === currentTrackId)?.voicebank,
+      currentTime: currentTick / Math.max(1, tempo * 480 / 60),
+      tracks: tracks.map((track) => ({
+        ...track,
+        assetId: assetIds.get(track.id),
+        audioUrl: undefined,
+        sourcePath: undefined,
+      })),
+      masterEffects: projectMasterEffects,
+      parameters: projectAutomation,
+    };
+    const projectJson = serializeVoseProjectJson(state);
+    if (revision !== localAutosaveRevisionRef.current) return { aborted: true as const, missingWaveAssets };
+    await saveLocalProjectSnapshot({
+      projectName: projectName || 'VO-SE Project',
+      projectJson,
+      assets,
+      savedAt: new Date().toISOString(),
+    });
+    if (revision === localAutosaveRevisionRef.current) {
+      setLocalAutosaveStatus(missingWaveAssets.length > 0 ? 'warning' : 'saved');
+    }
+    return { aborted: false as const, missingWaveAssets };
+  }, [tracks, projectName, tempo, projectMasterEffects, projectAutomation, currentTrackId, currentTick]);
+
+  const handleSaveLocalNow = async () => {
+    if (!isLocalProjectStorageAvailable()) {
+      localPersistenceAvailableRef.current = false;
+      setLocalAutosaveStatus('unavailable');
+      setToast({
+        type: 'warning',
+        title: '端末内保存は利用できません',
+        desc: 'このブラウザではローカル保存領域にアクセスできません。.vos ファイル保存をご利用ください。',
+      });
+      return;
+    }
+
+    localPersistenceReadyRef.current = true;
+    localPersistenceAvailableRef.current = true;
+    localAutosaveBaselineRef.current = true;
+    setIsSavingLocal(true);
+    const revision = ++localAutosaveRevisionRef.current;
+
+    localAutosaveQueueRef.current = localAutosaveQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          const result = await persistLocalSnapshot(revision);
+          if (result.aborted) return;
+          setToast({
+            type: result.missingWaveAssets.length > 0 ? 'warning' : 'success',
+            title: '端末内に保存しました',
+            desc: result.missingWaveAssets.length > 0
+              ? 'プロジェクトを保存しましたが、一部のWave素材は取得できず含まれていません: ' + result.missingWaveAssets.join('、')
+              : '「' + (projectName || 'VO-SE Project') + '」のスナップショットをブラウザ内に保存しました。',
+          });
+        } catch (error: any) {
+          console.warn('VO-SE manual local save failed:', error);
+          if (revision === localAutosaveRevisionRef.current) setLocalAutosaveStatus('warning');
+          setToast({
+            type: 'error',
+            title: '端末内保存エラー',
+            desc: error?.message || '端末内への保存に失敗しました。.vos ファイル保存をお試しください。',
+          });
+        } finally {
+          setIsSavingLocal(false);
+        }
+      });
+
+    await localAutosaveQueueRef.current;
+  };
+
   useEffect(() => {
     if (!localRecoveryChecked || !localPersistenceReadyRef.current || !localPersistenceAvailableRef.current) return;
     if (!localAutosaveBaselineRef.current) {
@@ -2548,75 +2716,8 @@ export default function App() {
       localAutosaveQueueRef.current = localAutosaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
-          if (revision !== localAutosaveRevisionRef.current) return;
-          setLocalAutosaveStatus('saving');
           try {
-            const assetIds = new Map<string, string>();
-            const assets: LocalProjectSnapshot['assets'] = [];
-            const missingWaveAssets: string[] = [];
-            const activeCacheKeys = new Set<string>();
-
-            await Promise.all(tracks.map(async (track, index) => {
-              if (track.type !== 'wave') return;
-              const audioUrl = track.audioUrl;
-              if (!audioUrl) {
-                if (track.sourcePath) missingWaveAssets.push(track.name);
-                return;
-              }
-              const cacheKey = track.id + '::' + audioUrl;
-              activeCacheKeys.add(cacheKey);
-              try {
-                let blob = localAssetBlobCacheRef.current.get(cacheKey);
-                if (!blob) {
-                  const response = await fetch(audioUrl);
-                  if (!response.ok) throw new Error('HTTP ' + response.status);
-                  blob = await response.blob();
-                  localAssetBlobCacheRef.current.set(cacheKey, blob);
-                }
-                const assetId = 'wave-' + (index + 1);
-                assetIds.set(track.id, assetId);
-                assets.push({
-                  id: assetId,
-                  fileName: (projectName || 'VO-SE_Project') + '_wave_' + (index + 1) + '.wav',
-                  mediaType: blob.type || 'audio/wav',
-                  blob,
-                });
-              } catch {
-                missingWaveAssets.push(track.name);
-              }
-            }));
-
-            for (const key of localAssetBlobCacheRef.current.keys()) {
-              if (!activeCacheKeys.has(key)) localAssetBlobCacheRef.current.delete(key);
-            }
-
-            const state: VoseProjectState = {
-              projectName: projectName || 'VO-SE Project',
-              tempo,
-              currentTrackIndex: Math.max(0, tracks.findIndex((track) => track.id === currentTrackId)),
-              currentVoiceId: tracks.find((track) => track.id === currentTrackId)?.voicebankId,
-              currentVoiceName: tracks.find((track) => track.id === currentTrackId)?.voicebank,
-              currentTime: currentTick / Math.max(1, tempo * 480 / 60),
-              tracks: tracks.map((track) => ({
-                ...track,
-                assetId: assetIds.get(track.id),
-                audioUrl: undefined,
-                sourcePath: undefined,
-              })),
-              masterEffects: projectMasterEffects,
-              parameters: projectAutomation,
-            };
-            const projectJson = serializeVoseProjectJson(state);
-            if (revision !== localAutosaveRevisionRef.current) return;
-            await saveLocalProjectSnapshot({
-              projectName: projectName || 'VO-SE Project',
-              projectJson,
-              assets,
-              savedAt: new Date().toISOString(),
-            });
-            if (revision === localAutosaveRevisionRef.current) {
-              setLocalAutosaveStatus(missingWaveAssets.length > 0 ? 'warning' : 'saved');
-            }
+            await persistLocalSnapshot(revision);
           } catch (error) {
             console.warn('VO-SE local autosave failed:', error);
             if (revision === localAutosaveRevisionRef.current) setLocalAutosaveStatus('warning');
@@ -2625,7 +2726,7 @@ export default function App() {
     }, 1800);
 
     return () => window.clearTimeout(timeoutId);
-  }, [tracks, projectName, tempo, projectMasterEffects, projectAutomation, currentTrackId, localRecoveryChecked]);
+  }, [persistLocalSnapshot, localRecoveryChecked]);
 
   // Universal Project File Loader (.vos, .vose, .ust, .vsqx, .svp, .mid/.midi)
   const loadProjectFile = async (file: File) => {
@@ -3636,7 +3737,7 @@ export default function App() {
         gridPlayheadRef.current.style.left = `${(calculatedTick / totalTicks) * 100}%`;
       }
       if (rulerPlayheadRef.current) {
-        rulerPlayheadRef.current.style.left = `${(calculatedTick / totalTicks) * 100 * pianoRollZoomX}%`;
+        rulerPlayheadRef.current.style.left = `${(calculatedTick / totalTicks) * 100}%`;
       }
       if (tickDisplayRef.current) {
         tickDisplayRef.current.textContent = String(Math.round(calculatedTick));
@@ -3709,7 +3810,7 @@ export default function App() {
 
   return (
     <div
-      className="flex flex-col h-screen w-full bg-[#18181a] text-[#f0f0f2] overflow-hidden select-none relative"
+      className="flex flex-col h-[100dvh] w-full bg-[#18181a] text-[#f0f0f2] overflow-hidden select-none relative"
       onDragOver={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -3790,19 +3891,19 @@ export default function App() {
       )}
 
       {/* --- Top Navigation Header --- */}
-      <header className="h-14 border-b border-[#3a3a40] bg-[#1f1f22] px-3 sm:px-4 flex items-center justify-between shrink-0 select-none z-30">
-        <div className="flex items-center space-x-2 sm:space-x-3">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-[#86efac] to-[#6ee7b7] flex items-center justify-center shadow-lg shadow-[#86efac]/20 shrink-0">
-            <Music className="w-5 h-5 text-[#0f1f17]" />
+      <header className="min-h-14 border-b border-[#3a3a40] bg-[#1f1f22] px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 sm:gap-3 shrink-0 select-none z-30">
+        <div className="flex items-center space-x-1.5 sm:space-x-3 min-w-0 shrink-0">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-tr from-[#86efac] to-[#6ee7b7] flex items-center justify-center shadow-lg shadow-[#86efac]/20 shrink-0">
+            <Music className="w-4 h-4 sm:w-5 sm:h-5 text-[#0f1f17]" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center space-x-1.5 sm:space-x-2">
-              <h1 className="font-bold text-[#f0f0f2] tracking-wide text-sm sm:text-base">VO-SEvocal</h1>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40">
+              <h1 className="font-bold text-[#f0f0f2] tracking-wide text-xs sm:text-base whitespace-nowrap">VO-SEvocal</h1>
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40 hidden sm:inline whitespace-nowrap shrink-0">
                 v1.0.0
               </span>
               <span
-                className="text-[9px] font-mono text-[#9a9aa2] hidden sm:inline"
+                className="text-[9px] font-mono text-[#9a9aa2] hidden xl:inline whitespace-nowrap"
                 title="Googleアカウント不要。編集内容はこのブラウザの端末内に自動保存されます。"
               >
                 {localAutosaveStatus === 'saving' ? '端末内保存中' :
@@ -3812,12 +3913,12 @@ export default function App() {
                   localAutosaveStatus === 'checking' ? '保存領域確認中' : 'ローカル保存有効'}
               </span>
             </div>
-            <p className="text-[10px] sm:text-xs text-[#9a9aa2] hidden sm:block">Vocal Synthesizer Engine & Editor</p>
+            <p className="text-[10px] text-[#9a9aa2] hidden 2xl:block whitespace-nowrap">Vocal Synthesizer Engine & Editor</p>
           </div>
         </div>
 
         {/* Voicebank Selector / Active Status */}
-        <div className="flex items-center space-x-1.5 sm:space-x-2">
+        <div className="flex items-center min-w-0">
           <button
             onClick={() => {
               if (responsive.isPhone) {
@@ -3826,44 +3927,48 @@ export default function App() {
                 setActiveTab('voicebanks');
               }
             }}
-            className="flex items-center space-x-1.5 text-xs text-[#86efac] hover:text-[#d1fae5] bg-[#2a2a2e] hover:bg-[#34343a] px-2.5 py-1.5 rounded-lg border border-[#3a3a40] transition cursor-pointer"
+            className="flex items-center space-x-1 sm:space-x-1.5 text-xs text-[#86efac] hover:text-[#d1fae5] bg-[#2a2a2e] hover:bg-[#34343a] px-2 sm:px-2.5 py-1.5 rounded-lg border border-[#3a3a40] transition cursor-pointer min-w-0 whitespace-nowrap"
             title="UTAU音源ライブラリを開く"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-[#30d158] shrink-0" />
-            <span className="text-[#9a9aa2] hidden md:inline">選択音源:</span>
-            <span className="truncate max-w-[90px] sm:max-w-[140px] font-semibold text-[#f0f0f2]">{selectedVoicebank}</span>
-            <span className="text-[10px] bg-[#86efac]/20 text-[#86efac] px-1.5 py-0.5 rounded font-mono border border-[#86efac]/40 hidden sm:inline">管理</span>
+            <span className="text-[#9a9aa2] hidden xl:inline shrink-0">選択音源:</span>
+            <span className="truncate max-w-[64px] sm:max-w-[130px] font-semibold text-[#f0f0f2]">
+              {selectedVoicebank || '未選択'}
+            </span>
+            <span className="text-[10px] bg-[#86efac]/20 text-[#86efac] px-1.5 py-0.5 rounded font-mono border border-[#86efac]/40 hidden sm:inline shrink-0">
+              管理
+            </span>
           </button>
         </div>
 
         {/* Right Toolbar Actions */}
-        <div className="flex items-center space-x-1.5 sm:space-x-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Desktop Full Actions */}
-          {!responsive.isPhone && !responsive.isTablet && (
+          {responsive.isDesktop && (
             <>
               {/* Universal Project Import */}
               <button
                 onClick={() => setIsUstImportModalOpen(true)}
-                className="flex items-center space-x-1.5 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#3a3a40] shadow-sm"
+                className="flex items-center space-x-1.5 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#3a3a40] shadow-sm whitespace-nowrap shrink-0"
                 title="対応フォーマット: UST, VSQX, SVP, Standard MIDI"
               >
-                <Upload className="w-3.5 h-3.5 text-[#86efac]" />
-                <span className="font-medium hidden lg:inline">インポート (UST/VSQX/SVP/MIDI)</span>
-                <span className="font-medium lg:hidden">読込</span>
+                <Upload className="w-3.5 h-3.5 text-[#86efac] shrink-0" />
+                <span className="font-medium hidden 2xl:inline">インポート (UST/VSQX/SVP/MIDI)</span>
+                <span className="font-medium 2xl:hidden">読込</span>
               </button>
 
               {/* UTAU Voicebank Zip Upload */}
-              <label className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#86efac] shadow-sm shadow-[#86efac]/30">
-                {isUploadingVb ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                <span className="hidden lg:inline">{isUploadingVb ? '音源解凍中...' : 'UTAU音源(.zip) 追加'}</span>
-                <span className="lg:hidden">音源+</span>
+              <label className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-2.5 py-1.5 rounded-md cursor-pointer transition border border-[#86efac] shadow-sm shadow-[#86efac]/30 whitespace-nowrap shrink-0">
+                {isUploadingVb ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Plus className="w-3.5 h-3.5 shrink-0" />}
+                <span className="hidden 2xl:inline">{isUploadingVb ? '音源解凍中...' : 'UTAU音源(.zip) 追加'}</span>
+                <span className="2xl:hidden">{isUploadingVb ? '解凍中...' : '音源追加'}</span>
                 <input type="file" accept=".zip,application/zip,application/x-zip,application/x-zip-compressed,multipart/x-zip,application/octet-stream" onChange={handleVoicebankZipUpload} disabled={isUploadingVb} className="hidden" />
               </label>
 
               {/* Resampler Engine Mode Select */}
-              <div className="hidden xl:flex items-center space-x-1 bg-[#2a2a2e] border border-[#3a3a40] rounded-md px-2 py-1">
+              <div className="hidden 2xl:flex items-center space-x-1 bg-[#2a2a2e] border border-[#3a3a40] rounded-md px-2 py-1 shrink-0">
                 <Cpu className="w-3.5 h-3.5 text-[#30d158] shrink-0" />
-                <span className="text-[11px] text-[#9a9aa2] font-medium">エンジン:</span>
+                <span className="text-[11px] text-[#9a9aa2] font-medium whitespace-nowrap">エンジン:</span>
                 <select
                   value={renderEngineMode}
                   onChange={(e) => setRenderEngineMode(e.target.value as any)}
@@ -3877,9 +3982,9 @@ export default function App() {
               </div>
 
               {/* Export Format Select & Download Button */}
-              <div className="flex items-center space-x-1 bg-[#2a2a2e] border border-[#3a3a40] rounded-md px-2 py-1">
+              <div className="flex items-center space-x-1 bg-[#2a2a2e] border border-[#3a3a40] rounded-md px-2 py-1 shrink-0">
                 <Download className="w-3.5 h-3.5 text-[#9a9aa2] shrink-0" />
-                <span className="text-[11px] text-[#9a9aa2] font-medium hidden lg:inline">書き出し:</span>
+                <span className="text-[11px] text-[#9a9aa2] font-medium hidden 2xl:inline whitespace-nowrap">書き出し:</span>
                 <select
                   onChange={(e) => {
                     const val = e.target.value as 'ust' | 'vsqx' | 'svp' | 'midi';
@@ -3891,7 +3996,7 @@ export default function App() {
                   defaultValue=""
                   className="bg-[#18181a] text-[#86efac] text-xs font-bold rounded px-1.5 py-0.5 border border-[#3a3a40] cursor-pointer focus:outline-none focus:border-[#86efac]"
                 >
-                  <option value="" disabled>形式を選択...</option>
+                  <option value="" disabled>書き出し...</option>
                   <option value="ust">.ust (UTAU)</option>
                   <option value="vsqx">.vsqx (VOCALOID)</option>
                   <option value="svp">.svp (Synthesizer V)</option>
@@ -3901,11 +4006,148 @@ export default function App() {
             </>
           )}
 
+          {/* Project Save Menu Button (All Screen Sizes, left of WAV Export) */}
+          <div ref={saveMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (!isSaveMenuOpen && saveMenuRef.current) {
+                  const rect = saveMenuRef.current.getBoundingClientRect();
+                  setSaveMenuTop(Math.round(rect.bottom + 8));
+                }
+                setIsSaveMenuOpen((prev) => !prev);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={isSaveMenuOpen}
+              className={`flex items-center space-x-1 sm:space-x-1.5 text-xs px-2 sm:px-3 py-1.5 rounded-md border transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] ${
+                isSaveMenuOpen
+                  ? 'bg-[#34343a] text-[#86efac] border-[#86efac]/70'
+                  : 'bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] border-[#3a3a40]'
+              }`}
+              title="プロジェクトの保存先を選択（端末内・.vos・Google Drive）"
+            >
+              {isSavingLocal || driveBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#86efac] shrink-0" />
+              ) : (
+                <Save className="w-3.5 h-3.5 text-[#86efac] shrink-0" />
+              )}
+              <span className="font-semibold">保存</span>
+              <ChevronDown className={`w-3 h-3 text-[#9a9aa2] shrink-0 transition-transform duration-150 ${isSaveMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isSaveMenuOpen && (
+              <div
+                role="menu"
+                aria-label="プロジェクト保存メニュー"
+                style={{ top: `${saveMenuTop}px` }}
+                className="fixed right-2 left-2 sm:left-auto sm:!top-full sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-72 max-w-sm ml-auto max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[#1f1f22] border border-[#3a3a40] rounded-xl shadow-2xl p-1.5 z-50 text-xs text-[#f0f0f2] space-y-1"
+              >
+                <div className="px-2.5 py-1.5 border-b border-[#303034] flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#f0f0f2] truncate">{projectName || 'VO-SE Project'}</span>
+                  <span className="text-[10px] text-[#9a9aa2] whitespace-nowrap shrink-0">保存先を選択</span>
+                </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isSavingLocal || !isLocalProjectStorageAvailable()}
+                  onClick={() => {
+                    setIsSaveMenuOpen(false);
+                    handleSaveLocalNow();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 disabled:cursor-not-allowed flex items-start gap-2.5 text-left transition cursor-pointer"
+                >
+                  <HardDrive className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-[#f0f0f2]">端末内に今すぐ保存</div>
+                    <div className="text-[10px] text-[#9a9aa2] leading-snug">
+                      {!isLocalProjectStorageAvailable()
+                        ? 'このブラウザではローカル保存を利用できません'
+                        : localAutosaveStatus === 'saved'
+                          ? '自動保存済み · 今すぐスナップショットを更新'
+                          : 'このブラウザのストレージ (IndexedDB) へ保存'}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsSaveMenuOpen(false);
+                    handleExportProject('vos');
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] flex items-start gap-2.5 text-left transition cursor-pointer"
+                >
+                  <Save className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-[#f0f0f2]">.vos ファイルとして保存</div>
+                    <div className="text-[10px] text-[#9a9aa2] leading-snug">
+                      トラック・設定・音声素材をまとめた共通ファイル
+                    </div>
+                  </div>
+                </button>
+
+                <div className="border-t border-[#303034] my-1" />
+
+                {!driveClientId ? (
+                  <div className="px-2.5 py-2 rounded-lg bg-[#18181a]/70 flex items-start gap-2.5 text-left opacity-75">
+                    <Cloud className="w-4 h-4 text-[#9a9aa2] shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-[#d5d5da]">Google Drive（未設定）</div>
+                      <div className="text-[10px] text-[#9a9aa2] leading-snug">
+                        VITE_GOOGLE_CLIENT_ID 設定後に利用可能になります
+                      </div>
+                    </div>
+                  </div>
+                ) : !driveConnected ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={driveBusy}
+                    onClick={() => {
+                      setIsSaveMenuOpen(false);
+                      handleDriveConnect();
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 flex items-start gap-2.5 text-left transition cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-[#f0f0f2]">Google Drive に接続</div>
+                      <div className="text-[10px] text-[#9a9aa2] leading-snug">
+                        VO-SE Projects フォルダへの保存・読込を有効化
+                      </div>
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={driveBusy}
+                    onClick={() => {
+                      setIsSaveMenuOpen(false);
+                      handleDriveSave();
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 flex items-start gap-2.5 text-left transition cursor-pointer"
+                  >
+                    <CloudUpload className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-[#f0f0f2]">Google Drive に保存</div>
+                      <div className="text-[10px] text-[#9a9aa2] leading-snug">
+                        新しい履歴ファイルとして保存（既存は上書きしません）
+                      </div>
+                    </div>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Quick Render WAV Button (Both Desktop and Mobile) */}
           <button
             onClick={handleExportWav}
             disabled={isRenderingWav}
-            className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] disabled:opacity-40 disabled:cursor-wait disabled:hover:bg-[#86efac] text-[#0f1f17] font-semibold px-2.5 sm:px-3 py-1.5 rounded-md transition shadow-md shadow-[#86efac]/30 font-sans cursor-pointer"
+            className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] disabled:opacity-40 disabled:cursor-wait disabled:hover:bg-[#86efac] text-[#0f1f17] font-semibold px-2.5 sm:px-3 py-1.5 rounded-md transition shadow-md shadow-[#86efac]/30 font-sans cursor-pointer whitespace-nowrap shrink-0"
             title="WAV音声ファイルをレンダリングしてダウンロードします"
           >
             {isRenderingWav ? (
@@ -3916,7 +4158,7 @@ export default function App() {
             <span className="font-bold">
               {isRenderingWav
                 ? `${renderProgress?.pct ?? 0}%`
-                : <span className="hidden sm:inline">WAV 音声書き出し</span>}
+                : <span className="hidden sm:inline">WAV 書き出し</span>}
               {!isRenderingWav && <span className="sm:hidden">WAV</span>}
             </span>
           </button>
@@ -3931,10 +4173,10 @@ export default function App() {
           />
 
           {/* Mobile Navigation Menu Toggle */}
-          {(responsive.isPhone || responsive.isTablet) && (
+          {!responsive.isDesktop && (
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="min-w-10 h-10 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] active:bg-[#3a3a40] text-[#f0f0f2] border border-[#3a3a40] transition cursor-pointer flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
+              className="min-w-10 h-10 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] active:bg-[#3a3a40] text-[#f0f0f2] border border-[#3a3a40] transition cursor-pointer flex items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
               title="メニュー"
               aria-label="メニュー"
               aria-expanded={isMobileMenuOpen}
@@ -3952,7 +4194,7 @@ export default function App() {
           onClick={() => setIsMobileMenuOpen(false)}
         >
           <div
-            className="w-full max-w-xs bg-[#1f1f22] border border-[#3a3a40] rounded-2xl shadow-2xl p-4 space-y-2 text-xs ml-auto animate-in slide-in-from-top-4 duration-150"
+            className="w-full max-w-xs max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#1f1f22] border border-[#3a3a40] rounded-2xl shadow-2xl p-4 space-y-2 text-xs ml-auto animate-in slide-in-from-top-4 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-[#3a3a40] text-[#f0f0f2]">
@@ -4101,35 +4343,42 @@ export default function App() {
                 onToggleCollapse={() => setIsTracksCollapsed(!isTracksCollapsed)}
               />
 
-              {/* Transport Control Bar */}
-              <div className="h-10 sm:h-12 bg-[#1f1f22] border-b border-[#3a3a40] px-2 sm:px-4 flex items-center justify-between shrink-0">
-                <div className="flex min-w-0 flex-1 items-center space-x-2 sm:space-x-3">
-                  <button
-                    onClick={togglePlay}
-                    className={`hidden lg:flex w-9 h-9 rounded-full items-center justify-center transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1f1f22] ${
-                      isPlaying
-                        ? 'bg-[#ff9f0a] hover:bg-[#ffb340] text-black'
-                        : 'bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-bold'
-                    }`}
-                  >
-                    {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
-                  </button>
+              {/* Transport & Piano Roll Control Bar (Grouped & Wrapping) */}
+              <div className="min-h-10 bg-[#1f1f22] border-b border-[#3a3a40] px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 shrink-0">
+                {/* Group A: Transport, Status, BPM & Voicebank */}
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  {(!responsive.isPhone && (!responsive.isTablet || responsive.orientation === 'landscape')) && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={togglePlay}
+                        className={`w-8 h-8 rounded-full flex items-center justify-center transition shadow-md cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22] ${
+                          isPlaying
+                            ? 'bg-[#ff9f0a] hover:bg-[#ffb340] text-black'
+                            : 'bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-bold'
+                        }`}
+                        title={isPlaying ? '一時停止' : '再生'}
+                        aria-label={isPlaying ? '一時停止' : '再生'}
+                      >
+                        {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current ml-0.5" />}
+                      </button>
 
-                  <button
-                    onClick={() => {
-                      setIsPlaying(false);
-                      seekToTick(0);
-                    }}
-                    className="hidden lg:flex w-8 h-8 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] items-center justify-center transition border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
-                  >
-                    <Square className="w-3.5 h-3.5 fill-current" />
-                  </button>
-
-                  <div className="h-4 w-px bg-[#3a3a40] hidden lg:block" />
+                      <button
+                        onClick={() => {
+                          setIsPlaying(false);
+                          seekToTick(0);
+                        }}
+                        className="w-8 h-8 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] flex items-center justify-center transition border border-[#3a3a40] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                        title="停止して曲頭へ"
+                        aria-label="停止"
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                      </button>
+                    </div>
+                  )}
 
                   {/* Unified Render / Playback status */}
                   <div
-                    className={`min-w-0 max-w-[min(42vw,22rem)] rounded-md border px-2.5 py-1.5 transition ${
+                    className={`min-w-0 max-w-[min(46vw,18rem)] rounded-md border px-2 py-1 transition shrink-0 ${
                       isRenderingWav
                         ? 'bg-[#86efac]/10 border-[#86efac]/35'
                         : isPlaying
@@ -4153,7 +4402,7 @@ export default function App() {
                               : '待機中'
                     }
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                           isRenderingWav
@@ -4167,7 +4416,7 @@ export default function App() {
                                   : 'bg-[#606068]'
                         }`}
                       />
-                      <span className={`text-[10px] font-semibold font-mono truncate ${
+                      <span className={`text-[10px] font-semibold font-mono truncate whitespace-nowrap ${
                         isRenderingWav
                           ? 'text-[#86efac]'
                           : isPlaying
@@ -4189,7 +4438,7 @@ export default function App() {
                                 : '待機中'}
                       </span>
                       {renderState === 'complete' && lastRenderEngine && !isPlaying && (
-                        <span className="text-[9px] text-[#606068] truncate hidden lg:inline">· {lastRenderEngine}</span>
+                        <span className="text-[9px] text-[#606068] truncate hidden xl:inline">· {lastRenderEngine}</span>
                       )}
                     </div>
                     {isRenderingWav && (
@@ -4202,111 +4451,115 @@ export default function App() {
                     )}
                   </div>
 
-                  <div className="h-4 w-px bg-[#3a3a40] hidden lg:block" />
-
-                  {/* Tempo & Settings */}
-                  <div className="hidden lg:flex items-center space-x-2 text-xs">
-                    <span className="text-[#9a9aa2] font-medium">BPM:</span>
+                  {/* BPM */}
+                  <div className="flex items-center gap-1.5 text-xs shrink-0">
+                    <span className="text-[#9a9aa2] font-medium text-[11px] whitespace-nowrap">BPM</span>
                     <input
                       type="number"
                       value={tempo}
                       onChange={(e) => setTempo(parseFloat(e.target.value) || 120)}
-                      className="w-16 h-8 bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-1 text-[#86efac] font-mono text-center font-bold focus:outline-none focus:border-[#86efac] focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                      className="w-14 sm:w-16 h-7 sm:h-8 bg-[#18181a] border border-[#3a3a40] rounded-md px-1.5 text-[#86efac] font-mono tabular-nums text-center font-bold text-xs focus:outline-none focus:border-[#86efac] focus-visible:ring-2 focus-visible:ring-[#86efac]"
                     />
                   </div>
 
-                  <div className="h-4 w-px bg-[#3a3a40] hidden lg:block" />
+                  {/* Voicebank select (Tablet & Desktop) */}
+                  {!responsive.isPhone && (
+                    <div className="flex items-center gap-1.5 text-xs min-w-0">
+                      <span className="text-[#9a9aa2] font-medium text-[11px] hidden xl:inline whitespace-nowrap">音源:</span>
+                      <select
+                        value={selectedVoicebank}
+                        onChange={(e) => setSelectedVoicebank(e.target.value)}
+                        className="h-7 sm:h-8 max-w-[160px] xl:max-w-[210px] bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-1 text-[#f0f0f2] text-xs font-medium focus:outline-none focus:border-[#86efac] focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                      >
+                        <option value="" disabled>音源を選択...</option>
+                        {customVoicebanks.map((vb) => (
+                          <option key={vb.name} value={vb.name}>
+                            {vb.name} ({vb.aliasCount}{vb.hasVcv ? ' / VCV' : ''})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
-                  <div className="hidden lg:flex items-center space-x-2 text-xs">
-                    <span className="text-[#9a9aa2] font-medium">Voicebank:</span>
-                    <select
-                      value={selectedVoicebank}
-                      onChange={(e) => setSelectedVoicebank(e.target.value)}
-                      className="h-8 bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-1 text-[#f0f0f2] text-xs font-medium focus:outline-none focus:border-[#86efac] focus-visible:ring-2 focus-visible:ring-[#86efac]"
-                    >
-                      <option value="" disabled>音源を選択...</option>
-                      {customVoicebanks.map((vb) => (
-                        <option key={vb.name} value={vb.name}>
-                          {vb.name} ({vb.aliasCount} エイリアス{vb.hasVcv ? ' / VCV' : ''})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {/* Phone compact Tick display */}
+                  {responsive.isPhone && (
+                    <div className="ml-auto text-[11px] text-[#9a9aa2] font-mono tabular-nums whitespace-nowrap shrink-0">
+                      Tick: <span ref={tickDisplayRef} className="text-[#f0f0f2] font-bold">{Math.round(currentTick)}</span> / {totalTicks}
+                    </div>
+                  )}
                 </div>
 
-                <div className="hidden lg:flex items-center space-x-3">
-                  {/* Piano Roll Zoom Controls */}
-                  <div className="flex items-center space-x-2 bg-[#18181a] border border-[#3a3a40] rounded px-2 py-1 text-xs">
-                    <span className="text-[#9a9aa2] text-[10px] font-bold">ロールズーム:</span>
-                    <div className="flex items-center space-x-1">
+                {/* Group B & C: Zoom, History, Scroll, Note Tools & Inspector Toggle (Tablet & Desktop) */}
+                {!responsive.isPhone && (
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    {/* Piano Roll Zoom Controls */}
+                    <div className="flex items-center gap-1.5 bg-[#18181a] border border-[#3a3a40] rounded-md px-2 py-0.5 text-xs shrink-0">
+                      <span className="text-[#9a9aa2] text-[10px] font-semibold hidden xl:inline whitespace-nowrap">ズーム</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => setPianoRollZoomX((prev) => Math.max(1.0, Math.round((prev - 0.25) * 100) / 100))}
+                          disabled={pianoRollZoomX <= 1.0}
+                          className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                          title="時間軸を縮小"
+                        >
+                          <ZoomOut className="w-3 h-3" />
+                        </button>
+                        <span className="font-mono tabular-nums text-[#86efac] font-bold min-w-[36px] text-center text-[11px]">
+                          {Math.round(pianoRollZoomX * 100)}%
+                        </span>
+                        <button
+                          onClick={() => setPianoRollZoomX((prev) => Math.min(4.0, Math.round((prev + 0.25) * 100) / 100))}
+                          disabled={pianoRollZoomX >= 4.0}
+                          className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                          title="時間軸を拡大"
+                        >
+                          <ZoomIn className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="w-px h-3.5 bg-[#3a3a40]" />
+
+                      <div className="flex items-center gap-1">
+                        <span className="text-[#9a9aa2] text-[10px] hidden xl:inline whitespace-nowrap">高さ</span>
+                        <button
+                          onClick={() => setPianoRollRowHeight((prev) => Math.max(20, prev - 4))}
+                          disabled={pianoRollRowHeight <= 20}
+                          className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                          title="鍵盤高さを縮小"
+                        >
+                          -
+                        </button>
+                        <span className="font-mono tabular-nums text-[#86efac] font-bold min-w-[30px] text-center text-[11px]">
+                          {pianoRollRowHeight}px
+                        </span>
+                        <button
+                          onClick={() => setPianoRollRowHeight((prev) => Math.min(64, prev + 4))}
+                          disabled={pianoRollRowHeight >= 64}
+                          className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                          title="鍵盤高さを拡大"
+                        >
+                          +
+                        </button>
+                      </div>
+
                       <button
-                        onClick={() => setPianoRollZoomX((prev) => Math.max(1.0, Math.round((prev - 0.25) * 100) / 100))}
-                        disabled={pianoRollZoomX <= 1.0}
-                        className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
-                        title="時間軸を縮小"
+                        onClick={() => {
+                          setPianoRollZoomX(1.0);
+                          setPianoRollRowHeight(28);
+                        }}
+                        className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#9a9aa2] hover:text-[#f0f0f2] rounded border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                        title="ズームリセット"
                       >
-                        <ZoomOut className="w-3 h-3" />
-                      </button>
-                      <span className="font-mono text-[#86efac] font-bold min-w-[36px] text-center text-[11px]">
-                        {Math.round(pianoRollZoomX * 100)}%
-                      </span>
-                      <button
-                        onClick={() => setPianoRollZoomX((prev) => Math.min(4.0, Math.round((prev + 0.25) * 100) / 100))}
-                        disabled={pianoRollZoomX >= 4.0}
-                        className="p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40]"
-                        title="時間軸を拡大"
-                      >
-                        <ZoomIn className="w-3 h-3" />
+                        <RotateCcw className="w-3 h-3" />
                       </button>
                     </div>
 
-                    <div className="w-px h-3 bg-[#3a3a40]" />
-
-                    <div className="flex items-center space-x-1">
-                      <span className="text-[#9a9aa2] text-[10px]">鍵盤高:</span>
-                      <button
-                        onClick={() => setPianoRollRowHeight((prev) => Math.max(20, prev - 4))}
-                        disabled={pianoRollRowHeight <= 20}
-                        className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
-                        title="鍵盤高さを縮小"
-                      >
-                        -
-                      </button>
-                      <span className="font-mono text-[#86efac] font-bold min-w-[28px] text-center text-[11px]">
-                        {pianoRollRowHeight}px
-                      </span>
-                      <button
-                        onClick={() => setPianoRollRowHeight((prev) => Math.min(64, prev + 4))}
-                        disabled={pianoRollRowHeight >= 64}
-                        className="p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40]"
-                        title="鍵盤高さを拡大"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        setPianoRollZoomX(1.0);
-                        setPianoRollRowHeight(28);
-                      }}
-                      className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#9a9aa2] hover:text-[#f0f0f2] rounded border border-[#3a3a40] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a]"
-                      title="ズームリセット"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                    </button>
-
-                    <div className="w-px h-3 bg-[#3a3a40]" />
-
-                    {/* Timeline history: same visible contract as Desktop */}
-                    <div className="flex items-center gap-1 rounded-md bg-[#18181a]/70 border border-[#3a3a40] p-0.5">
-                      <span className="px-1 text-[9px] font-semibold uppercase tracking-wider text-[#6f6f78] hidden md:inline">
-                        編集
-                      </span>
+                    {/* Timeline history */}
+                    <div className="flex items-center gap-1 rounded-md bg-[#18181a] border border-[#3a3a40] p-0.5 shrink-0">
                       <button
                         onClick={() => undoNotes()}
                         disabled={noteHistoryRef.current.past.length === 0}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] transition"
                         title="元に戻す (⌘/Ctrl+Z)"
                         aria-label="元に戻す (⌘/Ctrl+Z)"
                       >
@@ -4315,7 +4568,7 @@ export default function App() {
                       <button
                         onClick={() => redoNotes()}
                         disabled={noteHistoryRef.current.future.length === 0}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-xs border border-transparent hover:border-[#4a4a52] disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] transition"
                         title="やり直す (⌘/Ctrl+Y / ⇧⌘/Ctrl+Z)"
                         aria-label="やり直す (⌘/Ctrl+Y / ⇧⌘/Ctrl+Z)"
                       >
@@ -4323,16 +4576,11 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="w-px h-3 bg-[#3a3a40]" />
-
                     {/* Horizontal Scroll Quick Buttons */}
-                    <div className="flex items-center gap-1 rounded-md bg-[#18181a]/70 border border-[#3a3a40] p-0.5">
-                      <span className="px-1 text-[9px] font-semibold uppercase tracking-wider text-[#6f6f78] hidden md:inline">
-                        表示
-                      </span>
+                    <div className="flex items-center gap-1 rounded-md bg-[#18181a] border border-[#3a3a40] p-0.5 shrink-0">
                       <button
                         onClick={scrollPianoRollToStart}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] transition"
                         title="曲頭へスクロール"
                         aria-label="曲頭へスクロール"
                       >
@@ -4340,7 +4588,7 @@ export default function App() {
                       </button>
                       <button
                         onClick={() => scrollPianoRollHorizontal(-300)}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] transition"
                         title="左へスクロール"
                         aria-label="左へスクロール"
                       >
@@ -4348,7 +4596,7 @@ export default function App() {
                       </button>
                       <button
                         onClick={() => scrollPianoRollHorizontal(300)}
-                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] font-mono border border-transparent hover:border-[#4a4a52] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] transition"
                         title="右へスクロール"
                         aria-label="右へスクロール"
                       >
@@ -4356,79 +4604,85 @@ export default function App() {
                       </button>
                       <button
                         onClick={scrollPianoRollToPlayhead}
-                        className="min-w-7 h-7 px-1.5 bg-[#86efac]/15 hover:bg-[#86efac]/25 border border-[#86efac]/40 hover:border-[#86efac]/70 text-[#86efac] rounded text-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#18181a] transition"
+                        className="min-w-7 h-7 px-1.5 bg-[#86efac]/15 hover:bg-[#86efac]/25 border border-[#86efac]/40 hover:border-[#86efac]/70 text-[#86efac] rounded text-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] transition"
                         title="再生バー位置へスクロール"
                         aria-label="再生バー位置へスクロール"
                       >
                         📍
                       </button>
                     </div>
-                  </div>
 
-                  <div className="hidden sm:flex items-center space-x-1.5">
-                    <button
-                      onClick={() => setIsUstImportModalOpen(true)}
-                      className="flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded border border-[#3a3a40] transition shadow-sm cursor-pointer"
-                      title="UST / VSQX / SVP / MIDI プロジェクトを読み込み"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-[#86efac]" />
-                      <span className="hidden lg:inline">UST読込</span>
-                    </button>
-                    <button
-                      onClick={() => setIsBatchLyricModalOpen(true)}
-                      className="flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded border border-[#3a3a40] transition shadow-sm cursor-pointer"
-                      title="トラック内の全ノートに歌詞を一括で流し込みます"
-                    >
-                      <Type className="w-3.5 h-3.5 text-[#86efac]" />
-                      <span>歌詞一括</span>
-                    </button>
-                    <button
-                      onClick={handleAutoTune}
-                      className="flex items-center space-x-1 text-xs bg-[#30d158]/15 hover:bg-[#30d158]/25 text-[#30d158] hover:text-white px-2.5 py-1.5 rounded border border-[#30d158]/40 transition shadow-sm cursor-pointer"
-                      title="UTAU標準P2P3ポルタメントS字カーブと自然なビブラートを全ノートに一括付与し、ロボット声を滑らかな歌声にします"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-[#30d158]" />
-                      <span className="font-semibold">自動調声(P2P3)</span>
-                    </button>
-                    <button
-                      onClick={addNote}
-                      className="flex items-center space-x-1 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-2.5 py-1.5 rounded border border-[#86efac] transition shadow-sm cursor-pointer shadow-[#86efac]/30"
-                      title="ノート追加"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>+ ノート</span>
-                    </button>
-                  </div>
+                    {/* Note Tools */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => setIsUstImportModalOpen(true)}
+                        className="h-8 flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 rounded-md border border-[#3a3a40] transition shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                        title="UST / VSQX / SVP / MIDI プロジェクトを読み込み"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-[#86efac] shrink-0" />
+                        <span>UST読込</span>
+                      </button>
+                      <button
+                        onClick={() => setIsBatchLyricModalOpen(true)}
+                        className="h-8 flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 rounded-md border border-[#3a3a40] transition shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                        title="トラック内の全ノートに歌詞を一括で流し込みます"
+                      >
+                        <Type className="w-3.5 h-3.5 text-[#86efac] shrink-0" />
+                        <span>歌詞一括</span>
+                      </button>
+                      <button
+                        onClick={handleAutoTune}
+                        className="h-8 flex items-center space-x-1 text-xs bg-[#30d158]/15 hover:bg-[#30d158]/25 text-[#30d158] hover:text-white px-2.5 rounded-md border border-[#30d158]/40 transition shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                        title="UTAU標準P2P3ポルタメントS字カーブと自然なビブラートを全ノートに一括付与し、ロボット声を滑らかな歌声にします"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#30d158] shrink-0" />
+                        <span className="font-semibold">自動調声</span>
+                      </button>
+                      <button
+                        onClick={addNote}
+                        className="h-8 flex items-center space-x-1 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-2.5 rounded-md border border-[#86efac] transition shadow-sm cursor-pointer shadow-[#86efac]/30 whitespace-nowrap shrink-0"
+                        title="ノート追加"
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span>ノート</span>
+                      </button>
+                    </div>
 
-                  <div className="text-xs text-[#9a9aa2] font-mono hidden sm:block">
-                    Tick: <span ref={tickDisplayRef} className="text-[#f0f0f2] font-bold">{Math.round(currentTick)}</span> / {totalTicks}
-                  </div>
+                    <div className="text-xs text-[#9a9aa2] font-mono tabular-nums whitespace-nowrap shrink-0">
+                      Tick: <span ref={tickDisplayRef} className="text-[#f0f0f2] font-bold">{Math.round(currentTick)}</span> / {totalTicks}
+                    </div>
 
-                  {/* Inspector Toggle Button (Desktop & Tablet) */}
-                  {!responsive.isPhone && (!responsive.isTablet || responsive.orientation === 'landscape') && (
-                    <button
-                      onClick={() => setIsInspectorOpen(!isInspectorOpen)}
-                      className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                        isInspectorOpen
-                          ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]/50'
-                          : 'bg-[#2a2a2e] text-[#9a9aa2] hover:text-[#f0f0f2] border-[#3a3a40]'
-                      }`}
-                      title={isInspectorOpen ? 'Inspector パネルを隠す' : 'Inspector パネルを表示'}
-                    >
-                      <PanelRight className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
+                    {/* Inspector Toggle Button (Desktop & Tablet Landscape) */}
+                    {(!responsive.isTablet || responsive.orientation === 'landscape') && (
+                      <button
+                        onClick={() => setIsInspectorOpen(!isInspectorOpen)}
+                        className={`h-8 w-8 p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center shrink-0 ${
+                          isInspectorOpen
+                            ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]/50'
+                            : 'bg-[#2a2a2e] text-[#9a9aa2] hover:text-[#f0f0f2] border-[#3a3a40]'
+                        }`}
+                        title={isInspectorOpen ? 'Inspector パネルを隠す' : 'Inspector パネルを表示'}
+                        aria-label={isInspectorOpen ? 'Inspector パネルを隠す' : 'Inspector パネルを表示'}
+                      >
+                        <PanelRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Piano Roll Workspace Canvas */}
-              <div className="flex-1 flex overflow-hidden">
+              <div className="flex-1 flex min-h-0 overflow-hidden">
                 {/* Left Keybed Column */}
                 <div className="w-14 sm:w-20 bg-[#1f1f22] border-r border-[#3a3a40] flex flex-col shrink-0 select-none min-h-0">
                   <div className="h-8 border-b border-[#3a3a40] bg-[#18181a] text-[10px] text-[#9a9aa2] flex items-center justify-center font-mono shrink-0">
                     Key
                   </div>
-                  <div className="vose-keybed-scroll flex-1 min-h-0 overflow-y-auto flex flex-col" ref={keybedScrollRef}>
+                  <div
+                    className="vose-keybed-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
+                    ref={keybedScrollRef}
+                    onScroll={handleKeybedScroll}
+                  >
                       {Array.from({ length: 37 }).map((_, i) => {
                         const midiNum = 84 - i; // C6 (84) down to C3 (48)
                         const isBlack = isBlackKey(midiNum);
@@ -4445,10 +4699,12 @@ export default function App() {
                             }`}
                           >
                             <span>{getNoteName(midiNum)}</span>
-                            <span className="text-[9px] opacity-40 hidden sm:inline">{midiNum}</span>
+                            <span className="text-[9px] opacity-40 hidden sm:inline tabular-nums">{midiNum}</span>
                           </div>
                         );
                       })}
+                      {/* Matches horizontal scrollbar height in gridScrollRef so bottom row C3 stays aligned */}
+                      <div className="h-[8px] shrink-0 bg-[#18181a]" aria-hidden="true" />
                     </div>
                   </div>
 
@@ -4460,14 +4716,16 @@ export default function App() {
                       className="vose-timeline-ruler h-8 bg-[#1f1f22] border-b border-[#3a3a40] relative cursor-pointer overflow-x-auto overflow-y-hidden scrollbar-none flex items-center shrink-0 select-none"
                       onClick={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
-                        const clickX = e.clientX - rect.left;
-                        const pct = Math.max(0, Math.min(1, clickX / rect.width));
+                        const innerWidth = rulerInnerRef.current?.offsetWidth || e.currentTarget.scrollWidth || rect.width;
+                        const clickX = e.currentTarget.scrollLeft + (e.clientX - rect.left);
+                        const pct = Math.max(0, Math.min(1, clickX / innerWidth));
                         seekToTick(pct * totalTicks);
                       }}
                     >
-                      {/* Ruler measure markers */}
+                      {/* Ruler measure markers + aligned playhead inside same zoomed width container */}
                       <div
-                        className="absolute inset-0 flex h-full"
+                        ref={rulerInnerRef}
+                        className="relative flex h-full shrink-0"
                         style={{
                           width: `${Math.round(pianoRollZoomX * 100)}%`,
                           minWidth: '1000px',
@@ -4481,7 +4739,7 @@ export default function App() {
                             <div key={mIdx} className="vose-timeline-ruler-measure relative flex-1 border-r border-[#4a4a52]/90 flex items-center px-1 text-[10px] text-[#9a9aa2] font-mono">
                               {isMeasureVisible ? (
                                 <>
-                                  <span className="relative z-10 font-bold text-[#d5d5da] bg-[#1f1f22]/90 px-0.5 rounded-sm">{mIdx + 1}</span>
+                                  <span className="relative z-10 font-bold text-[#d5d5da] bg-[#1f1f22]/90 px-0.5 rounded-sm tabular-nums">{mIdx + 1}</span>
                                   <div className="absolute inset-y-0 left-1/4 border-l border-[#38383f]/80" />
                                   <div className="absolute inset-y-0 left-1/2 border-l border-[#38383f]/80" />
                                   <div className="absolute inset-y-0 left-3/4 border-l border-[#38383f]/80" />
@@ -4490,16 +4748,16 @@ export default function App() {
                             </div>
                           );
                         })}
-                      </div>
 
-                      {/* Ruler Playhead Handle */}
-                      <div
-                        ref={rulerPlayheadRef}
-                        className="vose-timeline-ruler-playhead absolute top-0 bottom-0 w-0.5 bg-[#ff453a] z-40 pointer-events-none"
-                        style={{ left: `${(currentTick / totalTicks) * 100 * pianoRollZoomX}%` }}
-                      >
-                        <div className="w-3 h-3 bg-[#ff453a] rounded-b -ml-[5px] shadow flex items-center justify-center">
-                          <div className="w-1 h-1 bg-white rounded-full" />
+                        {/* Ruler Playhead Handle (aligned 1:1 with gridPlayheadRef) */}
+                        <div
+                          ref={rulerPlayheadRef}
+                          className="vose-timeline-ruler-playhead absolute top-0 bottom-0 w-0.5 bg-[#ff453a] z-40 pointer-events-none"
+                          style={{ left: `${(currentTick / totalTicks) * 100}%` }}
+                        >
+                          <div className="w-3 h-3 bg-[#ff453a] rounded-b -ml-[5px] shadow flex items-center justify-center">
+                            <div className="w-1 h-1 bg-white rounded-full" />
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -4513,11 +4771,13 @@ export default function App() {
                       onTouchEnd={handlePianoRollTouchEnd}
                       className="vose-timeline-scroll flex-1 min-h-0 relative overflow-auto bg-[#18181a] touch-grid no-scroll-chain"
                       onClick={(e) => {
-                        // Check if click was on grid background (not on a note)
-                        if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('border-r')) {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const clickX = e.clientX - rect.left;
-                          const pct = Math.max(0, Math.min(1, clickX / rect.width));
+                        if (e.target === e.currentTarget || e.target === gridRef.current) {
+                          const gridRect = gridRef.current?.getBoundingClientRect();
+                          const totalW = gridRect?.width || e.currentTarget.scrollWidth || e.currentTarget.getBoundingClientRect().width;
+                          const clickX = gridRect
+                            ? e.clientX - gridRect.left
+                            : e.currentTarget.scrollLeft + (e.clientX - e.currentTarget.getBoundingClientRect().left);
+                          const pct = Math.max(0, Math.min(1, clickX / totalW));
                           seekToTick(pct * totalTicks);
                         }
                       }}
@@ -4570,6 +4830,24 @@ export default function App() {
                           }}
                         >
                           <div className="w-3 h-3 bg-[#ff453a] rounded-full -ml-[5px] -mt-1 shadow-[0_0_5px_rgba(255,69,58,0.55)] border border-[#ffb3ad]" />
+                        </div>
+
+                        {/* Horizontal pitch lanes matching keybed */}
+                        <div className="absolute inset-0 pointer-events-none z-0 flex flex-col" aria-hidden="true">
+                          {Array.from({ length: 37 }).map((_, i) => {
+                            const midiNum = 84 - i;
+                            const isBlack = isBlackKey(midiNum);
+                            const isOctaveC = midiNum % 12 === 0;
+                            return (
+                              <div
+                                key={midiNum}
+                                style={{ height: `${pianoRollRowHeight}px` }}
+                                className={`w-full shrink-0 border-b ${
+                                  isOctaveC ? 'border-[#3a3a40]/90' : 'border-[#242429]/80'
+                                } ${isBlack ? 'bg-[#131316]/75' : 'bg-transparent'}`}
+                              />
+                            );
+                          })}
                         </div>
 
                         {/* Grid lines background */}
@@ -4986,18 +5264,18 @@ shadow border gpu-accelerated group select-none touch-none ${
           )}
 
           {activeTab === 'voicebanks' && (
-            <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-[#18181a]">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0 bg-[#18181a]">
               {/* Header & Metric Banner */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-[#3a3a40] pb-5 gap-4">
-                <div>
-                  <div className="flex items-center space-x-3">
-                    <div className="p-2.5 rounded-xl bg-[#86efac] text-[#0f1f17] shadow-lg shadow-[#86efac]/20">
+                <div className="min-w-0">
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="p-2.5 rounded-xl bg-[#86efac] text-[#0f1f17] shadow-lg shadow-[#86efac]/20 shrink-0">
                       <Library className="w-6 h-6" />
                     </div>
-                    <div>
-                      <h2 className="text-xl font-bold text-[#f0f0f2] tracking-wide flex items-center space-x-2">
+                    <div className="min-w-0">
+                      <h2 className="text-lg sm:text-xl font-bold text-[#f0f0f2] tracking-wide flex flex-wrap items-center gap-2">
                         <span>UTAU 音源ライブラリ・マネージャー</span>
-                        <span className="text-xs font-mono font-normal px-2.5 py-0.5 rounded-full bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40">
+                        <span className="text-xs font-mono font-normal px-2.5 py-0.5 rounded-full bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40 whitespace-nowrap">
                           {customVoicebanks.length} 個の音源が利用可能
                         </span>
                       </h2>
@@ -5166,18 +5444,18 @@ shadow border gpu-accelerated group select-none touch-none ${
                           }`}
                         >
                           <div>
-                            <div className="flex items-start justify-between">
-                              <div className="flex items-center space-x-3">
+                            <div className="flex items-start justify-between gap-2 min-w-0">
+                              <div className="flex items-center space-x-3 min-w-0 flex-1">
                                 <div className="w-10 h-10 rounded-lg bg-[#34c759] flex items-center justify-center font-bold text-white shadow shrink-0">
                                   {vb.hasVcv ? 'VCV' : 'CV'}
                                 </div>
-                                <div className="overflow-hidden">
+                                <div className="min-w-0 flex-1 overflow-hidden">
                                   <h4 className="font-bold text-[#f0f0f2] text-sm truncate" title={vb.name}>
                                     {vb.name}
                                   </h4>
                                   <p className="text-[11px] text-[#34c759] flex items-center space-x-1">
-                                    <CheckCircle2 className="w-3 h-3" />
-                                    <span>インストール済み (解凍完了)</span>
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                    <span className="truncate">インストール済み (解凍完了)</span>
                                   </p>
                                 </div>
                               </div>
@@ -5258,7 +5536,7 @@ shadow border gpu-accelerated group select-none touch-none ${
           )}
 
           {activeTab === 'oto' && (
-            <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-[#18181a]">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0 bg-[#18181a]">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#3a3a40] pb-4 gap-4">
                 <div>
                   <h2 className="text-lg font-bold text-[#f0f0f2] flex items-center space-x-2">
@@ -5287,7 +5565,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                       </button>
                     </div>
                   ) : (
-                    <label className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-3.5 py-2 rounded-lg cursor-pointer transition shadow-md shadow-[#86efac]/30">
+                    <label className="flex items-center space-x-1.5 text-xs bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-semibold px-3.5 py-2 rounded-lg cursor-pointer transition shadow-md shadow-[#86efac]/30 whitespace-nowrap">
                       <Upload className="w-4 h-4" />
                       <span>UTAU音源(.zip) アップロード</span>
                       <input ref={fileInputRef2} type="file" accept=".zip" onChange={handleVoicebankZipUpload} className="hidden" />
@@ -5298,19 +5576,19 @@ shadow border gpu-accelerated group select-none touch-none ${
 
               {/* Voicebank Info Summary Header */}
               <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-4 flex flex-col space-y-4 shadow-lg">
-                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div className="flex items-center space-x-3">
-                    <div className="p-3 bg-[#86efac]/15 rounded-lg border border-[#86efac]/30 text-[#86efac] relative">
+                <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                  <div className="flex items-center space-x-3 min-w-0 w-full lg:w-auto">
+                    <div className="p-3 bg-[#86efac]/15 rounded-lg border border-[#86efac]/30 text-[#86efac] relative shrink-0">
                       <AudioWaveform className="w-6 h-6" />
                       <span className="absolute -top-1 -right-1 w-3 h-3 bg-[#34c759] rounded-full border-2 border-[#1f1f22] animate-pulse" />
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs text-[#9a9aa2] font-medium">選択中音源:</span>
                         <select
                           value={selectedVoicebank}
                           onChange={(e) => setSelectedVoicebank(e.target.value)}
-                          className="bg-[#18181a] border border-[#3a3a40] text-[#86efac] font-bold rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-[#86efac] shadow-inner"
+                          className="max-w-full bg-[#18181a] border border-[#3a3a40] text-[#86efac] font-bold rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-[#86efac] shadow-inner"
                         >
                           <option value="" disabled>音源を選択...</option>
                           {customVoicebanks.map((vb) => (
@@ -5320,7 +5598,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                           ))}
                         </select>
 
-                        <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[#34c759]/15 text-[#34c759] border border-[#34c759]/40 flex items-center space-x-1">
+                        <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[#34c759]/15 text-[#34c759] border border-[#34c759]/40 flex items-center space-x-1 whitespace-nowrap">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>アクティブ音源 (準備完了)</span>
                         </span>
@@ -5347,11 +5625,11 @@ shadow border gpu-accelerated group select-none touch-none ${
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                  <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto">
                     {/* Live WAV Sample Test buttons */}
                     {customVoicebanks.some((v) => v.name === selectedVoicebank) && (
-                      <div className="flex items-center space-x-1.5 bg-[#18181a] p-1.5 rounded-lg border border-[#3a3a40]">
-                        <span className="text-[10px] text-[#86efac] font-bold px-1">生WAVテスト試聴:</span>
+                      <div className="flex flex-wrap items-center gap-1.5 bg-[#18181a] p-1.5 rounded-lg border border-[#3a3a40]">
+                        <span className="text-[10px] text-[#86efac] font-bold px-1 whitespace-nowrap">生WAVテスト試聴:</span>
                         {['あ', 'い', 'う', 'え', 'お'].map((vowel) => (
                           <button
                             key={vowel}
@@ -5371,7 +5649,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                         placeholder="エイリアス検索 (例: あ, a い, - か)..."
                         value={selectedAliasSearch}
                         onChange={(e) => setSelectedAliasSearch(e.target.value)}
-                        className="bg-[#18181a] border border-[#3a3a40] rounded-lg px-3 py-1.5 text-[#f0f0f2] placeholder-[#9a9aa2] w-52 focus:outline-none focus:border-[#86efac]"
+                        className="bg-[#18181a] border border-[#3a3a40] rounded-lg px-3 py-1.5 text-[#f0f0f2] placeholder-[#9a9aa2] w-full sm:w-52 focus:outline-none focus:border-[#86efac]"
                       />
                     </div>
                   </div>
@@ -5503,19 +5781,17 @@ shadow border gpu-accelerated group select-none touch-none ${
                       VSE-vocal の音源エンジン (VCV Resolver & World Synthesizer) による合成タイミング視覚化
                     </p>
 
-                    <div className="h-40 bg-[#18181a] border border-[#3a3a40] rounded-lg relative overflow-hidden flex items-center justify-center p-4">
+                    <div className="h-40 bg-[#18181a] border border-[#3a3a40] rounded-lg relative overflow-hidden flex flex-col justify-between p-3 sm:p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+                        <span className="text-[#ff453a]">Preutterance: {otoPreutterance}ms</span>
+                        <span className="text-[#ff9f0a]">Overlap: {otoOverlap}ms</span>
+                      </div>
                       {/* Envelope SVG lines */}
-                      <svg className="w-full h-full text-[#86efac] stroke-current fill-none stroke-2" viewBox="0 0 300 100">
+                      <svg className="w-full flex-1 text-[#86efac] stroke-current fill-none stroke-2" viewBox="0 0 300 100" preserveAspectRatio="none">
                         <path d="M 10 90 L 40 20 L 120 20 L 260 90" />
                         <line x1="40" y1="0" x2="40" y2="100" className="stroke-[#ff453a] stroke-1 stroke-dasharray-2" />
                         <line x1="80" y1="0" x2="80" y2="100" className="stroke-[#ff9f0a] stroke-1 stroke-dasharray-2" />
                       </svg>
-                      <div className="absolute top-2 left-2 text-[10px] text-[#ff453a] font-mono">
-                        Preutterance: {otoPreutterance}ms
-                      </div>
-                      <div className="absolute top-2 left-28 text-[10px] text-[#ff9f0a] font-mono">
-                        Overlap: {otoOverlap}ms
-                      </div>
                     </div>
                   </div>
 
@@ -5590,8 +5866,10 @@ shadow border gpu-accelerated group select-none touch-none ${
                                 selectedOtoEntry?.alias === entry.alias ? 'bg-[#86efac]/15 text-[#86efac]' : ''
                               }`}
                             >
-                              <td className="py-2 px-3 font-bold text-[#86efac] flex items-center space-x-1.5">
-                                <span>{entry.alias}</span>
+                              <td className="py-2 px-3 font-bold text-[#86efac] whitespace-nowrap">
+                                <div className="flex items-center space-x-1.5">
+                                  <span>{entry.alias}</span>
+                                </div>
                               </td>
                               <td className="py-2 px-3 text-[#9a9aa2]">{entry.filename}</td>
                               <td className="py-2 px-3">
@@ -5647,11 +5925,11 @@ shadow border gpu-accelerated group select-none touch-none ${
           )}
 
           {activeTab === 'tests' && (
-            <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-[#18181a]">
-              <div className="flex items-center justify-between border-b border-[#3a3a40] pb-4">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0 bg-[#18181a]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#3a3a40] pb-4 gap-4">
                 <div>
                   <h2 className="text-lg font-bold text-[#f0f0f2] flex items-center space-x-2">
-                    <Cpu className="w-5 h-5 text-[#86efac]" />
+                    <Cpu className="w-5 h-5 text-[#86efac] shrink-0" />
                     <span>システム統合テスト & コード評価 (System Verification)</span>
                   </h2>
                   <p className="text-xs text-[#9a9aa2] mt-1">Pythonバックエンド、USTパーサー、 timelineモジュールの動作検証</p>
@@ -5660,7 +5938,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 <button
                   onClick={handleRunTests}
                   disabled={isRunningTests}
-                  className="flex items-center space-x-2 bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] text-xs font-semibold px-4 py-2 rounded-lg transition shadow-md disabled:opacity-40 disabled:cursor-wait cursor-pointer"
+                  className="flex items-center space-x-2 bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] text-xs font-semibold px-4 py-2 rounded-lg transition shadow-md disabled:opacity-40 disabled:cursor-wait cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
                 >
                   <RefreshCw className={`w-4 h-4 ${isRunningTests ? 'animate-spin' : ''}`} />
                   <span>{isRunningTests ? 'テスト実行中...' : 'テスト実行 (python -m unittest)'}</span>
@@ -5703,7 +5981,7 @@ shadow border gpu-accelerated group select-none touch-none ${
           )}
 
           {activeTab === 'desktop' && (
-            <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-[#18181a]">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0 bg-[#18181a]">
               <div className="border-b border-[#3a3a40] pb-4">
                 <h2 className="text-lg font-bold text-[#f0f0f2] flex items-center space-x-2">
                   <Monitor className="w-5 h-5 text-[#34c759]" />
@@ -5745,7 +6023,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                   <p className="text-xs text-[#9a9aa2]">
                     デスクトップ環境 (Windows / Mac / Linux) でネイティブ PySide6 GUI アプリケーションを直接起動する場合:
                   </p>
-                  <pre className="bg-[#18181a] p-3 rounded-lg text-xs font-mono text-[#86efac] border border-[#3a3a40]">
+                  <pre className="bg-[#18181a] p-3 rounded-lg text-xs font-mono text-[#86efac] border border-[#3a3a40] overflow-x-auto">
                     python3 main.py
                   </pre>
                   <p className="text-xs text-[#9a9aa2]">
@@ -5760,7 +6038,7 @@ shadow border gpu-accelerated group select-none touch-none ${
 
       {/* Floating Toast Notification Popup */}
       {toast && (
-        <div className="fixed bottom-20 lg:bottom-5 right-3 sm:right-5 z-[70] max-w-sm w-[min(92vw,24rem)] animate-in slide-in-from-bottom-4 duration-200" role="status" aria-live="polite" aria-atomic="true">
+        <div className={`fixed ${!responsive.isDesktop ? 'bottom-20' : 'bottom-5'} right-3 sm:right-5 z-[70] max-w-sm w-[min(92vw,24rem)] animate-in slide-in-from-bottom-4 duration-200`} role="status" aria-live="polite" aria-atomic="true">
           <div
             className={`p-4 rounded-xl border shadow-2xl backdrop-blur-md flex flex-col space-y-2 ${
               toast.type === 'success'

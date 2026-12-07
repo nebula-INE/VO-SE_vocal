@@ -161,7 +161,7 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
   return (
     <div className="bg-[var(--vose-bg-panel)] border-b border-[var(--vose-border)] flex flex-col shrink-0 select-none transition-all">
       {/* Panel Header */}
-      <div className="h-10 px-3 bg-[var(--vose-bg-base)] border-b border-[var(--vose-border)] flex items-center justify-between gap-2">
+      <div className="min-h-10 px-2.5 sm:px-3 py-1 bg-[var(--vose-bg-base)] border-b border-[var(--vose-border)] flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center space-x-2">
           {onToggleCollapse && (
             <button
@@ -174,43 +174,43 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
               {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
           )}
-          <Layers className="w-4 h-4 text-[#86efac]" />
-          <span className="font-semibold text-xs text-[var(--vose-text-primary)]">Track List</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40">
+          <Layers className="w-4 h-4 text-[#86efac] shrink-0" />
+          <span className="font-semibold text-xs text-[var(--vose-text-primary)] whitespace-nowrap">Track List</span>
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40 tabular-nums shrink-0">
             {tracks.length}
           </span>
           {isCollapsed && currentTrack && (
-            <span className="text-xs text-[var(--vose-text-secondary)] truncate max-w-[120px] font-medium ml-1">
+            <span className="text-xs text-[var(--vose-text-secondary)] truncate max-w-[120px] sm:max-w-[180px] font-medium ml-1">
               Active: <span className="text-[#86efac] font-bold">{currentTrack.name}</span>
             </span>
           )}
         </div>
 
-        <div className="hidden sm:flex items-center space-x-1.5 sm:space-x-2">
+        <div className="flex items-center space-x-1.5 sm:space-x-2 overflow-x-auto max-w-full py-0.5 shrink-0">
           {/* Ghost Notes Toggle */}
           <button
             onClick={() => setShowGhostNotes(!showGhostNotes)}
-            className={`text-[11px] px-2 py-1 rounded-md transition flex items-center space-x-1 border ${
+            className={`text-[11px] px-2 py-1 rounded-md transition flex items-center space-x-1 border whitespace-nowrap shrink-0 ${
               showGhostNotes
                 ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]/60'
                 : 'bg-[var(--vose-bg-elevated)] text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] border-[var(--vose-border)]'
             }`}
             title="ピアノロール上に別トラックのノート・ピッチを透かし(ゴースト)表示"
           >
-            {showGhostNotes ? <Eye className="w-3.5 h-3.5 text-[#86efac]" /> : <EyeOff className="w-3.5 h-3.5 text-[#7d7d86]" />}
-            <span className="hidden sm:inline">Ghost</span>
+            {showGhostNotes ? <Eye className="w-3.5 h-3.5 text-[#86efac] shrink-0" /> : <EyeOff className="w-3.5 h-3.5 text-[#7d7d86] shrink-0" />}
+            <span>Ghost</span>
           </button>
 
-          <div className="h-4 w-px bg-[#303034] hidden sm:block" />
+          <div className="h-4 w-px bg-[#303034] hidden sm:block shrink-0" />
 
           {/* Import UST/Project into Track */}
           {onImportProject && (
             <button
               onClick={onImportProject}
-              className="text-[11px] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[#86efac] hover:text-[#a7f3d0] font-medium px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[var(--vose-border)]"
+              className="text-[11px] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[#86efac] hover:text-[#a7f3d0] font-medium px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[var(--vose-border)] whitespace-nowrap shrink-0"
               title="UST / VSQX / SVP / MIDI ファイルを選択して読み込み"
             >
-              <Upload className="w-3.5 h-3.5 text-[#86efac]" />
+              <Upload className="w-3.5 h-3.5 text-[#86efac] shrink-0" />
               <span className="hidden md:inline">UST/MIDI読込</span>
             </button>
           )}
@@ -218,26 +218,26 @@ export const MultiTrackPanel: React.FC<MultiTrackPanelProps> = ({
           {/* Add Vocal Track */}
           <button
             onClick={() => onAddTrack('vocal')}
-            className="text-[11px] bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] font-semibold px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[#86efac] shadow-sm cursor-pointer"
+            className="text-[11px] bg-[#86efac] hover:bg-[#6ee7b7] active:bg-[#4ade80] text-[#0f1f17] font-semibold px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[#86efac] shadow-sm cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>+ Vocal</span>
           </button>
 
           {/* Add Audio Track */}
           <button
             onClick={() => onAddTrack('wave')}
-            className="text-[11px] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] font-medium px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[var(--vose-border)] cursor-pointer"
+            className="text-[11px] bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] text-[var(--vose-text-primary)] font-medium px-2 py-1 rounded-md transition flex items-center space-x-1 border border-[var(--vose-border)] cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Music className="w-3.5 h-3.5 text-[#bf5af2]" />
-            <span className="hidden sm:inline">+ WAV</span>
+            <Music className="w-3.5 h-3.5 text-[#bf5af2] shrink-0" />
+            <span>+ WAV</span>
           </button>
         </div>
       </div>
 
       {/* Track List Strip (Hidden when collapsed) */}
       {!isCollapsed && (
-      <div className="vose-track-strip px-1.5 py-1.5 sm:p-2 flex gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none">
+      <div className="vose-track-strip px-1.5 py-1.5 sm:p-2 flex gap-1.5 sm:gap-2 overflow-x-auto">
         {tracks.map((t, idx) => {
           const isSelected = t.id === currentTrackId;
           const trackColor = t.color || TRACK_COLORS[idx % TRACK_COLORS.length];

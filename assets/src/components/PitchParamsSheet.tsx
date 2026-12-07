@@ -46,18 +46,18 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
     <div className="space-y-4 text-xs">
       {/* Global View Options */}
       {onToggleGhostNotes && (
-        <div className="p-3 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-xl flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <Eye className="w-4 h-4 text-[#86efac]" />
-            <div>
-              <span className="font-bold text-[var(--vose-text-primary)]">他トラック透視 (Ghost Notes)</span>
+        <div className="p-3 bg-[var(--vose-bg-base)] border border-[var(--vose-border)] rounded-xl flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 min-w-0 flex-1">
+            <Eye className="w-4 h-4 text-[#86efac] shrink-0" />
+            <div className="min-w-0">
+              <span className="font-bold text-[var(--vose-text-primary)] block truncate">他トラック透視 (Ghost Notes)</span>
               <span className="text-[10px] text-[var(--vose-text-secondary)] block">別トラックの音高・ピッチカーブを背景に半透明表示</span>
             </div>
           </div>
 
           <button
             onClick={onToggleGhostNotes}
-            className={`min-w-[44px] h-9 px-3 rounded-lg font-medium transition cursor-pointer border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)] ${
+            className={`min-w-[44px] h-9 px-3 rounded-lg font-medium transition cursor-pointer shrink-0 border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-base)] ${
               showGhostNotes
                 ? 'bg-[#86efac]/20 text-[#86efac] border-[#86efac]'
                 : 'bg-[var(--vose-bg-elevated)] text-[var(--vose-text-secondary)] border-[var(--vose-border)] hover:text-[var(--vose-text-primary)]'
@@ -71,10 +71,10 @@ export const PitchParamsSheet: React.FC<PitchParamsSheetProps> = ({
       {/* Selected Note Pitch Details */}
       {selectedNote ? (
         <div className="space-y-3">
-          <div className="flex items-center justify-between border-b border-[var(--vose-border)] pb-2">
-            <h4 className="font-bold text-[var(--vose-text-primary)] flex items-center space-x-1.5">
-              <AudioWaveform className="w-4 h-4 text-[#86efac]" />
-              <span>選択中ノートのピッチベンド: {getNoteName(selectedNote.noteNum)} ({selectedNote.lyric})</span>
+          <div className="flex items-center justify-between border-b border-[var(--vose-border)] pb-2 min-w-0">
+            <h4 className="font-bold text-[var(--vose-text-primary)] flex items-center space-x-1.5 min-w-0">
+              <AudioWaveform className="w-4 h-4 text-[#86efac] shrink-0" />
+              <span className="truncate">選択中ノートのピッチベンド: {getNoteName(selectedNote.noteNum)} ({selectedNote.lyric})</span>
             </h4>
           </div>
 

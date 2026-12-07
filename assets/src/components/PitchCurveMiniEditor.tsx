@@ -547,9 +547,9 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
   return (
     <div className="space-y-2">
       {/* ズーム＆表示制御ツールバー */}
-      <div className="flex items-center justify-between bg-[#18181a] border border-[#3a3a40] rounded px-2 py-1 text-[10px]">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 bg-[#18181a] border border-[#3a3a40] rounded px-2 py-1.5 text-[10px]">
         {/* 時間軸ズーム (横) */}
-        <div className="flex items-center space-x-1">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={handleZoomOut}
@@ -559,13 +559,13 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
           >
             <ZoomOut className="w-3 h-3" />
           </button>
-          <span className="font-mono text-[#86efac] font-bold min-w-[34px] text-center">
+          <span className="font-mono text-[#86efac] font-bold min-w-[34px] text-center tabular-nums">
             {Math.round(zoomX * 100)}%
           </span>
           <button
             type="button"
             onClick={handleZoomIn}
-            disabled={zoomX >= 3.5}
+            disabled={zoomX >= 4.0}
             className="p-1 rounded bg-[#2a2a2e] hover:bg-[#34343a] text-[#d5d5da] border border-[#3a3a40] disabled:opacity-40 disabled:cursor-not-allowed"
             title="時間軸を拡大"
           >
@@ -574,7 +574,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
         </div>
 
         {/* 縦軸レンジ選択 */}
-        <div className="flex items-center space-x-1">
+        <div className="flex items-center gap-1 shrink-0">
           <span className="text-[#9a9aa2]">レンジ:</span>
           <select
             value={semitoneRange}
@@ -590,11 +590,11 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
         </div>
 
         {/* リセット・追加 & モーダル拡大 */}
-        <div className="flex items-center space-x-1">
+        <div className="flex items-center gap-1 shrink-0 ml-auto">
           <button
             type="button"
             onClick={handleAddNodeFromToolbar}
-            className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-[#86efac]/20 border border-[#86efac]/60 text-[#86efac] hover:bg-[#86efac]/30 active:scale-95 transition"
+            className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-[#86efac]/20 border border-[#86efac]/60 text-[#86efac] hover:bg-[#86efac]/30 active:scale-95 transition whitespace-nowrap"
             title="ノードを追加"
           >
             <Plus className="w-3 h-3 stroke-[3]" />
@@ -650,7 +650,7 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
       </div>
 
       {/* タップ補助・高さ切替・ワンタップ削除操作エリア */}
-      <div className="flex items-center justify-between text-[10px] text-[#9a9aa2]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#9a9aa2]">
         <button
           type="button"
           onClick={() => setIsExpandedHeight(!isExpandedHeight)}
@@ -676,31 +676,36 @@ export default function PitchCurveMiniEditor(props: PitchCurveMiniEditorProps) {
 
       {/* 全画面/大画面モーダル拡大表示 */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-4 max-w-lg w-full space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#303034] pb-2">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-4 max-w-lg w-full max-h-[90dvh] flex flex-col gap-3 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[#303034] pb-2 shrink-0">
               <h3 className="text-xs font-bold text-[#f0f0f2] flex items-center space-x-1.5">
-                <Maximize2 className="w-4 h-4 text-[#86efac]" />
+                <Maximize2 className="w-4 h-4 text-[#86efac] shrink-0" />
                 <span>ピッチカーブ高精度拡大編集</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
                 className="text-[#9a9aa2] hover:text-[#f0f0f2] p-1 rounded bg-[#2a2a2e] border border-[#3a3a40]"
+                aria-label="閉じる"
               >
                 ✕
               </button>
             </div>
 
-            <p className="text-[11px] text-[#9a9aa2]">
-              画面全体でノード（制御点）をタップ・ドラッグして微調整できます。
-            </p>
+            <div className="overflow-y-auto flex-1 space-y-3 min-h-0">
+              <p className="text-[11px] text-[#9a9aa2]">
+                画面全体でノード（制御点）をタップ・ドラッグして微調整できます。
+              </p>
 
-            <div className="flex justify-center bg-[#18181a] p-2 rounded-lg border border-[#3a3a40]">
-              {renderCanvasContent(true)}
+              <div className="bg-[#18181a] p-2 rounded-lg border border-[#3a3a40] overflow-x-auto">
+                <div className="mx-auto w-fit">
+                  {renderCanvasContent(true)}
+                </div>
+              </div>
             </div>
 
-            <div className="flex justify-end space-x-2 pt-2 border-t border-[#303034]">
+            <div className="flex justify-end space-x-2 pt-2 border-t border-[#303034] shrink-0">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}

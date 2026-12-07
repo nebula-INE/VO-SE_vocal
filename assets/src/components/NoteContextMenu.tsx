@@ -47,12 +47,13 @@ export const NoteContextMenu: React.FC<NoteContextMenuProps> = ({
   }, [onClose]);
 
   // Clamp within window bounds
-  const clampedX = Math.max(10, Math.min(window.innerWidth - 180, x));
-  const clampedY = Math.max(10, Math.min(window.innerHeight - 200, y));
+  const clampedX = Math.max(8, Math.min(window.innerWidth - 190, x));
+  const clampedY = Math.max(8, Math.min(window.innerHeight - 220, y));
 
   return (
     <div className="fixed inset-0 z-50 select-none" role="presentation" onClick={onClose}>
       <div
+        ref={menuRef}
         className="absolute bg-[#1f1f22] border border-[#3a3a40] rounded-xl shadow-2xl p-1.5 min-w-[170px] z-50 text-xs text-[#f0f0f2] animate-in fade-in zoom-in-95 duration-100 space-y-1"
         style={{ left: `${clampedX}px`, top: `${clampedY}px` }}
         onClick={(e) => e.stopPropagation()}

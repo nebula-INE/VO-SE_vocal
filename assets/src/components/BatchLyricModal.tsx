@@ -132,12 +132,12 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
 
           {/* Input Area */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[#f0f0f2] font-bold flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+              <label className="text-[#f0f0f2] font-bold flex flex-wrap items-center gap-1">
                 <span>歌詞テキストを入力:</span>
                 <span className="text-[#9a9aa2] font-normal">(ひらがな・空白区切り・改行など)</span>
               </label>
-              <span className="text-[#86efac] font-mono text-[11px]">
+              <span className="text-[#86efac] font-mono text-[11px] tabular-nums">
                 {parsedTokens.length} 文字 / {sortedNotes.length} ノート
               </span>
             </div>
@@ -152,7 +152,7 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
           </div>
 
           {/* Options Grid */}
-          <div className="grid grid-cols-2 gap-3 bg-[#18181a] p-3 rounded-lg border border-[#303034]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#18181a] p-3 rounded-lg border border-[#303034]">
             <div>
               <label className="text-[#9a9aa2] font-medium block mb-1">区切り方法:</label>
               <select
@@ -228,13 +228,13 @@ export const BatchLyricModal: React.FC<BatchLyricModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-[#18181a] border-t border-[#303034] flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 bg-[#18181a] border-t border-[#303034] flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] text-[#9a9aa2]">
             {parsedTokens.length > 0
               ? `${Math.min(parsedTokens.length, sortedNotes.length)} 音符の歌詞を更新します`
               : '歌詞を入力してください'}
           </span>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 ml-auto">
             <button
               type="button"
               onClick={onClose}
