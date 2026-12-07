@@ -236,13 +236,40 @@ struct EmbeddedVoice {
 //   キャッシュストアより前に定義する。
 // ============================================================
 struct AnalysisCache {
+    // Continuous contour used by CheapTrick/D4C and retained for legacy analysis paths.
     std::vector<double> f0;
+    // Observed Harvest/StoneMask contour. Unvoiced and invalid frames remain zero.
+    std::vector<double> measured_f0;
+    // Robust source-pitch reference, computed once per analysis-cache entry.
+    double              median_measured_f0 = 0.0;
     std::vector<double> time;
     int                 length    = 0;
     std::vector<double> flat_spec;
     std::vector<double> flat_ap;
     int                 spec_bins = 0;
 };
+
+// Estimate the reference pitch from actual voiced observations, not from the
+// interpolated contour. The median resists brief octave errors and consonant
+// transitions better than the previous all-frame arithmetic mean.
+static double estimate_median_voiced_f0(const std::vector<double>& measured_f0)
+{
+    std::vector<double> voiced;
+    voiced.reserve(measured_f0.size());
+    for (double f0 : measured_f0) {
+        if (std::isfinite(f0) && f0 > 50.0 && f0 < 800.0)
+            voiced.push_back(f0);
+    }
+    if (voiced.empty()) return 220.0;
+
+    const size_t mid = voiced.size() / 2;
+    std::nth_element(voiced.begin(), voiced.begin() + mid, voiced.end());
+    const double upper = voiced[mid];
+    if (voiced.size() % 2 != 0) return upper;
+
+    const double lower = *std::max_element(voiced.begin(), voiced.begin() + mid);
+    return 0.5 * (lower + upper);
+}
 
 // ============================================================
 // ByteBoundedLru — メモリ容量(バイト)上限付き LRU キャッシュ
@@ -269,7 +296,7 @@ static size_t lru_value_bytes(const EmbeddedVoice& v) {
 }
 static size_t lru_value_bytes(const AnalysisCache& c) {
     return sizeof(AnalysisCache) +
-           (c.f0.capacity() + c.time.capacity() +
+           (c.f0.capacity() + c.measured_f0.capacity() + c.time.capacity() +
             c.flat_spec.capacity() + c.flat_ap.capacity()) * sizeof(double);
 }
 
@@ -806,10 +833,12 @@ static void save_cache(const std::string& cache_path, const AnalysisCache& cache
     header.magic     = 0x45534F56;
     header.length    = cache.length;
     header.spec_bins = cache.spec_bins;
+    header.version   = 2;
 
-    ok &= (fwrite(&header,             sizeof(header),  1,            fp) == 1);
-    ok &= (fwrite(cache.f0.data(),     sizeof(double),  cache.length, fp) == static_cast<size_t>(cache.length));
-    ok &= (fwrite(cache.time.data(),   sizeof(double),  cache.length, fp) == static_cast<size_t>(cache.length));
+    ok &= (fwrite(&header,                 sizeof(header),  1,            fp) == 1);
+    ok &= (fwrite(cache.f0.data(),         sizeof(double),  cache.length, fp) == static_cast<size_t>(cache.length));
+    ok &= (fwrite(cache.measured_f0.data(),sizeof(double),  cache.length, fp) == static_cast<size_t>(cache.length));
+    ok &= (fwrite(cache.time.data(),       sizeof(double),  cache.length, fp) == static_cast<size_t>(cache.length));
     const size_t sc = static_cast<size_t>(cache.length) * cache.spec_bins;
     ok &= (fwrite(cache.flat_spec.data(), sizeof(double), sc, fp) == sc);
     ok &= (fwrite(cache.flat_ap.data(),   sizeof(double), sc, fp) == sc);
@@ -845,8 +874,9 @@ static std::shared_ptr<AnalysisCache> load_cache(const std::string& path,
     VoseCacheHeader header{};
     if (!ifs.read(reinterpret_cast<char*>(&header), sizeof(header))) return nullptr;
 
-    // マジック検証
-    if (header.magic != 0x45534F56) return nullptr;
+    // マジックと形式バージョンを検証する。v1 には measured_f0 がないため
+    // 読み込まず再解析し、v2 の完全なキャッシュだけを利用する。
+    if (header.magic != 0x45534F56 || header.version != 2) return nullptr;
 
     // サニティチェック: 長さ・spec_bins が異常値ならキャッシュ破棄（OOM防止）
     if (header.length <= 0 || header.length > 1'000'000) return nullptr;
@@ -864,8 +894,9 @@ static std::shared_ptr<AnalysisCache> load_cache(const std::string& path,
     cache->spec_bins = header.spec_bins;
     
     // メモリ確保
-    cache->f0  .resize(cache->length);
-    cache->time.resize(cache->length);
+    cache->f0         .resize(cache->length);
+    cache->measured_f0.resize(cache->length);
+    cache->time       .resize(cache->length);
     const size_t sc = static_cast<size_t>(cache->length) * cache->spec_bins;
     cache->flat_spec.resize(sc);
     cache->flat_ap  .resize(sc);
@@ -878,14 +909,16 @@ static std::shared_ptr<AnalysisCache> load_cache(const std::string& path,
 
     // 【最適化】sizeof(double) をコンテナの要素型（sizeof(cache->...[0])）に書き換え、
     // 将来的に float 等に型変更してもバグが出ないよう安全性を担保。
-    if (!read_check(cache->f0.data(),        sizeof(cache->f0[0]) * cache->length))  return nullptr;
-    if (!read_check(cache->time.data(),      sizeof(cache->time[0]) * cache->length)) return nullptr;
+    if (!read_check(cache->f0.data(),         sizeof(cache->f0[0]) * cache->length))         return nullptr;
+    if (!read_check(cache->measured_f0.data(),sizeof(cache->measured_f0[0]) * cache->length)) return nullptr;
+    if (!read_check(cache->time.data(),       sizeof(cache->time[0]) * cache->length))        return nullptr;
     if (!read_check(cache->flat_spec.data(), sizeof(cache->flat_spec[0]) * sc))      return nullptr;
     if (!read_check(cache->flat_ap.data(),   sizeof(cache->flat_ap[0]) * sc))        return nullptr;
 
     // ストリームが正確に末尾に達しているか確認（余剰バイトがある = ファイル破損とみなす）
     if (ifs.peek() != std::ifstream::traits_type::eof()) return nullptr;
 
+    cache->median_measured_f0 = estimate_median_voiced_f0(cache->measured_f0);
     return cache;
 }
 // ============================================================
@@ -906,7 +939,7 @@ build_analysis_cache(const EmbeddedVoice& ev, int fft_size, int spec_bins)
 
     const int wav_len     = static_cast<int>(ev.waveform.size());
     const int harvest_len = GetSamplesForHarvest(ev.fs, wav_len, kFramePeriod);
-    cache->f0.resize(harvest_len);
+    cache->measured_f0.resize(harvest_len);
     cache->time.resize(harvest_len);
     cache->length = harvest_len;
 
@@ -914,21 +947,27 @@ build_analysis_cache(const EmbeddedVoice& ev, int fft_size, int spec_bins)
     Harvest(ev.waveform.data(), wav_len, ev.fs, &opt,
             cache->time.data(), raw_f0.data());
 
-    // StoneMask による瞬時周波数ベースの高精度 F0 精緻化
+    // StoneMask による瞬時周波数ベースの高精度 F0 精緻化。
+    // この配列は実測結果として保持し、無声フレームや無効値を補間で埋めない。
     StoneMask(ev.waveform.data(), wav_len, ev.fs,
-              cache->time.data(), raw_f0.data(), harvest_len, cache->f0.data());
-
-    // 孤立した1フレームの一時的なピッチドロップアウト（F0==0）を救済
-    for (int i = 1; i + 1 < harvest_len; ++i) {
-        if (cache->f0[i] == 0.0 && cache->f0[i - 1] > 0.0 && cache->f0[i + 1] > 0.0) {
-            cache->f0[i] = 0.5 * (cache->f0[i - 1] + cache->f0[i + 1]);
-        }
+              cache->time.data(), raw_f0.data(), harvest_len, cache->measured_f0.data());
+    for (double& f0 : cache->measured_f0) {
+        if (!std::isfinite(f0) || f0 <= 50.0 || f0 >= 800.0)
+            f0 = 0.0;
     }
+    cache->median_measured_f0 = estimate_median_voiced_f0(cache->measured_f0);
 
     // CheapTrick と D4C は全区間で連続した F0 を必要とする。
-    // 無声区間を有声区間のピッチで滑らかに補間・外挿した解析専用 F0 を生成することで、
-    // スペクトル包絡の崩れや非周期性（ホワイトノイズ比率）の過大推定を防止する。
-    std::vector<double> continuous_f0 = cache->f0;
+    // 実測F0は別に保持し、解析専用コピーだけを補間・外挿する。
+    std::vector<double> continuous_f0 = cache->measured_f0;
+
+    // 孤立した1フレームのF0ドロップアウトだけを解析用コピーで救済する。
+    for (int i = 1; i + 1 < harvest_len; ++i) {
+        if (continuous_f0[i] == 0.0 &&
+            continuous_f0[i - 1] > 50.0 && continuous_f0[i + 1] > 50.0) {
+            continuous_f0[i] = 0.5 * (continuous_f0[i - 1] + continuous_f0[i + 1]);
+        }
+    }
     {
         std::vector<int> vi;
         vi.reserve(harvest_len);
@@ -2018,20 +2057,10 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
     // 場合はそちらの方がはるかに信頼できるので優先し、見つからない場合のみ
     // 従来の解析平均にフォールバックする。
     double base_f0 = parse_pitch_tag_hz(pp.ev->path);
-    if (!std::isfinite(base_f0) || base_f0 < 50.0) {
-        base_f0 = 0.0;
-        int voiced = 0;
-        for (int j = 0; j < cache_cur->length; ++j) {
-            const double analyzed_f0 = cache_cur->f0[j];
-            if (std::isfinite(analyzed_f0) && analyzed_f0 > 50.0) {
-                base_f0 += analyzed_f0;
-                ++voiced;
-            }
-        }
-        base_f0 = (voiced > 0) ? base_f0 / voiced : 220.0;
-        if (!std::isfinite(base_f0) || base_f0 < 50.0)
-            base_f0 = 220.0;
-    }
+    if (!std::isfinite(base_f0) || base_f0 < 50.0)
+        base_f0 = cache_cur->median_measured_f0;
+    if (!std::isfinite(base_f0) || base_f0 < 50.0)
+        base_f0 = 220.0;
 
     try {
         tl_scratch.ensure_f0(output_frames);
@@ -2083,8 +2112,12 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
         // ---- 2. UST Modulation: 原音解析F0の揺れを指定割合だけ残す ----
         const double modulation = clamp(n.modulation, 0.0, 100.0) / 100.0;
         if (modulation > 0.0 && src_frame >= 0 && src_frame < cache_cur->length) {
-            const double source_f0 = cache_cur->f0[src_frame];
-            if (source_f0 > 50.0 && base_f0 > 50.0) {
+            // UST modulation follows only a real voiced observation. The
+            // interpolated analysis contour is intentionally not used here:
+            // doing so would invent pitch movement inside unvoiced consonants.
+            const double source_f0 = cache_cur->measured_f0[src_frame];
+            if (std::isfinite(source_f0) && source_f0 > 50.0 &&
+                source_f0 < 800.0 && base_f0 > 50.0) {
                 const double source_ratio = source_f0 / base_f0;
                 base_f0_val *= std::pow(source_ratio, modulation);
             }
