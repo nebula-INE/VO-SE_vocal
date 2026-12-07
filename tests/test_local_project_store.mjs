@@ -38,3 +38,9 @@ test('Web app manifest exposes a local-first standalone app identity', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, '/');
 });
+
+test('local project snapshots validate asset references and reject machine paths', () => {
+  assert.match(store, /track\.asset_id && !assetIds\.has\(track\.asset_id\)/);
+  assert.match(store, /端末固有のファイルパス/);
+  assert.match(store, /Date\.parse\(snapshot\.savedAt\)/);
+});
