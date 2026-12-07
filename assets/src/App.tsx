@@ -4,7 +4,7 @@ import {
   Monitor, Cpu, Volume2, Sliders, Layers, Sparkles, FileText, CheckCircle2,
   AlertCircle, ChevronRight, ChevronDown, ChevronUp, AudioWaveform, Plus, Trash2, Edit3, HelpCircle, Loader2,
   Activity, Zap, X, Library, DownloadCloud, HardDrive, Check, Search, FolderPlus, Star, ShieldAlert, ZoomIn, ZoomOut, RotateCcw, Maximize2,
-  Type, PanelRight, Menu
+  Type, PanelRight, Menu, Cloud
 } from 'lucide-react';
 import { bufferToWav } from './utils/audioEncoder';
 import {
@@ -2744,6 +2744,7 @@ export default function App() {
       const client = await getDriveClient(true);
       await refreshDriveProjects(client);
       setToast({ type: 'success', title: 'Google Driveに接続しました', desc: 'VO-SE Projectsフォルダのプロジェクトを読み込めます。ログインなしのローカル編集も引き続き利用できます。' });
+      setActiveMobileSheet('project');
     } catch (error: any) {
       setToast({ type: 'error', title: 'Google Drive接続エラー', desc: error?.message || 'Google Driveに接続できませんでした。' });
     } finally {
@@ -4382,6 +4383,21 @@ export default function App() {
                     >
                       <Upload className="w-3.5 h-3.5 text-[#86efac]" />
                       <span className="hidden lg:inline">UST読込</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (!driveConnected && driveClientId) {
+                          handleDriveConnect();
+                        } else {
+                          setActiveMobileSheet('project');
+                        }
+                      }}
+                      disabled={driveBusy}
+                      className="flex items-center space-x-1 text-xs bg-[#2a2a2e] hover:bg-[#34343a] text-[#86efac] hover:text-[#d1fae5] px-2.5 py-1.5 rounded border border-[#3a3a40] transition shadow-sm cursor-pointer disabled:opacity-50"
+                      title="Google Driveにログインしてプロジェクトを保存・読み込み"
+                    >
+                      <Cloud className="w-3.5 h-3.5 text-[#86efac]" />
+                      <span className="hidden lg:inline">{driveConnected ? 'Google Drive' : 'Googleでログイン'}</span>
                     </button>
                     <button
                       onClick={() => setIsBatchLyricModalOpen(true)}
