@@ -49,6 +49,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
+      - name: Embed Desktop Google Drive sign-in configuration
+        shell: bash
+        env:
+          VOSE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID }}
+        run: python scripts/write_google_drive_build_config.py
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
