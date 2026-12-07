@@ -6,7 +6,7 @@ const STATIC_FILE = /\.(?:js|mjs|css|wasm|woff2?|svg|png|ico)$/i;
 async function precacheBuildAssets(cache) {
   const assets = new Set(['/wasm/vose_core.js', '/wasm/vose_core.wasm']);
   try {
-    const response = await fetch('/.vite/manifest.json', { cache: 'no-store' });
+    const response = await fetch('/vose-build-manifest.json', { cache: 'no-store' });
     if (response.ok) {
       const manifest = await response.json();
       for (const entry of Object.values(manifest)) {
