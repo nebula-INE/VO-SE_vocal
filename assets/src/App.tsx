@@ -2766,7 +2766,7 @@ export default function App() {
       .trim()
       .split(' ')
       .filter(Boolean)
-      .join('_');
+      .join('_') || 'VO-SE_Project';
     const assetIds = new Map<string, string>();
     const archiveAssets: VosAssetInput[] = [];
     const missingAudioTracks: string[] = [];
@@ -2828,10 +2828,12 @@ export default function App() {
       const archive = await buildCurrentVosArchive();
       const existing = await client.listProjects();
       const sameNameExists = existing.some((file) => file.name.toLowerCase() === archive.filename.toLowerCase());
-      const timestamp = new Date().toISOString().slice(0, 19)
+      const timestamp = new Date().toISOString()
         .replaceAll('-', '')
         .replaceAll(':', '')
-        .replace('T', '_');
+        .replace('.', '_')
+        .replace('T', '_')
+        .replace('Z', '');
       const filename = sameNameExists
         ? archive.filename.slice(0, -4) + ' (' + timestamp + ').vos'
         : archive.filename;
