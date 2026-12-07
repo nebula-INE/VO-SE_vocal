@@ -2758,7 +2758,15 @@ export default function App() {
 
   const buildCurrentVosArchive = async () => {
     if (tracks.length === 0) throw new Error('保存するトラックがありません。');
-    const safeName = (projectName || 'VO-SE_Project').replace(/[\\/:*?"<>|\\u0000-\\u001f]/g, '_').replace(/\\s+/g, '_');
+    const invalidFilenameCharacters = '/:*?"<>|' + String.fromCharCode(92);
+    const safeName = Array.from(projectName || 'VO-SE_Project')
+      .map((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127
+        || invalidFilenameCharacters.includes(character) ? '_' : character)
+      .join('')
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+      .join('_');
     const assetIds = new Map<string, string>();
     const archiveAssets: VosAssetInput[] = [];
     const missingAudioTracks: string[] = [];
@@ -2820,7 +2828,10 @@ export default function App() {
       const archive = await buildCurrentVosArchive();
       const existing = await client.listProjects();
       const sameNameExists = existing.some((file) => file.name.toLowerCase() === archive.filename.toLowerCase());
-      const timestamp = new Date().toISOString()
+      const timestamp = new Date().toISOString().slice(0, 19)
+        .replaceAll('-', '')
+        .replaceAll(':', '')
+        .replace('T', '_');
         .replace(/[-:]/g, '')
         .replace('T', '_')
         .replace(/\\..+$/, '')
