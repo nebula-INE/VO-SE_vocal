@@ -125,7 +125,6 @@ export class GoogleDriveClient {
     const query = [
       "'" + escapeDriveQuery(folderId) + "' in parents",
       'trashed = false',
-      "name contains '.vos'",
     ].join(' and ');
     const files = await this.listFiles(query);
     return files
