@@ -25,7 +25,7 @@
 
 実装仕様と段階的な完了条件は [docs/GOOGLE_DRIVE_ECOSYSTEM.md](../docs/GOOGLE_DRIVE_ECOSYSTEM.md) を参照。
 
-## 2. 優先度別タスク
+## 3. 優先度別タスク
 
 ### 🔴 優先度 1（即時対応：ビルド・起動の致命的バグ）
 
