@@ -29,7 +29,7 @@ import {
   saveLocalProjectSnapshot,
 } from './utils/localProjectStore';
 import type { LocalProjectSnapshot } from './utils/localProjectStore';
-import { preloadGoogleIdentityServices, requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
+import { loadGoogleDriveClientId, preloadGoogleIdentityServices, requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
 import { GoogleDriveClient } from './utils/googleDriveClient';
 import type { GoogleDriveProjectFile } from './utils/googleDriveClient';
 import {
@@ -361,7 +361,20 @@ export default function App() {
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
-  const driveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const buildDriveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const [driveClientId, setDriveClientId] = useState(buildDriveClientId);
+
+  useEffect(() => {
+    let active = true;
+    loadGoogleDriveClientId({ fallbackClientId: buildDriveClientId })
+      .then((clientId) => {
+        if (active) setDriveClientId(clientId);
+      })
+      .catch((error) => {
+        console.warn('VO-SE Google Drive public configuration could not be loaded:', error);
+      });
+    return () => { active = false; };
+  }, [buildDriveClientId]);
 
   useEffect(() => {
     if (!driveClientId) return;
@@ -2809,7 +2822,7 @@ export default function App() {
 
   const getDriveClient = async (forceReconnect = false): Promise<GoogleDriveClient> => {
     if (!driveClientId) {
-      throw new Error('Google Drive連携が未設定です。VITE_GOOGLE_CLIENT_IDを設定してWeb版を再ビルドしてください。');
+      throw new Error('このVO-SE環境ではGoogle Driveログインの準備ができていません。アプリの運営者にお問い合わせください。');
     }
     const currentToken = driveTokenRef.current;
     if (!forceReconnect && currentToken && currentToken.expiresAt > Date.now() + 60000 && driveClientRef.current) {
