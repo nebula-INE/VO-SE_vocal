@@ -513,7 +513,7 @@ class GoogleDriveDesktopClient:
     def _escape_query(value: str) -> str:
         return value.replace("\\", "\\\\").replace("'", "\\'")
 
-    def _list_files(self, query: str, fields: str = "files(id,name,mimeType,modifiedTime,size,version),nextPageToken") -> list[dict[str, Any]]:
+    def _list_files(self, query: str, fields: str = "files(id,name,mimeType,modifiedTime,createdTime,size,version,appProperties),nextPageToken") -> list[dict[str, Any]]:
         files: list[dict[str, Any]] = []
         page_token = ""
         for _ in range(10):
@@ -577,7 +577,38 @@ class GoogleDriveDesktopClient:
         projects.sort(key=lambda item: str(item.get("modifiedTime") or ""), reverse=True)
         return projects
 
-    def save_project_bytes(self, name: str, project_bytes: bytes) -> dict[str, Any]:
+    def list_project_versions(self, project_uuid: str) -> list[dict[str, Any]]:
+        """Return immutable Drive snapshots belonging to one stable VO-SE project."""
+        if not isinstance(project_uuid, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,80}", project_uuid):
+            raise GoogleDriveError("DriveプロジェクトIDが不正です。", code="INVALID_PROJECT_ID")
+        folder_id = self._ensure_project_folder()
+        query = (
+            "'" + self._escape_query(folder_id) + "' in parents and "
+            "appProperties has { key='voseProjectId' and value='"
+            + self._escape_query(project_uuid) + "' } and trashed = false"
+        )
+        versions = self._list_files(query)
+        projects = [
+            item for item in versions
+            if isinstance(item.get("name"), str) and item["name"].lower().endswith(".vos")
+        ]
+        projects.sort(
+            key=lambda item: (
+                int((item.get("appProperties") or {}).get("voseGeneration") or 0),
+                str(item.get("createdTime") or item.get("modifiedTime") or ""),
+            ),
+            reverse=True,
+        )
+        return projects
+
+    def save_project_bytes(
+        self,
+        name: str,
+        project_bytes: bytes,
+        *,
+        project_uuid: str | None = None,
+        base_snapshot_id: str | None = None,
+    ) -> dict[str, Any]:
         safe_name = str(name or "").strip()
         if not safe_name.lower().endswith(".vos") or "/" in safe_name or "\\" in safe_name or any(ord(c) < 32 for c in safe_name):
             raise GoogleDriveError("保存ファイル名は安全な .vos ファイル名にしてください。", code="INVALID_FILE_NAME")
@@ -589,12 +620,35 @@ class GoogleDriveDesktopClient:
             timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
             safe_name = safe_name[:-4] + " (" + timestamp + ").vos"
 
+        safe_project_uuid = (
+            project_uuid
+            if isinstance(project_uuid, str) and re.fullmatch(r"[A-Za-z0-9-]{1,80}", project_uuid)
+            else ""
+        )
+        app_properties: dict[str, str] = {}
+        if safe_project_uuid:
+            versions = self.list_project_versions(safe_project_uuid)
+            latest = versions[0] if versions else None
+            if latest and (not base_snapshot_id or str(latest.get("id") or "") != base_snapshot_id):
+                raise GoogleDriveError(
+                    "別の端末またはタブで新しいプロジェクト版が保存されています。Drive一覧を更新し、最新の版を開いてから保存してください。現在の編集内容は変更されていません。",
+                    code="PROJECT_CONFLICT",
+                )
+            generation = int((latest or {}).get("appProperties", {}).get("voseGeneration") or 1) + 1 if latest else 1
+            app_properties = {
+                "voseProjectId": safe_project_uuid,
+                "voseGeneration": str(generation),
+            }
+
         boundary = "vose_" + secrets.token_hex(16)
-        metadata = json.dumps({
+        metadata_payload: dict[str, Any] = {
             "name": safe_name,
             "mimeType": PROJECT_MIME_TYPE,
             "parents": [folder_id],
-        }, ensure_ascii=False).encode("utf-8")
+        }
+        if app_properties:
+            metadata_payload["appProperties"] = app_properties
+        metadata = json.dumps(metadata_payload, ensure_ascii=False).encode("utf-8")
         multipart = (
             b"--" + boundary.encode("ascii") + b"\r\n"
             b"Content-Type: application/json; charset=UTF-8\r\n\r\n"
@@ -606,7 +660,7 @@ class GoogleDriveDesktopClient:
         )
         url = DRIVE_UPLOAD_API + "/files?" + urllib.parse.urlencode({
             "uploadType": "multipart",
-            "fields": "id,name,mimeType,modifiedTime,size,version",
+            "fields": "id,name,mimeType,modifiedTime,createdTime,size,version,appProperties",
         })
         raw = self._api_request(
             url,
@@ -624,7 +678,7 @@ class GoogleDriveDesktopClient:
         if not file_id or not isinstance(file_id, str):
             raise GoogleDriveError("DriveファイルIDが不正です。", code="INVALID_FILE_ID")
         metadata_params = urllib.parse.urlencode({
-            "fields": "id,name,mimeType,modifiedTime,size,version",
+            "fields": "id,name,mimeType,modifiedTime,createdTime,size,version,appProperties",
         })
         metadata = json.loads(self._api_request(
             DRIVE_API + "/files/" + urllib.parse.quote(file_id, safe="") + "?" + metadata_params,
