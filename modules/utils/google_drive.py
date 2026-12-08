@@ -27,6 +27,10 @@ except ImportError:
     _BUNDLED_DESKTOP_GOOGLE_CLIENT_ID = ""
 
 
+# Public OAuth client ID for the official VO-SE Desktop application.
+# This is an installed-app client and is intentionally not a client secret.
+DEFAULT_DESKTOP_GOOGLE_CLIENT_ID = "332445698015-cfg6uvdv8erbjondcpu8gva4n16vsqke.apps.googleusercontent.com"
+
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
 OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -46,6 +50,7 @@ def get_default_desktop_client_id() -> str:
     candidate = (
         os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
         or str(_BUNDLED_DESKTOP_GOOGLE_CLIENT_ID or "").strip()
+        or DEFAULT_DESKTOP_GOOGLE_CLIENT_ID
     )
     return candidate if candidate.endswith(".apps.googleusercontent.com") else ""
 
