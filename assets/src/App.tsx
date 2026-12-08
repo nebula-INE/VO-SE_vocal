@@ -2758,14 +2758,14 @@ export default function App() {
   }, [persistLocalSnapshot, localRecoveryChecked]);
 
   // Universal Project File Loader (.vos, .vose, .ust, .vsqx, .svp, .mid/.midi)
-  const loadProjectFile = async (file: File) => {
+  const loadProjectFile = async (file: File, preloadedArchive?: Awaited<ReturnType<typeof parseVosArchive>>) => {
     const fileName = file.name.toLowerCase();
 
     try {
       let pData: ProjectData | null = null;
 
       if (fileName.endsWith('.vos')) {
-        const archive = await parseVosArchive(await file.arrayBuffer());
+        const archive = preloadedArchive || await parseVosArchive(await file.arrayBuffer());
         const project = parseVoseProjectJson(archive.projectJson);
         clearVosAssetObjectUrls();
         const tracksWithAssets = project.tracks.map((track) => {
@@ -3005,7 +3005,7 @@ export default function App() {
       if (embeddedProjectUuid && embeddedProjectUuid !== archive.manifest.project_uuid) {
         throw new Error('DriveのプロジェクトIDと.vosマニフェストが一致しません。安全のため読み込みを中止しました。');
       }
-      const loaded = await loadProjectFile(projectFile);
+      const loaded = await loadProjectFile(projectFile, archive);
       if (!loaded) return;
       driveBaseSnapshotIdRef.current = remote.metadata.id;
       await refreshDriveProjects(client);
