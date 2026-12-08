@@ -2976,6 +2976,14 @@ export default function App() {
         : archive.filename;
       const saved = await client.saveProject({ name: filename, blob: archive.blob, projectUuid, baseSnapshotId: driveBaseSnapshotIdRef.current });
       driveBaseSnapshotIdRef.current = saved.id;
+      if (localPersistenceAvailableRef.current) {
+        const revision = ++localAutosaveRevisionRef.current;
+        try {
+          await persistLocalSnapshot(revision);
+        } catch (localError) {
+          console.warn('VO-SE Drive base snapshot could not be added to local recovery:', localError);
+        }
+      }
       await refreshDriveProjects(client);
       setToast({
         type: archive.missingAudioTracks.length > 0 ? 'warning' : 'success',
