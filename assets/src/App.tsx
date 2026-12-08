@@ -2573,8 +2573,8 @@ export default function App() {
       });
       const restoredProjectUuid = localRecovery.projectUuid || globalThis.crypto?.randomUUID?.() || `vose-${Date.now()}`;
       setProjectUuid(restoredProjectUuid);
-      driveBaseSnapshotIdRef.current = localRecovery.driveBaseSnapshotId || '';
       applyVoseProject({ ...project, tracks: tracksWithAssets }, 'ローカル自動保存', restoredProjectUuid);
+      driveBaseSnapshotIdRef.current = localRecovery.driveBaseSnapshotId || '';
       localPersistenceReadyRef.current = true;
       localPersistenceAvailableRef.current = true;
       setLocalRecovery(null);
