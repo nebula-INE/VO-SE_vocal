@@ -4,6 +4,11 @@ export interface GoogleDriveToken {
   scope: string;
 }
 
+export function loadGoogleDriveClientId(options?: {
+  fetchImpl?: typeof fetch;
+  fallbackClientId?: string;
+}): Promise<string>;
+
 export function preloadGoogleIdentityServices(): Promise<unknown>;
 
 export function requestGoogleDriveAccessToken(
