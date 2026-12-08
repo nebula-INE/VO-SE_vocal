@@ -66,6 +66,7 @@ def write_vos_project(file_path: str | os.PathLike[str], project_data: Mapping[s
         raise ValueError("プロジェクトデータの形式が不正です。")
     data = copy.deepcopy(dict(project_data))
     project_uuid = data.pop("_vos_project_uuid", None)
+    data.pop("_google_drive_base_snapshot_id", None)
     if project_uuid is None:
         project_uuid = str(uuid.uuid4())
     if not isinstance(project_uuid, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,80}", project_uuid):
