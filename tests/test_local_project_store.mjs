@@ -52,3 +52,8 @@ test('Vite publishes a build manifest for complete offline chunk precaching', ()
   assert.ok(vite.includes("manifest: 'vose-build-manifest.json'"));
 });
 
+test('local recovery accepts and validates Drive project linkage metadata', () => {
+  assert.match(store, /snapshot\.projectUuid/);
+  assert.match(store, /snapshot\.driveBaseSnapshotId/);
+  assert.match(store, /A-Za-z0-9-\{1,80\}/);
+});
