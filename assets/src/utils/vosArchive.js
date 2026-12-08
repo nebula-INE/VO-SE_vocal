@@ -240,7 +240,7 @@ function readStoredZip(input) {
   return entries;
 }
 
-export async function createVosArchive(projectJson, assets = []) {
+export async function createVosArchive(projectJson, assets = [], { projectUuid = '' } = {}) {
   if (typeof projectJson !== 'string') throw new TypeError('projectJson must be a JSON string');
   const project = JSON.parse(projectJson);
   if (!project || typeof project !== 'object' || Array.isArray(project)) {
@@ -288,10 +288,13 @@ export async function createVosArchive(projectJson, assets = []) {
       throw new Error(`参照先の音声素材がありません: ${track.asset_id}`);
     }
   }
+  const safeProjectUuid = typeof projectUuid === 'string' && /^[A-Za-z0-9-]{1,80}$/.test(projectUuid)
+    ? projectUuid
+    : (globalThis.crypto?.randomUUID?.() || `vos-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const manifest = {
     format: FORMAT_ID,
     format_version: FORMAT_VERSION,
-    project_uuid: globalThis.crypto?.randomUUID?.() || `vos-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    project_uuid: safeProjectUuid,
     created_at: new Date().toISOString(),
     assets: manifestAssets,
   };
@@ -313,6 +316,7 @@ export async function parseVosArchive(input) {
     throw new Error(`.vos内のJSONを解析できません: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (!manifest || manifest.format !== FORMAT_ID || manifest.format_version !== FORMAT_VERSION
+    || typeof manifest.project_uuid !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(manifest.project_uuid)
     || !Array.isArray(manifest.assets) || !project || typeof project !== 'object' || Array.isArray(project)) {
     throw new Error('未対応の.vos形式、またはマニフェストが不正です。');
   }
