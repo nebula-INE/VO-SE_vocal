@@ -27,3 +27,11 @@ test('public config rejects malformed client IDs', () => {
   });
   assert.equal(config.googleDrive.webClientId, '');
 });
+
+test('public config uses the publisher Web OAuth client ID by default', () => {
+  const config = getPublicAppConfig({});
+  assert.equal(
+    config.googleDrive.webClientId,
+    '332445698015-d71il2mvd2titj98n0vhrtcnhcbe7p36.apps.googleusercontent.com',
+  );
+});
