@@ -65,6 +65,11 @@ def write_vos_project(file_path: str | os.PathLike[str], project_data: Mapping[s
     if not isinstance(project_data, Mapping):
         raise ValueError("プロジェクトデータの形式が不正です。")
     data = copy.deepcopy(dict(project_data))
+    project_uuid = data.pop("_vos_project_uuid", None)
+    if project_uuid is None:
+        project_uuid = str(uuid.uuid4())
+    if not isinstance(project_uuid, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,80}", project_uuid):
+        raise ValueError(".vosのプロジェクトIDが不正です。")
     tracks = data.get("tracks", [])
     if not isinstance(tracks, list):
         raise ValueError("tracksは配列である必要があります。")
@@ -121,7 +126,7 @@ def write_vos_project(file_path: str | os.PathLike[str], project_data: Mapping[s
     manifest = {
         "format": FORMAT_ID,
         "format_version": FORMAT_VERSION,
-        "project_uuid": str(uuid.uuid4()),
+        "project_uuid": project_uuid,
         "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "assets": assets,
     }
@@ -249,4 +254,5 @@ def read_vos_project(
         if not output.is_file() or output.stat().st_size != len(raw) or _sha256(output.read_bytes()) != item["sha256"]:
             _write_atomic(output, raw)
         track["audio_path"] = str(output)
+    project["_vos_project_uuid"] = project_uuid
     return project
