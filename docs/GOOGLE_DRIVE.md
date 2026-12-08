@@ -18,15 +18,16 @@ Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同�
 
 1. OAuth クライアントを **Web application** として作成します。
 2. VO-SE の本番オリジンと開発オリジンを Authorized JavaScript origins に追加します。
-3. Web サーバーの環境変数 `VOSE_GOOGLE_WEB_CLIENT_ID` に Web クライアント ID を設定して再起動します。
-4. サーバーは `GET /api/public-config` で `googleDrive.webClientId` だけを返します。クライアントシークレットやユーザーのトークンは返しません。既存ホスティングがビルド時の設定のみを使う場合は `VITE_GOOGLE_CLIENT_ID` を fallback として設定できます。
+3. 今回のWeb公開Client IDはVO-SEに既定値として組み込み済みです。通常は追加の環境変数設定なしで利用できます。
+4. 別のOAuthクライアントへ切り替える場合だけ、Webサーバーの環境変数 `VOSE_GOOGLE_WEB_CLIENT_ID` を設定して再起動します。静的ホスティングでは `VITE_GOOGLE_CLIENT_ID` をビルド時の上書き値として利用できます。
+5. サーバーは `GET /api/public-config` で `googleDrive.webClientId` だけを返します。クライアントシークレットやユーザーのトークンは返しません。
 
 ### Desktop
 
 1. OAuth クライアントを **Desktop app** として作成します。
-2. GitHub リポジトリの Settings → Secrets and variables → Actions → Variables に `VOSE_GOOGLE_DESKTOP_CLIENT_ID` を登録します。
-3. 公式 Desktop Release のビルド時にこの公開 ID を専用の Python モジュールとして内蔵します。利用者が ID を入力する画面はありません。
-4. 開発者がローカルでビルドする場合は環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` を設定できます。
+2. 今回のDesktop公開Client IDはVO-SEに既定値として組み込み済みです。公式リリースは追加設定なしで利用できます。
+3. 別のOAuthクライアントへ切り替える場合は、GitHub リポジトリの Settings → Secrets and variables → Actions → Variables に `VOSE_GOOGLE_DESKTOP_CLIENT_ID` を登録します。公式リリースはこの値を優先して専用のPythonモジュールに内蔵します。
+4. 開発者がローカルでビルドする場合も、環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` で上書きできます。利用者がIDを入力する画面はありません。
 
 この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。OAuth クライアント ID を含めてもクライアントシークレットは含まれません。
 
