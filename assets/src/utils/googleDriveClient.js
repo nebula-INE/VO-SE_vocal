@@ -242,7 +242,7 @@ export class GoogleDriveClient {
       '\r\n--' + boundary + '--',
     ], { type: 'multipart/related; boundary=' + boundary });
     const response = await this.request(
-      DRIVE_UPLOAD_API + '/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,version,size,webViewLink,md5Checksum',
+      DRIVE_UPLOAD_API + '/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,createdTime,version,size,webViewLink,md5Checksum,appProperties',
       {
         method: 'POST',
         headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
