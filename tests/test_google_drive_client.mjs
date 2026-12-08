@@ -180,9 +180,11 @@ test('Drive snapshot save advances generation when the base snapshot is current'
       }
       if (String(url).includes('/upload/drive/v3/files?')) {
         const body = await options.body.text();
-        const match = body.match(/Content-Type: application\\/json; charset=UTF-8\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--/);
-        assert.ok(match, 'multipart metadata should be present');
-        const metadata = JSON.parse(match[1]);
+        const crlf = String.fromCharCode(13, 10);
+        const marker = 'Content-Type: application/json; charset=UTF-8' + crlf + crlf;
+        assert.ok(body.includes(marker), 'multipart metadata should be present');
+        const metadataText = body.split(marker, 2)[1].split(crlf + '--', 1)[0];
+        const metadata = JSON.parse(metadataText);
         assert.equal(metadata.appProperties.voseProjectId, 'stable-project-uuid');
         assert.equal(metadata.appProperties.voseGeneration, '4');
         return jsonResponse({
