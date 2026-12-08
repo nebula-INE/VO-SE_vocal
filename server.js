@@ -22,6 +22,7 @@ import {
   resolveVoicebankWavPath,
   isRealPathInsideVoicebankRoots
 } from './modules/utils/voicebank_resolution.js';
+import { getPublicAppConfig } from './modules/utils/public_app_config.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2333,6 +2334,14 @@ app.post('/api/py/render-wav', async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
+});
+
+// Public, non-secret app configuration. OAuth client IDs are public identifiers;
+// client secrets and user tokens must never be exposed from this endpoint.
+app.get('/api/public-config', (_req, res) => {
+  res.set('Cache-Control', 'no-store, max-age=0');
+  res.set('Pragma', 'no-cache');
+  res.json(getPublicAppConfig());
 });
 
 // Serve temp dir

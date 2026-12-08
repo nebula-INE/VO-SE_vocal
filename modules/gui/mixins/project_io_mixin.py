@@ -1613,54 +1613,20 @@ class ProjectIOMixin:
         worker.start()
         return True
 
-    def show_google_drive_setup(self: Any) -> bool:
-        """Configure the public Desktop OAuth client ID (never a client secret)."""
-        current = str(
-            QSettings("VO-SE", "vocal").value(
-                "google_drive/desktop_client_id",
-                os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", ""),
-            ) or ""
-        )
-        client_id, accepted = QInputDialog.getText(
-            self,
-            "Google Drive連携の設定",
-            "Google Cloudで作成した「Desktop app」OAuthクライアントIDを入力してください。\n"
-            "クライアントシークレットは入力しないでください。",
-            text=current,
-        )
-        if not accepted:
-            return False
-        client_id = client_id.strip()
-        if not client_id or not client_id.endswith(".apps.googleusercontent.com"):
-            QMessageBox.warning(
-                self, "Google Drive連携の設定",
-                "Desktop OAuthクライアントIDの形式が正しくありません。",
-            )
-            return False
-        QSettings("VO-SE", "vocal").setValue(
-            "google_drive/desktop_client_id", client_id
-        )
-        os.environ["VOSE_GOOGLE_DESKTOP_CLIENT_ID"] = client_id
-        self._google_drive_client = None
-        QMessageBox.information(
-            self, "Google Drive連携の設定",
-            "クライアントIDを保存しました。次に「Google Driveに接続」を実行してください。\n"
-            "Google CloudでDrive APIを有効化し、OAuthクライアントの種類を「Desktop app」にしてください。",
-        )
-        return True
-
     def _get_google_drive_client(self: Any):
-        from modules.utils.google_drive import GoogleDriveDesktopClient
+        from modules.utils.google_drive import (
+            GoogleDriveDesktopClient,
+            get_default_desktop_client_id,
+        )
 
         client = getattr(self, "_google_drive_client", None)
         if client is None:
-            client_id = str(
-                QSettings("VO-SE", "vocal").value(
-                    "google_drive/desktop_client_id",
-                    os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", ""),
-                ) or ""
-            )
-            client = GoogleDriveDesktopClient(client_id)
+            # Official release configuration takes priority over old per-user
+            # overrides; legacy settings remain a fallback for development builds.
+            client_id = get_default_desktop_client_id() or str(
+                QSettings("VO-SE", "vocal").value("google_drive/desktop_client_id", "") or ""
+            ).strip()
+            client = GoogleDriveDesktopClient(client_id or None)
         return client
 
     def connect_google_drive(self: Any) -> bool:

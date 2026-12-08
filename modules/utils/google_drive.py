@@ -19,6 +19,14 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Callable, Optional, Protocol, cast
 
+try:
+    from modules.utils._google_oauth_client_config import (
+        DESKTOP_GOOGLE_CLIENT_ID as _BUNDLED_DESKTOP_GOOGLE_CLIENT_ID,
+    )
+except ImportError:
+    _BUNDLED_DESKTOP_GOOGLE_CLIENT_ID = ""
+
+
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
 OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -31,6 +39,16 @@ FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
 MAX_PROJECT_BYTES = 512 * 1024 * 1024
 TOKEN_SERVICE_NAME = "VO-SE Google Drive"
 TOKEN_ACCOUNT_NAME = "desktop-oauth-refresh-token"
+
+
+def get_default_desktop_client_id() -> str:
+    """Return the public OAuth client ID embedded by the official app build."""
+    candidate = (
+        os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
+        or str(_BUNDLED_DESKTOP_GOOGLE_CLIENT_ID or "").strip()
+    )
+    return candidate if candidate.endswith(".apps.googleusercontent.com") else ""
+
 
 
 class GoogleDriveError(RuntimeError):
@@ -211,7 +229,11 @@ class GoogleDriveDesktopClient:
         clock: Callable[[], float] = time.time,
         auth_timeout: int = 180,
     ) -> None:
-        self.client_id = (client_id or os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "")).strip()
+        self.client_id = (
+            str(client_id).strip()
+            if client_id is not None
+            else get_default_desktop_client_id()
+        )
         self.credential_store = credential_store or GoogleDriveCredentialStore()
         self._urlopen = urlopen
         self._browser_open = browser_open
@@ -225,7 +247,7 @@ class GoogleDriveDesktopClient:
     def _require_client_id(self) -> str:
         if not self.client_id:
             raise GoogleDriveError(
-                "Desktop版Google Drive連携が未設定です。VOSE_GOOGLE_DESKTOP_CLIENT_IDにGoogle CloudのDesktop OAuthクライアントIDを設定してください。",
+                "このデスクトップ版にはGoogle Driveログイン設定が含まれていません。公式配布版の最新版をご利用ください。",
                 code="CLIENT_ID_MISSING",
             )
         return self.client_id

@@ -1,39 +1,45 @@
-# Optional Google Drive project storage
+# Google Drive ログイン（Web / Desktop 共通）
 
-VO-SE keeps local editing available without a Google account. Google Drive is an optional cloud destination for portable `.vos` projects; it is not required for launch, editing, rendering, local autosave, or manual file export.
+VO-SE は、利用者が Google Cloud の画面を開いたり OAuth クライアント ID を入力したりせずに、**「Googleでログイン」ボタンから Google Drive に接続できる**設計です。ログインは任意で、接続しなくてもローカル編集・自動保存・.vos の手動保存は引き続き利用できます。
 
-## Web configuration
+## 利用者の操作
 
-1. Create a Google Cloud project and enable the Google Drive API.
-2. Configure the OAuth consent screen for the intended testing/production audience.
-3. Create an OAuth Client ID of type **Web application**.
-4. Add the deployed VO-SE origin (and the exact local development origin) to **Authorized JavaScript origins**.
-5. Set `VITE_GOOGLE_CLIENT_ID=<Web OAuth client ID>` in the Web build environment and rebuild/redeploy.
+- Web：プロジェクト画面の「Googleでログイン」を押し、Google アカウントを選んで許可します。
+- Desktop：ファイル → Google Drive → Googleでログイン を押し、既定ブラウザで Google アカウントを選んで許可します。
+- ログイン後、Web / Desktop 共通の「VO-SE Projects」フォルダに .vos プロジェクトを保存・読み込みできます。
+- Desktop は OS の資格情報ストア（Windows Credential Manager / macOS Keychain / Linux Secret Service）が利用できれば、次回起動時に自動再接続します。利用できない場合はセッション内だけ有効です。
+- Web はアクセストークンをメモリ内だけに保持します。ページを再読み込みした後は「Googleでログイン」をもう一度押してください。Google のログイン状態と許可が残っていれば、再同意なしで進められます。
 
-Do not create or ship a client secret for the browser. The Web app uses Google Identity Services' token client and requests only the `drive.file` scope. The access token remains in memory and is never written to localStorage, IndexedDB, the project archive, or application logs.
+## 運営側の初回設定（利用者には不要）
 
-## Files and permissions
+Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同意画面を公開対象に合わせて設定します。OAuth クライアント ID は公開識別子であり、クライアントシークレットをアプリに入れてはいけません。
 
-The first Drive operation creates a normal, user-visible `VO-SE Projects` folder in My Drive. VO-SE lists and opens only `.vos` project files in that folder. Saving a project creates a normal Drive file; opening downloads its bytes and passes them through the same .vos validation path used by local imports.
+### Web
 
-Voicebank folders, sample data, and other files are never uploaded. Wave audio included in the .vos archive is user-owned material already selected into the project; the archive export rules and size limits still apply.
+1. OAuth クライアントを **Web application** として作成します。
+2. VO-SE の本番オリジンと開発オリジンを Authorized JavaScript origins に追加します。
+3. Web サーバーの環境変数 `VOSE_GOOGLE_WEB_CLIENT_ID` に Web クライアント ID を設定して再起動します。
+4. サーバーは `GET /api/public-config` で `googleDrive.webClientId` だけを返します。クライアントシークレットやユーザーのトークンは返しません。既存ホスティングがビルド時の設定のみを使う場合は `VITE_GOOGLE_CLIENT_ID` を fallback として設定できます。
 
-## Version-safe saving
+### Desktop
 
-Every Drive save creates a new `.vos` snapshot in the VO-SE Projects folder. Existing Drive files are never overwritten by this first implementation. This is intentionally non-destructive: the current Drive API references do not establish a documented atomic compare-and-swap contract for the conditional content update flow used here, so client-side revision checks alone would not be sufficient to guarantee that simultaneous saves cannot overwrite one another.
+1. OAuth クライアントを **Desktop app** として作成します。
+2. GitHub リポジトリの Settings → Secrets and variables → Actions → Variables に `VOSE_GOOGLE_DESKTOP_CLIENT_ID` を登録します。
+3. 公式 Desktop Release のビルド時にこの公開 ID を専用の Python モジュールとして内蔵します。利用者が ID を入力する画面はありません。
+4. 開発者がローカルでビルドする場合は環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` を設定できます。
 
-The project list is sorted by Drive's modification time. Users can reopen an earlier snapshot or save a new snapshot from any device. Duplicate base names are disambiguated by adding a timestamp to later saves. This is manual Save/Open, not continuous sync or automatic merging of concurrent edits.
+この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。OAuth クライアント ID を含めてもクライアントシークレットは含まれません。
 
-A Google account is never mandatory. Disconnecting or denying Google access does not disable local editing, IndexedDB autosave, or manual .vos export.
+## ファイルと権限
 
-## Desktop configuration
+Web / Desktop は `https://www.googleapis.com/auth/drive.file` のみを要求します。VO-SE が作成・利用する .vos プロジェクトだけを操作し、利用者の Drive 全体を読み取る権限は要求しません。最初の保存時に My Drive 内に通常の「VO-SE Projects」フォルダを作ります。
 
-Desktop uses a separate Google Cloud OAuth client of type **Desktop app**. In the VO-SE Desktop app, open **File → Google Drive (optional) → Google Drive connection setup** and paste the Desktop OAuth client ID. The app stores this public client ID in QSettings; it is not a secret. Do not paste or embed a client secret.
+保存は毎回新しいスナップショットを作成し、既存ファイルを上書きしません。音源バンクのフォルダやサンプルデータは自動アップロードしません。.vos に含める Wave トラック素材は、ユーザーがプロジェクトに取り込んだファイルに限ります。
 
-The native flow opens the system browser and receives the authorization response on a random localhost loopback port. It uses PKCE S256 and the same narrow `drive.file` scope. The OAuth client secret is not used. The refresh token is stored through the operating system credential manager using Python `keyring` (Windows Credential Manager, macOS Keychain, or a supported Linux Secret Service backend). If no secure backend is available, VO-SE does not write the token to a file: the connection remains in memory for the current session and the user may need to reconnect after restarting the app.
+## セキュリティと制限
 
-The Desktop File menu provides Connect, Save new snapshot, Open from Drive, and Disconnect. Drive operations run in a background Qt thread. Each save creates a new `.vos` history file; existing snapshots are never overwritten. Opening a Drive project validates the archive with the same Desktop .vos reader before applying it. A cloud-opened project has no local writable path, so the normal Save shortcut offers a local Save As while Drive snapshots remain a separate action.
-
-## Shared limitations
-
-Google Drive is still manual Save/Open, not continuous synchronization. There is no cross-device background sync or automatic merge. The shared .vos format remains the transfer path between Web and Desktop.
+- Web のアクセストークンはメモリ内のみで、localStorage / IndexedDB / .vos / ログに保存しません。
+- Desktop のリフレッシュトークンは OS 資格情報ストアにだけ保存します。利用できない場合は平文ファイルにフォールバックしません。
+- OAuth 同意を拒否しても、ローカル編集・ローカル自動保存・.vos の手動保存には影響しません。
+- Google Drive は手動の保存・読み込みであり、常時同期や同時編集の自動マージ機能ではありません。
+- Google の OAuth 同意画面・公開設定・検証はアプリ運営者側の設定です。公開対象によっては Google 側の審査が必要になる場合があります。

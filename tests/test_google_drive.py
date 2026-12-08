@@ -14,6 +14,7 @@ from modules.utils.google_drive import (
     DRIVE_UPLOAD_API,
     OAUTH_TOKEN_URL,
     GoogleDriveCredentialStore,
+    get_default_desktop_client_id,
     GoogleDriveDesktopClient,
     GoogleDriveError,
 )
@@ -69,9 +70,29 @@ def _connected_client(urlopen: Any, *, clock: Any = lambda: 1_800_000_000.0, sto
     return client
 
 
+def test_default_desktop_client_id_uses_the_bundled_release_value(monkeypatch):
+    monkeypatch.delenv("VOSE_GOOGLE_DESKTOP_CLIENT_ID", raising=False)
+    monkeypatch.setattr(
+        google_drive_module,
+        "_BUNDLED_DESKTOP_GOOGLE_CLIENT_ID",
+        "1234567890-release.apps.googleusercontent.com",
+    )
+    assert get_default_desktop_client_id() == "1234567890-release.apps.googleusercontent.com"
+
+
+def test_default_desktop_client_id_prefers_environment_override(monkeypatch):
+    monkeypatch.setattr(
+        google_drive_module,
+        "_BUNDLED_DESKTOP_GOOGLE_CLIENT_ID",
+        "1234567890-release.apps.googleusercontent.com",
+    )
+    monkeypatch.setenv("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "9876543210-dev.apps.googleusercontent.com")
+    assert get_default_desktop_client_id() == "9876543210-dev.apps.googleusercontent.com"
+
+
 def test_desktop_client_requests_only_drive_file_scope_and_requires_client_id():
     client = GoogleDriveDesktopClient("", credential_store=_MemoryCredentialStore())
-    with pytest.raises(GoogleDriveError, match="VOSE_GOOGLE_DESKTOP_CLIENT_ID"):
+    with pytest.raises(GoogleDriveError, match="公式配布版の最新版"):
         client.connect()
 
 

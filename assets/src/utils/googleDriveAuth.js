@@ -30,13 +30,37 @@ function loadGoogleIdentityServices() {
   return gisLoadPromise;
 }
 
+export async function loadGoogleDriveClientId({
+  fetchImpl = globalThis.fetch,
+  fallbackClientId = '',
+} = {}) {
+  if (typeof fetchImpl === 'function') {
+    try {
+      const response = await fetchImpl('/api/public-config', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (response?.ok) {
+        const config = await response.json();
+        const runtimeClientId = config?.googleDrive?.webClientId;
+        if (isGoogleDriveClientConfigured(runtimeClientId)) return runtimeClientId.trim();
+      }
+    } catch {
+      // Older deployments and standalone dev servers may not expose this endpoint.
+    }
+  }
+  return isGoogleDriveClientConfigured(fallbackClientId) ? fallbackClientId.trim() : '';
+}
+
 export function preloadGoogleIdentityServices() {
   return loadGoogleIdentityServices();
 }
 
 export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select_account' } = {}) {
   if (typeof clientId !== 'string' || !clientId.trim()) {
-    throw new Error('VITE_GOOGLE_CLIENT_IDが未設定です。Google CloudのWeb OAuthクライアントIDを設定してください。');
+    throw new Error('このVO-SE環境ではGoogle Driveログインの準備ができていません。アプリの運営者にお問い合わせください。');
   }
   const google = await loadGoogleIdentityServices();
   return new Promise((resolve, reject) => {
@@ -82,5 +106,5 @@ export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select
 }
 
 export function isGoogleDriveClientConfigured(clientId) {
-  return typeof clientId === 'string' && clientId.trim().length > 0;
+  return typeof clientId === 'string' && clientId.trim().endsWith('.apps.googleusercontent.com');
 }

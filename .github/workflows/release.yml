@@ -362,6 +362,31 @@ jobs:
           print("No unsupported optional Qt module references found.")
           PY
 
+      - name: Configure built-in Google Drive login
+        shell: bash
+        env:
+          VOSE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          client_id = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
+          if client_id and not client_id.endswith(".apps.googleusercontent.com"):
+              raise SystemExit("VOSE_GOOGLE_DESKTOP_CLIENT_ID is not a valid Google OAuth client ID")
+
+          target = Path("modules/utils/_google_oauth_client_config.py")
+          target.write_text(
+              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n",
+              encoding="utf-8",
+          )
+          if client_id:
+              print("Bundled Desktop Google Drive sign-in is enabled.")
+          else:
+              print("::warning::VOSE_GOOGLE_DESKTOP_CLIENT_ID is not configured; Drive sign-in will remain unavailable in this build.")
+          PY
+
       - name: Package with PyInstaller
         shell: bash
         run: |
@@ -473,6 +498,8 @@ jobs:
             $ICON_ARG \
             $PYSIDE_ARGS \
             --hidden-import=modules.gui.main_window \
+            --hidden-import=modules.utils.google_drive \
+            --hidden-import=modules.utils._google_oauth_client_config \
             --hidden-import=modules.updater.update_checker \
             --hidden-import=modules.updater.update_manager \
             --hidden-import=modules.updater.update_installer \
