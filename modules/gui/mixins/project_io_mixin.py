@@ -2141,15 +2141,15 @@ class ProjectIOMixin:
                 self._capture_project_edit_state(),
                 "JSONプロジェクト読み込み",
             )
-            reset_autosave = getattr(self, "_reset_project_autosave_baseline", None)
-            if callable(reset_autosave):
-                reset_autosave(clear_recovery=True)
             incoming_project_uuid = str(data.get("_vos_project_uuid") or "")
             if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", incoming_project_uuid):
                 import uuid
                 incoming_project_uuid = str(uuid.uuid4())
             self._vos_project_uuid = incoming_project_uuid
             self._google_drive_base_snapshot_id = str(data.get("_google_drive_base_snapshot_id") or "")
+            reset_autosave = getattr(self, "_reset_project_autosave_baseline", None)
+            if callable(reset_autosave):
+                reset_autosave(clear_recovery=True)
             return True
 
         except Exception as exc:
