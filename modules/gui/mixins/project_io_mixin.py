@@ -1614,16 +1614,19 @@ class ProjectIOMixin:
         return True
 
     def _get_google_drive_client(self: Any):
-        from modules.utils.google_drive import GoogleDriveDesktopClient
+        from modules.utils.google_drive import (
+            GoogleDriveDesktopClient,
+            get_default_desktop_client_id,
+        )
 
         client = getattr(self, "_google_drive_client", None)
         if client is None:
-            # Preserve a legacy developer override; official releases carry the
-            # public client ID and require no per-user setup.
-            legacy_client_id = str(
+            # Official release configuration takes priority over old per-user
+            # overrides; legacy settings remain a fallback for development builds.
+            client_id = get_default_desktop_client_id() or str(
                 QSettings("VO-SE", "vocal").value("google_drive/desktop_client_id", "") or ""
             ).strip()
-            client = GoogleDriveDesktopClient(legacy_client_id or None)
+            client = GoogleDriveDesktopClient(client_id or None)
         return client
 
     def connect_google_drive(self: Any) -> bool:
