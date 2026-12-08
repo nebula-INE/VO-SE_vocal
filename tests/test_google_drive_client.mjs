@@ -128,3 +128,80 @@ test('Drive API 401 errors are surfaced as reconnect requests', async () => {
     (error) => error.code === 'AUTH_EXPIRED' && /再接続/.test(error.message)
   );
 });
+
+
+test('Drive snapshot save rejects a stale base without uploading', async () => {
+  const calls = [];
+  const client = new GoogleDriveClient({
+    accessToken: 'test-token',
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      const query = new URL(String(url)).searchParams.get('q') || '';
+      if (query.includes('appProperties')) {
+        return jsonResponse({ files: [{
+          id: 'newer-snapshot',
+          name: 'Song.vos',
+          createdTime: '2026-12-09T00:00:00Z',
+          appProperties: { voseProjectId: 'stable-project-uuid', voseGeneration: '3' },
+        }] });
+      }
+      if (String(url).includes('/upload/drive/v3/files?')) {
+        throw new Error('A stale project must not be uploaded');
+      }
+      return jsonResponse({ files: [] });
+    },
+  });
+  client.folderId = 'folder-1';
+
+  await assert.rejects(
+    client.saveProject({
+      name: 'Song.vos',
+      blob: new Blob(['project']),
+      projectUuid: 'stable-project-uuid',
+      baseSnapshotId: 'older-snapshot',
+    }),
+    (error) => error.code === 'PROJECT_CONFLICT' && /別の端末/.test(error.message),
+  );
+  assert.equal(calls.some((call) => String(call.url).includes('/upload/drive/v3/files?')), false);
+});
+
+test('Drive snapshot save advances generation when the base snapshot is current', async () => {
+  const client = new GoogleDriveClient({
+    accessToken: 'test-token',
+    fetchImpl: async (url, options = {}) => {
+      const query = new URL(String(url)).searchParams.get('q') || '';
+      if (query.includes('appProperties')) {
+        return jsonResponse({ files: [{
+          id: 'base-snapshot',
+          name: 'Song.vos',
+          createdTime: '2026-12-08T00:00:00Z',
+          appProperties: { voseProjectId: 'stable-project-uuid', voseGeneration: '3' },
+        }] });
+      }
+      if (String(url).includes('/upload/drive/v3/files?')) {
+        const body = await options.body.text();
+        const match = body.match(/Content-Type: application\\/json; charset=UTF-8\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--/);
+        assert.ok(match, 'multipart metadata should be present');
+        const metadata = JSON.parse(match[1]);
+        assert.equal(metadata.appProperties.voseProjectId, 'stable-project-uuid');
+        assert.equal(metadata.appProperties.voseGeneration, '4');
+        return jsonResponse({
+          id: 'next-snapshot',
+          name: 'Song (next).vos',
+          appProperties: metadata.appProperties,
+        });
+      }
+      return jsonResponse({ files: [] });
+    },
+  });
+  client.folderId = 'folder-1';
+
+  const saved = await client.saveProject({
+    name: 'Song.vos',
+    blob: new Blob(['project']),
+    projectUuid: 'stable-project-uuid',
+    baseSnapshotId: 'base-snapshot',
+  });
+  assert.equal(saved.id, 'next-snapshot');
+  assert.equal(saved.appProperties.voseGeneration, '4');
+});
