@@ -53,7 +53,7 @@ test('Vite publishes a build manifest for complete offline chunk precaching', ()
 });
 
 test('local recovery accepts and validates Drive project linkage metadata', () => {
-  assert.match(store, /snapshot\.projectUuid/);
-  assert.match(store, /snapshot\.driveBaseSnapshotId/);
-  assert.match(store, /A-Za-z0-9-\{1,80\}/);
+  assert.ok(store.includes('snapshot.projectUuid'));
+  assert.ok(store.includes('snapshot.driveBaseSnapshotId'));
+  assert.ok(store.includes('A-Za-z0-9-]{1,80}'));
 });
