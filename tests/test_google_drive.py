@@ -330,3 +330,8 @@ def test_disconnect_clears_keyring_and_session_tokens():
     client.disconnect()
     assert client._tokens is None
     assert store.deleted is True
+
+def test_default_desktop_client_id_uses_publisher_default_when_no_override(monkeypatch):
+    monkeypatch.delenv("VOSE_GOOGLE_DESKTOP_CLIENT_ID", raising=False)
+    monkeypatch.setattr(google_drive_module, "_BUNDLED_DESKTOP_GOOGLE_CLIENT_ID", "")
+    assert get_default_desktop_client_id() == "332445698015-cfg6uvdv8erbjondcpu8gva4n16vsqke.apps.googleusercontent.com"
