@@ -499,6 +499,7 @@ jobs:
             $PYSIDE_ARGS \
             --hidden-import=modules.gui.main_window \
             --hidden-import=modules.utils.google_drive \
+            --hidden-import=modules.utils._google_oauth_client_config \
             --hidden-import=modules.updater.update_checker \
             --hidden-import=modules.updater.update_manager \
             --hidden-import=modules.updater.update_installer \
