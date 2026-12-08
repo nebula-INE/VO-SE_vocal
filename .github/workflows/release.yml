@@ -378,7 +378,7 @@ jobs:
 
           target = Path("modules/utils/_google_oauth_client_config.py")
           target.write_text(
-              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\\n",
+              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n",
               encoding="utf-8",
           )
           if client_id:
@@ -498,6 +498,7 @@ jobs:
             $ICON_ARG \
             $PYSIDE_ARGS \
             --hidden-import=modules.gui.main_window \
+            --hidden-import=modules.utils.google_drive \
             --hidden-import=modules.updater.update_checker \
             --hidden-import=modules.updater.update_manager \
             --hidden-import=modules.updater.update_installer \
