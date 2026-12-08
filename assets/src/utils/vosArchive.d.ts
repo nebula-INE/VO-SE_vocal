@@ -32,5 +32,5 @@ export interface ParsedVosArchive {
   assets: Map<string, VosAssetData>;
 }
 
-export function createVosArchive(projectJson: string, assets?: VosAssetInput[]): Promise<Uint8Array>;
+export function createVosArchive(projectJson: string, assets?: VosAssetInput[], options?: { projectUuid?: string }): Promise<Uint8Array>;
 export function parseVosArchive(input: ArrayBuffer | Uint8Array): Promise<ParsedVosArchive>;
