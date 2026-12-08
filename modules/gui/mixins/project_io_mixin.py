@@ -1728,6 +1728,12 @@ class ProjectIOMixin:
             self._google_drive_client = client
             self._vos_project_uuid = str(metadata.get("appProperties", {}).get("voseProjectId") or getattr(self, "_vos_project_uuid", "") or "")
             self._google_drive_base_snapshot_id = str(metadata.get("id") or "")
+            autosave = getattr(self, "_run_project_autosave", None)
+            if callable(autosave):
+                try:
+                    autosave(force=True)
+                except Exception:
+                    logger.exception("DriveスナップショットIDを復旧データへ保存できませんでした")
             self.statusBar().showMessage(
                 f"Google Driveに保存しました: {metadata.get('name', '')}", 8000
             )
