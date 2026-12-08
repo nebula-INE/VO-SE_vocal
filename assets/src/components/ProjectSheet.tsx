@@ -170,18 +170,18 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Cloud className="w-4 h-4 text-[#86efac] shrink-0" />
-            <h4 className="font-bold text-[var(--vose-text-primary)]">Google Drive（任意接続）</h4>
+            <h4 className="font-bold text-[var(--vose-text-primary)]">Google Drive</h4>
           </div>
           {driveConnected && (
             <span className="text-[10px] text-[#86efac] font-semibold">接続中</span>
           )}
         </div>
         <p className="text-[10px] leading-relaxed text-[var(--vose-text-secondary)]">
-          Googleアカウントは必須ではありません。接続すると .vos プロジェクトだけを「VO-SE Projects」フォルダへ保存・読み込みできます。毎回新しい履歴ファイルを作り、既存ファイルは上書きしません。音源フォルダはアップロードしません。
+          「Googleでログイン」を押すだけでDriveに接続できます。ログイン後はWeb版・デスクトップ版で共通の .vos プロジェクトを保存・読み込みできます。保存は履歴として追加され、既存ファイルは上書きされません。
         </p>
         {!driveConfigured ? (
           <p className="text-[11px] text-amber-400">
-            Drive機能は未設定です。Webビルド環境に VITE_GOOGLE_CLIENT_ID を設定すると有効になります。ローカル保存と .vos 書き出しは利用できます。
+            Google Driveログインは現在準備中です。ローカル保存と .vos ファイルの読み書きはそのまま利用できます。
           </p>
         ) : !driveConnected ? (
           <button
@@ -190,7 +190,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
             className="w-full h-10 bg-[var(--vose-bg-elevated)] hover:bg-[var(--vose-bg-hover)] border border-[var(--vose-border)] rounded-lg flex items-center justify-center gap-2 text-[var(--vose-text-primary)] font-semibold disabled:opacity-50"
           >
             {driveBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4 text-[#86efac]" />}
-            <span>Google Driveに接続</span>
+            <span>Googleでログイン</span>
           </button>
         ) : (
           <>
