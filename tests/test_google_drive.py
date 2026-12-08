@@ -395,9 +395,10 @@ def test_desktop_drive_snapshot_save_advances_generation_for_current_base():
                 }],
             })
         if request.full_url.startswith(DRIVE_UPLOAD_API + "/files?"):
-            body = request.data.decode("utf-8")
-            metadata_json = body.split("\\r\\n\\r\\n", 1)[1].split("\\r\\n--", 1)[0]
-            metadata = json.loads(metadata_json)
+            body = request.data
+            crlf = bytes((13, 10))
+            metadata_json = body.split(crlf + crlf, 1)[1].split(crlf + b"--", 1)[0]
+            metadata = json.loads(metadata_json.decode("utf-8"))
             assert metadata["appProperties"] == {
                 "voseProjectId": "stable-project-uuid",
                 "voseGeneration": "4",
