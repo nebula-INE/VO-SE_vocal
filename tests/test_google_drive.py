@@ -92,7 +92,7 @@ def test_default_desktop_client_id_prefers_environment_override(monkeypatch):
 
 def test_desktop_client_requests_only_drive_file_scope_and_requires_client_id():
     client = GoogleDriveDesktopClient("", credential_store=_MemoryCredentialStore())
-    with pytest.raises(GoogleDriveError, match="VOSE_GOOGLE_DESKTOP_CLIENT_ID"):
+    with pytest.raises(GoogleDriveError, match="公式配布版の最新版"):
         client.connect()
 
 
