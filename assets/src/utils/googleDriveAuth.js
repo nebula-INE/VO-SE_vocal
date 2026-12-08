@@ -58,7 +58,7 @@ export function preloadGoogleIdentityServices() {
   return loadGoogleIdentityServices();
 }
 
-export async function requestGoogleDriveAccessToken(clientId, { prompt = '' } = {}) {
+export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select_account' } = {}) {
   if (typeof clientId !== 'string' || !clientId.trim()) {
     throw new Error('このVO-SE環境ではGoogle Driveログインの準備ができていません。アプリの運営者にお問い合わせください。');
   }
