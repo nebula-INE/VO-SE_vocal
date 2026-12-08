@@ -17,6 +17,7 @@ import logging
 import math
 import multiprocessing
 import os
+import re
 import threading
 from typing import Any, Dict, List, Optional, cast
 from copy import copy, deepcopy
@@ -1780,6 +1781,10 @@ class ProjectIOMixin:
                     handle.flush()
                 try:
                     project_data = read_vos_project(temp_path)
+                    embedded_project_uuid = str(metadata.get("appProperties", {}).get("voseProjectId") or "")
+                    archive_project_uuid = str(project_data.get("_vos_project_uuid") or "")
+                    if embedded_project_uuid and embedded_project_uuid != archive_project_uuid:
+                        raise ValueError("DriveのプロジェクトIDと.vosマニフェストが一致しません。安全のため読み込みを中止しました。")
                 finally:
                     try:
                         temp_path.unlink(missing_ok=True)
@@ -2144,7 +2149,7 @@ class ProjectIOMixin:
                 import uuid
                 incoming_project_uuid = str(uuid.uuid4())
             self._vos_project_uuid = incoming_project_uuid
-            self._google_drive_base_snapshot_id = ""
+            self._google_drive_base_snapshot_id = str(data.get("_google_drive_base_snapshot_id") or "")
             return True
 
         except Exception as exc:
@@ -2681,6 +2686,7 @@ class ProjectIOMixin:
             self._vos_project_uuid = project_uuid
         project_data = {
             "_vos_project_uuid": project_uuid,
+            "_google_drive_base_snapshot_id": str(getattr(self, "_google_drive_base_snapshot_id", "") or ""),
             "app_id": "VO_SE_Pro_2026",
             "version": "1.5.0",
             "project_name": os.path.splitext(os.path.basename(file_path))[0],
