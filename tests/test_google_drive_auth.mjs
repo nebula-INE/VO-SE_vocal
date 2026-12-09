@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadGoogleDriveClientId, isGoogleDriveClientConfigured } from '../assets/src/utils/googleDriveAuth.js';
+import {
+  loadGoogleDriveClientId,
+  isGoogleDriveClientConfigured,
+  preloadGoogleIdentityServices,
+} from '../assets/src/utils/googleDriveAuth.js';
 
 test('Web Drive login loads the centrally configured public OAuth client ID', async () => {
   const clientId = '1234567890-example.apps.googleusercontent.com';
@@ -36,4 +40,118 @@ test('Web Drive login rejects malformed OAuth client IDs', async () => {
   assert.equal(result, '');
   assert.equal(isGoogleDriveClientConfigured(''), false);
   assert.equal(isGoogleDriveClientConfigured('123.apps.googleusercontent.com'), true);
+});
+
+test('Google Identity Services removes a failed script and allows a clean retry', async () => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const scripts = [];
+
+  class FakeScript {
+    constructor() {
+      this.dataset = {};
+      this.listeners = new Map();
+      this.parentNode = null;
+      this.removed = false;
+    }
+    addEventListener(type, callback) {
+      this.listeners.set(type, callback);
+    }
+    remove() {
+      this.removed = true;
+      this.parentNode = null;
+    }
+    dispatch(type) {
+      this.listeners.get(type)?.();
+    }
+  }
+
+  const fakeDocument = {
+    querySelector: () => scripts.find((script) => !script.removed) || null,
+    createElement: (tag) => {
+      assert.equal(tag, 'script');
+      return new FakeScript();
+    },
+    head: {
+      appendChild: (script) => {
+        script.parentNode = fakeDocument.head;
+        scripts.push(script);
+      },
+      removeChild: (script) => script.remove(),
+    },
+  };
+
+  globalThis.window = {
+    google: undefined,
+    setTimeout,
+    clearTimeout,
+  };
+  globalThis.document = fakeDocument;
+
+  try {
+    const failedLoad = preloadGoogleIdentityServices();
+    const failedScript = scripts[0];
+    assert.ok(failedScript);
+    failedScript.dispatch('error');
+    await assert.rejects(failedLoad, /ネットワーク接続/);
+    assert.equal(failedScript.removed, true);
+
+    const retryLoad = preloadGoogleIdentityServices();
+    const retryScript = scripts[1];
+    assert.ok(retryScript);
+    assert.notEqual(retryScript, failedScript);
+    globalThis.window.google = { accounts: { oauth2: {} } };
+    retryScript.dispatch('load');
+    assert.equal(await retryLoad, globalThis.window.google);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
+});
+
+test('Google Identity Services rejects a script that never finishes loading', async () => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let timeoutCallback;
+  let appendedScript;
+
+  const fakeScript = {
+    dataset: {},
+    parentNode: null,
+    listeners: new Map(),
+    addEventListener(type, callback) { this.listeners.set(type, callback); },
+    remove() { this.parentNode = null; this.removed = true; },
+  };
+  const fakeDocument = {
+    querySelector: () => null,
+    createElement: () => fakeScript,
+    head: {
+      appendChild(script) {
+        appendedScript = script;
+        script.parentNode = fakeDocument.head;
+      },
+    },
+  };
+
+  globalThis.window = {
+    google: undefined,
+    setTimeout(callback) { timeoutCallback = callback; return 1; },
+    clearTimeout() {},
+  };
+  globalThis.document = fakeDocument;
+
+  try {
+    const pendingLoad = preloadGoogleIdentityServices();
+    assert.equal(appendedScript, fakeScript);
+    timeoutCallback();
+    await assert.rejects(pendingLoad, /ネットワーク接続/);
+    assert.equal(fakeScript.removed, true);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
 });
