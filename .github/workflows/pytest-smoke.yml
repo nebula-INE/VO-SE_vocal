@@ -7,7 +7,7 @@ on:
       - ".github/workflows/pytest-smoke.yml"
       - ".github/workflows/release.yml"
       - "requirements-runtime.txt"
-      - "requirements.txt"
+      - "requirements-desktop.txt"
       - "main.py"
       - "modules/**"
       - "tests/**"
