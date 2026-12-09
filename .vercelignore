@@ -1,0 +1,13 @@
+# VO-SE Web is hosted with the Node.js server and browser/WASM client.
+# The root main.py is the native PySide6 Desktop entrypoint; Vercel auto-detects
+# root Python entrypoints and attempts to build its Python environment.
+main.py
+
+# Python/PyInstaller dependencies are for local development and Desktop releases,
+# not for the hosted Web runtime.
+requirements.txt
+requirements-runtime.txt
+requirements-training.txt
+pyproject.toml
+vose_pro.spec
+render_cli.py
