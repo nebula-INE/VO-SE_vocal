@@ -56,6 +56,8 @@ function loadGoogleIdentityServices() {
       settled = true;
       cleanup();
       if (script?.dataset) script.dataset.voseGoogleIdentityState = 'loaded';
+      // The global GIS client is now the source of truth; only cache in-flight loads.
+      if (gisLoadPromise === pendingPromise) gisLoadPromise = null;
       resolve(window.google);
     };
 
