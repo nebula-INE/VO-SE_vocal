@@ -4,7 +4,7 @@ import {
   Monitor, Cpu, Volume2, Sliders, Layers, Sparkles, FileText, CheckCircle2,
   AlertCircle, ChevronRight, ChevronDown, ChevronUp, AudioWaveform, Plus, Trash2, Edit3, HelpCircle, Loader2,
   Activity, Zap, X, Library, DownloadCloud, HardDrive, Check, Search, FolderPlus, Star, ShieldAlert, ZoomIn, ZoomOut, RotateCcw, Maximize2,
-  Type, PanelRight, Menu, Save, Cloud, CloudUpload, LogIn
+  Type, PanelRight, Menu, Save, Cloud, CloudUpload, CloudDownload, LogIn, LogOut
 } from 'lucide-react';
 import { bufferToWav } from './utils/audioEncoder';
 import {
@@ -61,7 +61,6 @@ import NoteContextMenu from './components/NoteContextMenu';
 import TracksSheet from './components/TracksSheet';
 import VoicebankSheet from './components/VoicebankSheet';
 import PitchParamsSheet from './components/PitchParamsSheet';
-import ProjectSheet from './components/ProjectSheet';
 
 interface Note {
   id: string;
@@ -467,7 +466,7 @@ export default function App() {
 
   // Responsive & Mobile State
   const responsive = useResponsive();
-  const [activeMobileSheet, setActiveMobileSheet] = useState<'tracks' | 'voice' | 'inspector' | 'params' | 'project' | null>(null);
+  const [activeMobileSheet, setActiveMobileSheet] = useState<'tracks' | 'voice' | 'inspector' | 'params' | null>(null);
   const [isTracksCollapsed, setIsTracksCollapsed] = useState<boolean>(false);
   const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(true);
   const [inlineLyricNote, setInlineLyricNote] = useState<Note | null>(null);
@@ -4050,7 +4049,7 @@ export default function App() {
             </>
           )}
 
-          {/* Project Save Menu Button (All Screen Sizes, left of WAV Export) */}
+          {/* Unified Project Save & File Hub Button (All Screen Sizes, left of WAV Export) */}
           <div ref={saveMenuRef} className="relative shrink-0">
             <button
               type="button"
@@ -4061,14 +4060,14 @@ export default function App() {
                 }
                 setIsSaveMenuOpen((prev) => !prev);
               }}
-              aria-haspopup="menu"
+              aria-haspopup="dialog"
               aria-expanded={isSaveMenuOpen}
               className={`flex items-center space-x-1 sm:space-x-1.5 text-xs px-2 sm:px-3 py-1.5 rounded-md border transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] ${
                 isSaveMenuOpen
                   ? 'bg-[#34343a] text-[#86efac] border-[#86efac]/70'
                   : 'bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] border-[#3a3a40]'
               }`}
-              title="プロジェクトの保存先を選択（端末内・.vos・Google Drive）"
+              title="プロジェクト設定・保存・読み込み・Google Drive"
             >
               {isSavingLocal || driveBusy ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[#86efac] shrink-0" />
@@ -4081,108 +4080,205 @@ export default function App() {
 
             {isSaveMenuOpen && (
               <div
-                role="menu"
-                aria-label="プロジェクト保存メニュー"
+                role="dialog"
+                aria-label="プロジェクト保存・管理メニュー"
                 style={{ top: `${saveMenuTop}px` }}
-                className="fixed right-2 left-2 sm:left-auto sm:!top-full sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-72 max-w-sm ml-auto max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[#1f1f22] border border-[#3a3a40] rounded-xl shadow-2xl p-1.5 z-50 text-xs text-[#f0f0f2] space-y-1"
+                className="fixed right-2 left-2 sm:left-auto sm:!top-full sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-96 max-w-[calc(100vw-1rem)] ml-auto max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain bg-[#1f1f22] border border-[#3a3a40] rounded-xl shadow-2xl p-3 z-50 text-xs text-[#f0f0f2] space-y-3"
               >
-                <div className="px-2.5 py-1.5 border-b border-[#303034] flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#f0f0f2] truncate">{projectName || 'VO-SE Project'}</span>
-                  <span className="text-[10px] text-[#9a9aa2] whitespace-nowrap shrink-0">保存先を選択</span>
+                {/* Header & Project Metadata */}
+                <div className="space-y-2 pb-2.5 border-b border-[#303034]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#f0f0f2] truncate">プロジェクト管理・保存</span>
+                    <span className="text-[10px] text-[#9a9aa2] whitespace-nowrap shrink-0 tabular-nums">
+                      {notes.length} ノート · {tracks.length} トラック
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] text-[#9a9aa2] font-medium" htmlFor="vose-save-hub-project-name">
+                      プロジェクト名
+                    </label>
+                    <input
+                      id="vose-save-hub-project-name"
+                      type="text"
+                      value={projectName}
+                      onChange={(e) => setProjectName(e.target.value)}
+                      className="w-full h-9 bg-[#18181a] border border-[#3a3a40] rounded-lg px-2.5 text-[#f0f0f2] font-semibold focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#9a9aa2]">
+                    <label htmlFor="vose-save-hub-tempo" className="font-medium">テンポ (BPM)</label>
+                    <input
+                      id="vose-save-hub-tempo"
+                      type="number"
+                      value={tempo}
+                      onChange={(e) => setTempo(Number(e.target.value) || 120)}
+                      className="w-20 h-8 bg-[#18181a] border border-[#3a3a40] rounded-lg px-2 text-[#86efac] font-mono tabular-nums text-center font-bold focus:border-[#86efac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                    />
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={isSavingLocal || !isLocalProjectStorageAvailable()}
-                  onClick={() => {
-                    setIsSaveMenuOpen(false);
-                    handleSaveLocalNow();
-                  }}
-                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 disabled:cursor-not-allowed flex items-start gap-2.5 text-left transition cursor-pointer"
-                >
-                  <HardDrive className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-[#f0f0f2]">端末内に今すぐ保存</div>
-                    <div className="text-[10px] text-[#9a9aa2] leading-snug">
-                      {!isLocalProjectStorageAvailable()
-                        ? 'このブラウザではローカル保存を利用できません'
-                        : localAutosaveStatus === 'saved'
-                          ? '自動保存済み · 今すぐスナップショットを更新'
-                          : 'このブラウザのストレージ (IndexedDB) へ保存'}
-                    </div>
-                  </div>
-                </button>
+                {/* Save Destinations */}
+                <div className="space-y-1.5 pb-2.5 border-b border-[#303034]">
+                  <div className="text-[10px] font-semibold text-[#9a9aa2]">保存先を選択</div>
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsSaveMenuOpen(false);
-                    handleExportProject('vos');
-                  }}
-                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] flex items-start gap-2.5 text-left transition cursor-pointer"
-                >
-                  <Save className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-[#f0f0f2]">.vos ファイルとして保存</div>
-                    <div className="text-[10px] text-[#9a9aa2] leading-snug">
-                      トラック・設定・音声素材をまとめた共通ファイル
-                    </div>
-                  </div>
-                </button>
-
-                <div className="border-t border-[#303034] my-1" />
-
-                {!driveClientId ? (
-                  <div className="px-2.5 py-2 rounded-lg bg-[#18181a]/70 flex items-start gap-2.5 text-left opacity-75">
-                    <Cloud className="w-4 h-4 text-[#9a9aa2] shrink-0 mt-0.5" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[#d5d5da]">Google Drive（未設定）</div>
-                      <div className="text-[10px] text-[#9a9aa2] leading-snug">
-                        VITE_GOOGLE_CLIENT_ID 設定後に利用可能になります
-                      </div>
-                    </div>
-                  </div>
-                ) : !driveConnected ? (
                   <button
                     type="button"
-                    role="menuitem"
-                    disabled={driveBusy}
+                    disabled={isSavingLocal || !isLocalProjectStorageAvailable()}
                     onClick={() => {
                       setIsSaveMenuOpen(false);
-                      handleDriveConnect();
+                      handleSaveLocalNow();
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 flex items-start gap-2.5 text-left transition cursor-pointer"
+                    className="w-full min-h-10 px-2.5 py-2 rounded-lg bg-[#2a2a2e]/50 hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 disabled:cursor-not-allowed flex items-start gap-2.5 text-left transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
                   >
-                    <LogIn className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
+                    <HardDrive className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[#f0f0f2]">Google Drive に接続</div>
+                      <div className="font-semibold text-[#f0f0f2]">端末内に今すぐ保存</div>
                       <div className="text-[10px] text-[#9a9aa2] leading-snug">
-                        VO-SE Projects フォルダへの保存・読込を有効化
+                        {!isLocalProjectStorageAvailable()
+                          ? 'このブラウザではローカル保存を利用できません'
+                          : localAutosaveStatus === 'saved'
+                            ? '自動保存済み · 今すぐスナップショットを更新'
+                            : 'このブラウザのストレージ (IndexedDB) へ保存'}
                       </div>
                     </div>
                   </button>
-                ) : (
+
                   <button
                     type="button"
-                    role="menuitem"
-                    disabled={driveBusy}
                     onClick={() => {
                       setIsSaveMenuOpen(false);
-                      handleDriveSave();
+                      handleExportProject('vos');
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#2a2a2e] active:bg-[#34343a] disabled:opacity-45 flex items-start gap-2.5 text-left transition cursor-pointer"
+                    className="w-full min-h-10 px-2.5 py-2 rounded-lg bg-[#2a2a2e]/50 hover:bg-[#2a2a2e] active:bg-[#34343a] flex items-start gap-2.5 text-left transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
                   >
-                    <CloudUpload className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
+                    <Save className="w-4 h-4 text-[#86efac] shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[#f0f0f2]">Google Drive に保存</div>
+                      <div className="font-semibold text-[#f0f0f2]">.vos ファイルとして保存</div>
                       <div className="text-[10px] text-[#9a9aa2] leading-snug">
-                        新しい履歴ファイルとして保存（既存は上書きしません）
+                        Web / Desktop 共通 · トラック・設定・音声素材を保存
                       </div>
                     </div>
                   </button>
-                )}
+                </div>
+
+                {/* Project Import */}
+                <div className="space-y-1.5 pb-2.5 border-b border-[#303034]">
+                  <div className="text-[10px] font-semibold text-[#9a9aa2]">プロジェクト読み込み</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSaveMenuOpen(false);
+                      setIsUstImportModalOpen(true);
+                    }}
+                    className="w-full min-h-10 px-2.5 py-2 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] active:bg-[#3a3a40] border border-[#3a3a40] flex items-center justify-center gap-2 text-[#86efac] font-semibold transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                  >
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span className="truncate">VO-SE / UST / VSQX / SVP / MIDI を開く</span>
+                  </button>
+                </div>
+
+                {/* Google Drive Sync & History */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Cloud className="w-4 h-4 text-[#86efac] shrink-0" />
+                      <span className="font-semibold text-[#f0f0f2]">Google Drive</span>
+                      {driveConnected && (
+                        <span className="text-[10px] text-[#86efac] font-semibold whitespace-nowrap">· 接続中</span>
+                      )}
+                    </div>
+                    {driveConnected && (
+                      <button
+                        type="button"
+                        onClick={handleDriveDisconnect}
+                        disabled={driveBusy}
+                        className="text-[10px] text-[#9a9aa2] hover:text-[#f0f0f2] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <LogOut className="w-3 h-3" />
+                        <span>切断</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {!driveClientId ? (
+                    <div className="px-2.5 py-2 rounded-lg bg-[#18181a]/70 text-[10px] text-[#9a9aa2] leading-relaxed">
+                      Google Driveログインは現在準備中です（VITE_GOOGLE_CLIENT_ID 設定後に利用可能）。ローカル保存と .vos ファイルの読み書きはそのまま利用できます。
+                    </div>
+                  ) : !driveConnected ? (
+                    <div className="space-y-2">
+                      <p className="text-[10px] text-[#9a9aa2] leading-relaxed">
+                        「Googleでログイン」で VO-SE Projects フォルダと .vos プロジェクトを共有できます。保存は履歴として追加され、既存ファイルは上書きされません。
+                      </p>
+                      <button
+                        type="button"
+                        disabled={driveBusy}
+                        onClick={handleDriveConnect}
+                        className="w-full min-h-10 px-3 py-2 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] border border-[#3a3a40] flex items-center justify-center gap-2 text-[#f0f0f2] font-semibold transition cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                      >
+                        {driveBusy ? <Loader2 className="w-4 h-4 animate-spin text-[#86efac]" /> : <LogIn className="w-4 h-4 text-[#86efac]" />}
+                        <span>Googleでログイン</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handleDriveSave}
+                          disabled={driveBusy}
+                          className="min-h-10 px-2.5 rounded-lg bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                        >
+                          {driveBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CloudUpload className="w-3.5 h-3.5" />}
+                          <span className="whitespace-nowrap">Driveに保存</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDriveRefresh}
+                          disabled={driveBusy}
+                          className="min-h-10 px-2.5 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a] border border-[#3a3a40] text-[#f0f0f2] font-medium flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                        >
+                          {driveBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                          <span className="whitespace-nowrap">一覧を更新</span>
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-semibold text-[#9a9aa2]">VO-SE Projects</div>
+                        {driveProjects.length === 0 ? (
+                          <p className="text-[11px] text-[#9a9aa2] py-1.5">Drive内に .vos プロジェクトはありません。</p>
+                        ) : (
+                          <div className="max-h-40 overflow-y-auto overscroll-contain space-y-1 pr-0.5">
+                            {driveProjects.map((project) => (
+                              <div key={project.id} className="flex items-center gap-2 rounded-lg bg-[#2a2a2e]/80 px-2.5 py-2 border border-[#3a3a40]/60">
+                                <CloudDownload className="w-4 h-4 text-[#86efac] shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-[11px] text-[#f0f0f2] font-medium">{project.name}</div>
+                                  <div className="text-[9px] text-[#9a9aa2] tabular-nums">
+                                    {project.modifiedTime ? new Date(project.modifiedTime).toLocaleString() : '更新日時不明'}
+                                    {project.size != null ? ` · ${(project.size / (1024 * 1024)).toFixed(1)} MB` : ''}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await handleDriveOpen(project.id);
+                                    setIsSaveMenuOpen(false);
+                                  }}
+                                  disabled={driveBusy}
+                                  className="shrink-0 h-8 px-2.5 rounded-md bg-[#18181a] hover:bg-[#34343a] border border-[#3a3a40] text-[10px] text-[#86efac] font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                  開く
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -5143,7 +5239,6 @@ shadow border gpu-accelerated group select-none touch-none ${
                   setPianoRollZoomX(1.0);
                   setPianoRollRowHeight(28);
                 }}
-                onAddNote={addNote}
                 activeSheet={activeMobileSheet}
                 onOpenSheet={setActiveMobileSheet}
                 selectedNote={selectedNote}
@@ -5218,28 +5313,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 getNoteName={getNoteName}
               />
 
-              {/* 5. Project & File Operations Sheet */}
-              <ProjectSheet
-                isOpen={activeMobileSheet === 'project'}
-                onClose={() => setActiveMobileSheet(null)}
-                onImport={() => setIsUstImportModalOpen(true)}
-                onExportProject={handleExportProject}
-                onExportWav={handleExportWav}
-                isRenderingWav={isRenderingWav}
-                renderProgress={renderProgress}
-                formatEta={formatEta}
-                tempo={tempo}
-                onUpdateTempo={setTempo}
-                driveConfigured={Boolean(driveClientId)}
-                driveConnected={driveConnected}
-                driveBusy={driveBusy}
-                driveProjects={driveProjects}
-                onDriveConnect={handleDriveConnect}
-                onDriveDisconnect={handleDriveDisconnect}
-                onDriveSave={handleDriveSave}
-                onDriveRefresh={handleDriveRefresh}
-                onDriveOpen={handleDriveOpen}
-              />
+
 
               {/* Floating Inline Lyric Input */}
               {inlineLyricNote && (

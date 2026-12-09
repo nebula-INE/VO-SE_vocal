@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sliders, Layers, Mic, Play, Pause, Square, Sparkles, FolderOpen, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
+import { Sliders, Layers, Mic, Play, Pause, Square, Sparkles, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 
 interface MobileQuickControlsProps {
   isPlaying: boolean;
@@ -9,9 +9,8 @@ interface MobileQuickControlsProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
-  onAddNote: () => void;
-  activeSheet: 'tracks' | 'voice' | 'inspector' | 'params' | 'project' | null;
-  onOpenSheet: (sheet: 'tracks' | 'voice' | 'inspector' | 'params' | 'project') => void;
+  activeSheet: 'tracks' | 'voice' | 'inspector' | 'params' | null;
+  onOpenSheet: (sheet: 'tracks' | 'voice' | 'inspector' | 'params') => void;
   selectedNote: unknown | null;
   tracksCount: number;
   showTransport?: boolean;
@@ -21,9 +20,9 @@ const baseButton = 'min-w-10 h-10 px-2 rounded-lg bg-[#2a2a2e] hover:bg-[#34343a
 
 export const MobileQuickControls: React.FC<MobileQuickControlsProps> = ({
   isPlaying, onTogglePlay, onStop, onZoomIn, onZoomOut, onResetZoom,
-  onAddNote, activeSheet, onOpenSheet, selectedNote, tracksCount, showTransport = true,
+  activeSheet, onOpenSheet, selectedNote, tracksCount, showTransport = true,
 }) => {
-  const sheetClass = (sheet: 'tracks' | 'voice' | 'inspector' | 'params' | 'project') =>
+  const sheetClass = (sheet: 'tracks' | 'voice' | 'inspector' | 'params') =>
     activeSheet === sheet
       ? 'bg-[#86efac]/20 text-[#86efac] border border-[#86efac]'
       : 'bg-[#2a2a2e] active:bg-[#34343a] text-[#f0f0f2] border border-[#3a3a40]';
@@ -62,14 +61,6 @@ export const MobileQuickControls: React.FC<MobileQuickControlsProps> = ({
         <button onClick={() => onOpenSheet('params')} disabled={!selectedNote} className={sheetClass('params') + ' min-w-[46px] h-11 px-2 rounded-lg flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-1 text-[10px] md:text-xs font-medium shrink-0 whitespace-nowrap transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] disabled:opacity-40 disabled:cursor-not-allowed'} title={selectedNote ? 'ピッチ・パラメータ' : 'ノートを選択してください'} aria-label="ピッチ・パラメータ">
           <Sparkles className="w-3.5 h-3.5 md:w-4 md:h-4 text-[#bf5af2]" />
           <span className="leading-none">音程</span>
-        </button>
-        <button onClick={onAddNote} className="min-w-[46px] h-11 px-2 rounded-lg bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/50 flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-1 text-[10px] md:text-xs font-medium shrink-0 whitespace-nowrap transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22]" title="ノートを追加" aria-label="ノートを追加">
-          <span className="text-sm md:text-base leading-none font-bold">+</span>
-          <span className="leading-none">追加</span>
-        </button>
-        <button onClick={() => onOpenSheet('project')} className={sheetClass('project') + ' min-w-[46px] h-11 px-2 rounded-lg flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-1 text-[10px] md:text-xs font-medium shrink-0 whitespace-nowrap transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[#1f1f22]'} title="プロジェクト" aria-label="プロジェクト">
-          <FolderOpen className="w-3.5 h-3.5 md:w-4 md:h-4 text-[#d5d5da]" />
-          <span className="leading-none">保存</span>
         </button>
       </div>
     </div>
