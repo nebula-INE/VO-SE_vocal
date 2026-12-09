@@ -141,7 +141,7 @@ test('Web imports Desktop .vose files and restores the complete track collection
 
 test('Web exports a portable .vos project archive for Web and Desktop', () => {
   assert.match(app, /serializeVoseProjectJson\(state\)/);
-  assert.match(app, /createVosArchive\(json, archiveAssets\)/);
+  assert.match(app, /createVosArchive\(json, archiveAssets, \{ projectUuid \}\)/);
   assert.match(app, /downloadBlob\(/);
   assert.match(app, /safeName \+ '\.vos'/);
   assert.match(projectSheet, /handleExport\('vos'\)/);
