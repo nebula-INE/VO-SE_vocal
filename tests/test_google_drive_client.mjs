@@ -189,7 +189,7 @@ test('Drive snapshot save advances generation when the base snapshot is current'
         assert.equal(metadata.appProperties.voseGeneration, '4');
         return jsonResponse({
           id: 'next-snapshot',
-          name: 'Song (next).vos',
+          name: 'Song.vos',
           appProperties: metadata.appProperties,
         });
       }
