@@ -6,6 +6,7 @@ main.py
 # Python/PyInstaller dependencies are for local development and Desktop releases,
 # not for the hosted Web runtime.
 requirements.txt
+requirements-desktop.txt
 requirements-runtime.txt
 requirements-training.txt
 pyproject.toml

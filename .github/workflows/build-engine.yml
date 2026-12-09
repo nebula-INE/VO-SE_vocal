@@ -38,7 +38,7 @@ jobs:
         with:
           python-version: '3.10'
           cache: 'pip'
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: requirements-desktop.txt
 
       - name: "🔎 Record Linux compatibility baseline"
         if: matrix.os == 'ubuntu-22.04'
@@ -74,9 +74,9 @@ jobs:
           python -m pip install --upgrade pyopenjtalk-prebuilt
 
           # requirements をインストール（prebuilt があればそちらが優先されます）
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-desktop.txt
 
-          # requirements.txt owns all runtime dependency versions, including PySide6.
+          # requirements-desktop.txt owns the Desktop build dependency versions, including PySide6.
           python scripts/check_pyside6_compat.py
 
           # デバッグ出力
