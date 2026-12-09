@@ -9,6 +9,8 @@ export interface LocalProjectSnapshot {
   id: 'active';
   schemaVersion: 1;
   projectName: string;
+  projectUuid?: string;
+  driveBaseSnapshotId?: string;
   projectJson: string;
   savedAt: string;
   assets: LocalProjectAsset[];

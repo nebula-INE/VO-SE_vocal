@@ -53,6 +53,8 @@ function validateSnapshot(snapshot) {
     || snapshot.schemaVersion !== 1
     || typeof snapshot.projectJson !== 'string'
     || typeof snapshot.projectName !== 'string'
+    || (snapshot.projectUuid != null && (typeof snapshot.projectUuid !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(snapshot.projectUuid)))
+    || (snapshot.driveBaseSnapshotId != null && typeof snapshot.driveBaseSnapshotId !== 'string')
     || typeof snapshot.savedAt !== 'string'
     || !Array.isArray(snapshot.assets)
     || snapshot.assets.length > 2046) {

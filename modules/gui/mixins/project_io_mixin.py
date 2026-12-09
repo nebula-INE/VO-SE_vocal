@@ -17,6 +17,7 @@ import logging
 import math
 import multiprocessing
 import os
+import re
 import threading
 from typing import Any, Dict, List, Optional, cast
 from copy import copy, deepcopy
@@ -1713,11 +1714,26 @@ class ProjectIOMixin:
                 local_path = Path(temp_dir) / (safe + ".vos")
                 write_vos_project(local_path, snapshot)
                 project_bytes = local_path.read_bytes()
-            saved = client.save_project_bytes(safe + ".vos", project_bytes)
+            project_uuid = str(snapshot.get("_vos_project_uuid") or "")
+            base_snapshot_id = str(getattr(self, "_google_drive_base_snapshot_id", "") or "")
+            saved = client.save_project_bytes(
+                safe + ".vos",
+                project_bytes,
+                project_uuid=project_uuid,
+                base_snapshot_id=base_snapshot_id or None,
+            )
             return saved
 
         def saved(metadata):
             self._google_drive_client = client
+            self._vos_project_uuid = str(metadata.get("appProperties", {}).get("voseProjectId") or getattr(self, "_vos_project_uuid", "") or "")
+            self._google_drive_base_snapshot_id = str(metadata.get("id") or "")
+            autosave = getattr(self, "_run_project_autosave", None)
+            if callable(autosave):
+                try:
+                    autosave(force=True)
+                except Exception:
+                    logger.exception("DriveスナップショットIDを復旧データへ保存できませんでした")
             self.statusBar().showMessage(
                 f"Google Driveに保存しました: {metadata.get('name', '')}", 8000
             )
@@ -1771,6 +1787,10 @@ class ProjectIOMixin:
                     handle.flush()
                 try:
                     project_data = read_vos_project(temp_path)
+                    embedded_project_uuid = str(metadata.get("appProperties", {}).get("voseProjectId") or "")
+                    archive_project_uuid = str(project_data.get("_vos_project_uuid") or "")
+                    if embedded_project_uuid and embedded_project_uuid != archive_project_uuid:
+                        raise ValueError("DriveのプロジェクトIDと.vosマニフェストが一致しません。安全のため読み込みを中止しました。")
                 finally:
                     try:
                         temp_path.unlink(missing_ok=True)
@@ -1790,6 +1810,8 @@ class ProjectIOMixin:
                 # a local .vos Save As; Drive snapshots remain available explicitly.
                 self.current_project_path = ""
                 self._google_drive_client = client
+                self._vos_project_uuid = str(result["project"].get("_vos_project_uuid") or metadata.get("appProperties", {}).get("voseProjectId") or getattr(self, "_vos_project_uuid", "") or "")
+                self._google_drive_base_snapshot_id = str(metadata.get("id") or "")
                 self._reset_project_autosave_baseline(clear_recovery=True)
                 self.statusBar().showMessage(
                     f"Google Driveから開きました: {metadata.get('name', '')}", 8000
@@ -2125,6 +2147,12 @@ class ProjectIOMixin:
                 self._capture_project_edit_state(),
                 "JSONプロジェクト読み込み",
             )
+            incoming_project_uuid = str(data.get("_vos_project_uuid") or "")
+            if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", incoming_project_uuid):
+                import uuid
+                incoming_project_uuid = str(uuid.uuid4())
+            self._vos_project_uuid = incoming_project_uuid
+            self._google_drive_base_snapshot_id = str(data.get("_google_drive_base_snapshot_id") or "")
             reset_autosave = getattr(self, "_reset_project_autosave_baseline", None)
             if callable(reset_autosave):
                 reset_autosave(clear_recovery=True)
@@ -2657,7 +2685,14 @@ class ProjectIOMixin:
         current_voice_id = str(getattr(self, "current_voice_id", "NONE") or "NONE")
         if current_voice_id == "NONE":
             current_voice_id = ""
+        project_uuid = str(getattr(self, "_vos_project_uuid", "") or "")
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", project_uuid):
+            import uuid
+            project_uuid = str(uuid.uuid4())
+            self._vos_project_uuid = project_uuid
         project_data = {
+            "_vos_project_uuid": project_uuid,
+            "_google_drive_base_snapshot_id": str(getattr(self, "_google_drive_base_snapshot_id", "") or ""),
             "app_id": "VO_SE_Pro_2026",
             "version": "1.5.0",
             "project_name": os.path.splitext(os.path.basename(file_path))[0],

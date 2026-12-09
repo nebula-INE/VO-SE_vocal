@@ -337,3 +337,86 @@ def test_default_desktop_client_id_uses_publisher_default_when_no_override(monke
     assert get_default_desktop_client_id() == (
         "332445698015-cfg6uvdv8erbjondcpu8gva4n16vsqke.apps.googleusercontent.com"
     )
+
+
+def test_desktop_drive_snapshot_save_rejects_a_stale_base_without_uploading():
+    calls = []
+
+    def fake_urlopen(request, timeout=0):
+        calls.append(request)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query).get("q", [""])[0]
+        if "appProperties has" in query:
+            return _json_response({
+                "files": [{
+                    "id": "newer-snapshot",
+                    "name": "Song.vos",
+                    "createdTime": "2026-12-09T00:00:00Z",
+                    "appProperties": {
+                        "voseProjectId": "stable-project-uuid",
+                        "voseGeneration": "3",
+                    },
+                }],
+            })
+        if request.full_url.startswith(DRIVE_UPLOAD_API + "/files?"):
+            raise AssertionError("A stale project must not be uploaded")
+        return _json_response({"files": []})
+
+    client = _connected_client(fake_urlopen)
+    client.folder_id = "folder-1"
+
+    with pytest.raises(GoogleDriveError) as error:
+        client.save_project_bytes(
+            "Song.vos",
+            bytes.fromhex("504b0304") + b"project",
+            project_uuid="stable-project-uuid",
+            base_snapshot_id="older-snapshot",
+        )
+
+    assert error.value.code == "PROJECT_CONFLICT"
+    assert not any(call.full_url.startswith(DRIVE_UPLOAD_API + "/files?") for call in calls)
+
+
+def test_desktop_drive_snapshot_save_advances_generation_for_current_base():
+    requests = []
+
+    def fake_urlopen(request, timeout=0):
+        requests.append(request)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query).get("q", [""])[0]
+        if "appProperties has" in query:
+            return _json_response({
+                "files": [{
+                    "id": "base-snapshot",
+                    "name": "Song.vos",
+                    "createdTime": "2026-12-08T00:00:00Z",
+                    "appProperties": {
+                        "voseProjectId": "stable-project-uuid",
+                        "voseGeneration": "3",
+                    },
+                }],
+            })
+        if request.full_url.startswith(DRIVE_UPLOAD_API + "/files?"):
+            body = request.data
+            crlf = bytes((13, 10))
+            metadata_json = body.split(crlf + crlf, 1)[1].split(crlf + b"--", 1)[0]
+            metadata = json.loads(metadata_json.decode("utf-8"))
+            assert metadata["appProperties"] == {
+                "voseProjectId": "stable-project-uuid",
+                "voseGeneration": "4",
+            }
+            return _json_response({
+                "id": "next-snapshot",
+                "name": "Song (next).vos",
+                "appProperties": metadata["appProperties"],
+            })
+        return _json_response({"files": []})
+
+    client = _connected_client(fake_urlopen)
+    client.folder_id = "folder-1"
+    saved = client.save_project_bytes(
+        "Song.vos",
+        bytes.fromhex("504b0304") + b"project",
+        project_uuid="stable-project-uuid",
+        base_snapshot_id="base-snapshot",
+    )
+    assert saved["id"] == "next-snapshot"
+    assert saved["appProperties"]["voseGeneration"] == "4"

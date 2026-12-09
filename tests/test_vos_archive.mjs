@@ -61,3 +61,13 @@ test('rejects non-portable local paths in project JSON', async () => {
     /ローカルファイルパス/
   );
 });
+
+test('Web .vos archives preserve a stable project UUID across snapshots', async () => {
+  const projectUuid = 'project-identity-12345678';
+  const first = await createVosArchive(JSON.stringify({ tracks: [] }), [], { projectUuid });
+  const second = await createVosArchive(JSON.stringify({ tracks: [{ name: 'Vocal' }] }), [], { projectUuid });
+  const parsedFirst = await parseVosArchive(first);
+  const parsedSecond = await parseVosArchive(second);
+  assert.equal(parsedFirst.manifest.project_uuid, projectUuid);
+  assert.equal(parsedSecond.manifest.project_uuid, projectUuid);
+});

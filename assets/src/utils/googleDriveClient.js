@@ -28,6 +28,8 @@ function normalizeFile(data) {
     size: data.size == null ? null : Number(data.size),
     webViewLink: data.webViewLink || null,
     md5Checksum: data.md5Checksum || null,
+    createdTime: data.createdTime || null,
+    appProperties: data.appProperties && typeof data.appProperties === 'object' ? data.appProperties : {},
   };
 }
 
@@ -72,7 +74,7 @@ export class GoogleDriveClient {
     return response;
   }
 
-  async listFiles(query, fields = 'files(id,name,mimeType,modifiedTime,version,size,webViewLink,md5Checksum),nextPageToken') {
+  async listFiles(query, fields = 'files(id,name,mimeType,modifiedTime,createdTime,version,size,webViewLink,md5Checksum,appProperties),nextPageToken') {
     const files = [];
     let pageToken = '';
     for (let page = 0; page < 10; page += 1) {
@@ -133,12 +135,34 @@ export class GoogleDriveClient {
       .sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
   }
 
+  async listProjectVersions(projectUuid) {
+    if (typeof projectUuid !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(projectUuid)) {
+      throw new GoogleDriveError('DriveプロジェクトIDが不正です。', { code: 'INVALID_PROJECT_ID' });
+    }
+    const folderId = await this.ensureProjectFolder();
+    const query = [
+      "'" + escapeDriveQuery(folderId) + "' in parents",
+      "appProperties has { key='voseProjectId' and value='" + escapeDriveQuery(projectUuid) + "' }",
+      'trashed = false',
+    ].join(' and ');
+    const files = await this.listFiles(query);
+    return files
+      .filter((file) => typeof file.name === 'string' && file.name.toLowerCase().endsWith('.vos'))
+      .map((file) => normalizeFile(file))
+      .sort((a, b) => {
+        const generationA = Number(a.appProperties?.voseGeneration) || 0;
+        const generationB = Number(b.appProperties?.voseGeneration) || 0;
+        return generationB - generationA
+          || String(b.createdTime || b.modifiedTime || '').localeCompare(String(a.createdTime || a.modifiedTime || ''));
+      });
+  }
+
   async downloadProject(fileId) {
     if (typeof fileId !== 'string' || !fileId.trim()) {
       throw new GoogleDriveError('DriveファイルIDが不正です。', { code: 'INVALID_FILE_ID' });
     }
     const params = new URLSearchParams({
-      fields: 'id,name,mimeType,modifiedTime,version,size,webViewLink,md5Checksum',
+      fields: 'id,name,mimeType,modifiedTime,createdTime,version,size,webViewLink,md5Checksum,appProperties',
     });
     const metaResponse = await this.request(DRIVE_API + '/files/' + encodeURIComponent(fileId) + '?' + params.toString());
     const metadata = normalizeFile(await metaResponse.json());
@@ -161,7 +185,7 @@ export class GoogleDriveClient {
   // Every save creates a new immutable snapshot. This avoids silently overwriting
   // a newer copy from another device when the API offers no documented atomic
   // compare-and-swap contract for this workflow.
-  async saveProject({ name, blob } = {}) {
+  async saveProject({ name, blob, projectUuid = '', baseSnapshotId = '' } = {}) {
     const safeName = String(name || '').trim();
     const hasUnsafeFilenameCharacter = safeName.includes('/')
       || safeName.includes(String.fromCharCode(92))
@@ -177,10 +201,35 @@ export class GoogleDriveClient {
     }
 
     const folderId = await this.ensureProjectFolder();
+    let generation = 1;
+    const safeProjectUuid = typeof projectUuid === 'string' && /^[A-Za-z0-9-]{1,80}$/.test(projectUuid)
+      ? projectUuid
+      : '';
+    if (safeProjectUuid) {
+      const versions = await this.listProjectVersions(safeProjectUuid);
+      const latest = versions[0] || null;
+      if (latest && (!baseSnapshotId || latest.id !== baseSnapshotId)) {
+        throw new GoogleDriveError(
+          '別の端末またはタブで新しいプロジェクト版が保存されています。Drive一覧を更新し、最新の版を開いてから保存してください。現在の編集内容は変更されていません。',
+          { code: 'PROJECT_CONFLICT' }
+        );
+      }
+      if (!latest && baseSnapshotId) {
+        // A legacy file may not yet have appProperties. Allow its first upgraded
+        // save as a new snapshot; subsequent saves gain full conflict protection.
+        generation = 1;
+      } else if (latest) {
+        generation = (Number(latest.appProperties?.voseGeneration) || 1) + 1;
+      }
+    }
     const metadata = {
       name: safeName,
       mimeType: PROJECT_MIME_TYPE,
       parents: [folderId],
+      ...(safeProjectUuid ? { appProperties: {
+        voseProjectId: safeProjectUuid,
+        voseGeneration: String(generation),
+      } } : {}),
     };
     const boundary = 'vose_' + Math.random().toString(16).slice(2) + Date.now().toString(16);
     const body = new Blob([
@@ -193,7 +242,7 @@ export class GoogleDriveClient {
       '\r\n--' + boundary + '--',
     ], { type: 'multipart/related; boundary=' + boundary });
     const response = await this.request(
-      DRIVE_UPLOAD_API + '/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,version,size,webViewLink,md5Checksum',
+      DRIVE_UPLOAD_API + '/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,createdTime,version,size,webViewLink,md5Checksum,appProperties',
       {
         method: 'POST',
         headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },

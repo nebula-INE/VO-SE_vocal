@@ -249,6 +249,7 @@ const INITIAL_NOTES: Note[] = [
 export default function App() {
   const [tempo, setTempo] = useState<number>(120);
   const [projectName, setProjectName] = useState<string>('VO-SE Song 1');
+  const [projectUuid, setProjectUuid] = useState<string>(() => globalThis.crypto?.randomUUID?.() || `vose-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const [projectMasterEffects, setProjectMasterEffects] = useState<TrackEffect[]>([]);
   const [projectAutomation, setProjectAutomation] = useState<Record<string, unknown>>({});
   const [tracks, setTracks] = useState<Track[]>([
@@ -384,6 +385,7 @@ export default function App() {
   }, [driveClientId]);
   const driveTokenRef = useRef<{ accessToken: string; expiresAt: number } | null>(null);
   const driveClientRef = useRef<GoogleDriveClient | null>(null);
+  const driveBaseSnapshotIdRef = useRef<string>('');
   const [localRecoveryChecked, setLocalRecoveryChecked] = useState(false);
   const [localAutosaveStatus, setLocalAutosaveStatus] = useState<'checking' | 'ready' | 'saving' | 'saved' | 'warning' | 'unavailable'>('checking');
   const localPersistenceReadyRef = useRef(false);
@@ -442,6 +444,8 @@ export default function App() {
         if (cancelled) return;
         localPersistenceAvailableRef.current = true;
         if (snapshot) {
+          if (typeof snapshot.projectUuid === 'string' && snapshot.projectUuid) setProjectUuid(snapshot.projectUuid);
+          driveBaseSnapshotIdRef.current = typeof snapshot.driveBaseSnapshotId === 'string' ? snapshot.driveBaseSnapshotId : '';
           setLocalRecovery(snapshot);
           setLocalAutosaveStatus('ready');
         } else {
@@ -2391,6 +2395,10 @@ export default function App() {
     }
 
     localAutosaveBaselineRef.current = true;
+    if (mode !== 'new_track') {
+      setProjectUuid(globalThis.crypto?.randomUUID?.() || `vose-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+      driveBaseSnapshotIdRef.current = '';
+    }
     if (pData.tempo) setTempo(pData.tempo);
     if (pData.projectName) setProjectName(pData.projectName);
 
@@ -2490,8 +2498,11 @@ export default function App() {
     });
   };
 
-  const applyVoseProject = (project: VoseProjectState, sourceName?: string) => {
+  const applyVoseProject = (project: VoseProjectState, sourceName?: string, stableProjectUuid?: string) => {
     localAutosaveBaselineRef.current = true;
+    const nextProjectUuid = stableProjectUuid || globalThis.crypto?.randomUUID?.() || `vose-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    setProjectUuid(nextProjectUuid);
+    driveBaseSnapshotIdRef.current = '';
     const selectedIndex = Math.max(0, Math.min(project.tracks.length - 1, project.currentTrackIndex));
     const importedTracks: Track[] = project.tracks.map((track, index) => {
       const installedVoicebank = customVoicebanks.find((vb) =>
@@ -2560,7 +2571,10 @@ export default function App() {
         localAssetBlobCacheRef.current.set(track.id + '::' + audioUrl, asset.blob);
         return { ...track, audioUrl, sourcePath: undefined };
       });
-      applyVoseProject({ ...project, tracks: tracksWithAssets }, 'ローカル自動保存');
+      const restoredProjectUuid = localRecovery.projectUuid || globalThis.crypto?.randomUUID?.() || `vose-${Date.now()}`;
+      setProjectUuid(restoredProjectUuid);
+      applyVoseProject({ ...project, tracks: tracksWithAssets }, 'ローカル自動保存', restoredProjectUuid);
+      driveBaseSnapshotIdRef.current = localRecovery.driveBaseSnapshotId || '';
       localPersistenceReadyRef.current = true;
       localPersistenceAvailableRef.current = true;
       setLocalRecovery(null);
@@ -2662,13 +2676,15 @@ export default function App() {
       projectName: projectName || 'VO-SE Project',
       projectJson,
       assets,
+      projectUuid,
+      driveBaseSnapshotId: driveBaseSnapshotIdRef.current || '',
       savedAt: new Date().toISOString(),
     });
     if (revision === localAutosaveRevisionRef.current) {
       setLocalAutosaveStatus(missingWaveAssets.length > 0 ? 'warning' : 'saved');
     }
     return { aborted: false as const, missingWaveAssets };
-  }, [tracks, projectName, tempo, projectMasterEffects, projectAutomation, currentTrackId, currentTick]);
+  }, [tracks, projectName, projectUuid, tempo, projectMasterEffects, projectAutomation, currentTrackId, currentTick]);
 
   const handleSaveLocalNow = async () => {
     if (!isLocalProjectStorageAvailable()) {
@@ -2742,14 +2758,14 @@ export default function App() {
   }, [persistLocalSnapshot, localRecoveryChecked]);
 
   // Universal Project File Loader (.vos, .vose, .ust, .vsqx, .svp, .mid/.midi)
-  const loadProjectFile = async (file: File) => {
+  const loadProjectFile = async (file: File, preloadedArchive?: Awaited<ReturnType<typeof parseVosArchive>>) => {
     const fileName = file.name.toLowerCase();
 
     try {
       let pData: ProjectData | null = null;
 
       if (fileName.endsWith('.vos')) {
-        const archive = await parseVosArchive(await file.arrayBuffer());
+        const archive = preloadedArchive || await parseVosArchive(await file.arrayBuffer());
         const project = parseVoseProjectJson(archive.projectJson);
         clearVosAssetObjectUrls();
         const tracksWithAssets = project.tracks.map((track) => {
@@ -2760,7 +2776,7 @@ export default function App() {
           vosAssetObjectUrlsRef.current.push(audioUrl);
           return { ...track, audioUrl, sourcePath: undefined };
         });
-        applyVoseProject({ ...project, tracks: tracksWithAssets }, file.name);
+        applyVoseProject({ ...project, tracks: tracksWithAssets }, file.name, archive.manifest.project_uuid);
         return true;
       }
 
@@ -2934,7 +2950,7 @@ export default function App() {
       parameters: projectAutomation,
     };
     const projectJson = serializeVoseProjectJson(state);
-    const archiveBuffer = await createVosArchive(projectJson, archiveAssets);
+    const archiveBuffer = await createVosArchive(projectJson, archiveAssets, { projectUuid });
     return {
       blob: new Blob([archiveBuffer.buffer as ArrayBuffer], { type: 'application/vnd.vo-se.project+zip' }),
       filename: safeName + '.vos',
@@ -2958,7 +2974,16 @@ export default function App() {
       const filename = sameNameExists
         ? archive.filename.slice(0, -4) + ' (' + timestamp + ').vos'
         : archive.filename;
-      const saved = await client.saveProject({ name: filename, blob: archive.blob });
+      const saved = await client.saveProject({ name: filename, blob: archive.blob, projectUuid, baseSnapshotId: driveBaseSnapshotIdRef.current });
+      driveBaseSnapshotIdRef.current = saved.id;
+      if (localPersistenceAvailableRef.current) {
+        const revision = ++localAutosaveRevisionRef.current;
+        try {
+          await persistLocalSnapshot(revision);
+        } catch (localError) {
+          console.warn('VO-SE Drive base snapshot could not be added to local recovery:', localError);
+        }
+      }
       await refreshDriveProjects(client);
       setToast({
         type: archive.missingAudioTracks.length > 0 ? 'warning' : 'success',
@@ -2983,8 +3008,14 @@ export default function App() {
       const projectFile = new File([remote.blob], remote.metadata.name, {
         type: 'application/vnd.vo-se.project+zip',
       });
-      const loaded = await loadProjectFile(projectFile);
+      const embeddedProjectUuid = remote.metadata.appProperties?.voseProjectId;
+      const archive = await parseVosArchive(await remote.blob.arrayBuffer());
+      if (embeddedProjectUuid && embeddedProjectUuid !== archive.manifest.project_uuid) {
+        throw new Error('DriveのプロジェクトIDと.vosマニフェストが一致しません。安全のため読み込みを中止しました。');
+      }
+      const loaded = await loadProjectFile(projectFile, archive);
       if (!loaded) return;
+      driveBaseSnapshotIdRef.current = remote.metadata.id;
       await refreshDriveProjects(client);
       setToast({ type: 'success', title: 'Google Driveから開きました', desc: remote.metadata.name + 'を読み込みました。変更後にDrive保存できます。' });
     } catch (error: any) {
@@ -3062,7 +3093,7 @@ export default function App() {
           parameters: projectAutomation,
         };
         const json = serializeVoseProjectJson(state);
-        const archiveBuffer = await createVosArchive(json, archiveAssets);
+        const archiveBuffer = await createVosArchive(json, archiveAssets, { projectUuid });
         downloadBlob(
           new Blob([archiveBuffer.buffer as ArrayBuffer], { type: 'application/vnd.vo-se.project+zip' }),
           safeName + '.vos'

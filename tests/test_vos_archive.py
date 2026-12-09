@@ -119,3 +119,24 @@ def test_vos_rejects_non_portable_paths_inside_project_json(tmp_path: Path) -> N
         }))
     with pytest.raises(ValueError, match="ローカルファイルパス"):
         read_vos_project(path, asset_cache_dir=tmp_path / "cache")
+
+
+def test_vos_preserves_project_uuid_but_does_not_package_drive_snapshot_metadata(tmp_path: Path) -> None:
+    project_uuid = "stable-project-uuid-42"
+    archive_path = tmp_path / "identity.vos"
+    write_vos_project(archive_path, {
+        "_vos_project_uuid": project_uuid,
+        "_google_drive_base_snapshot_id": "drive-private-snapshot-id",
+        "tracks": [{"name": "Vocal", "type": "vocal", "notes": []}],
+    })
+
+    with zipfile.ZipFile(archive_path) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        payload = json.loads(archive.read("project.json"))
+    assert manifest["project_uuid"] == project_uuid
+    assert "_vos_project_uuid" not in payload
+    assert "_google_drive_base_snapshot_id" not in payload
+
+    restored = read_vos_project(archive_path, asset_cache_dir=tmp_path / "cache")
+    assert restored["_vos_project_uuid"] == project_uuid
+    assert "_google_drive_base_snapshot_id" not in restored
