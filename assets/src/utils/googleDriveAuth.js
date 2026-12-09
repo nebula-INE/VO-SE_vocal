@@ -1,6 +1,17 @@
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const GIS_LOAD_TIMEOUT_MS = 15000;
 let gisLoadPromise = null;
+
+function removeGoogleIdentityScript(script) {
+  if (!script) return;
+  if (script.dataset) script.dataset.voseGoogleIdentityState = 'failed';
+  if (typeof script.remove === 'function') {
+    script.remove();
+  } else if (script.parentNode) {
+    script.parentNode.removeChild(script);
+  }
+}
 
 function loadGoogleIdentityServices() {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -9,25 +20,65 @@ function loadGoogleIdentityServices() {
   if (window.google?.accounts?.oauth2) return Promise.resolve(window.google);
   if (gisLoadPromise) return gisLoadPromise;
 
-  gisLoadPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-vose-google-identity]');
-    const script = existing || document.createElement('script');
-    const fail = () => {
-      gisLoadPromise = null;
-      reject(new Error('Google認証ライブラリを読み込めませんでした。ネットワーク接続を確認してください。'));
+  // A previous load may have failed while leaving its script element behind.
+  // Reusing that failed/finished element would wait for an event that can never
+  // fire again, leaving the Drive button in its busy state forever.
+  let script = document.querySelector('script[data-vose-google-identity]');
+  if (script && script.dataset?.voseGoogleIdentityState !== 'loading') {
+    removeGoogleIdentityScript(script);
+    script = null;
+  }
+
+  let pendingPromise;
+  pendingPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    let timeoutId = null;
+
+    const cleanup = () => {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
     };
-    script.async = true;
-    script.defer = true;
-    script.src = GIS_SCRIPT_URL;
-    script.dataset.voseGoogleIdentity = 'true';
-    script.addEventListener('load', () => {
-      if (window.google?.accounts?.oauth2) resolve(window.google);
-      else fail();
-    }, { once: true });
-    script.addEventListener('error', fail, { once: true });
-    if (!existing) document.head.appendChild(script);
+
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      removeGoogleIdentityScript(script);
+      if (gisLoadPromise === pendingPromise) gisLoadPromise = null;
+      reject(new Error('Google認証ライブラリを読み込めませんでした。ネットワーク接続を確認して、もう一度お試しください。'));
+    };
+
+    const onLoad = () => {
+      if (!window.google?.accounts?.oauth2) {
+        fail();
+        return;
+      }
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (script?.dataset) script.dataset.voseGoogleIdentityState = 'loaded';
+      // The global GIS client is now the source of truth; only cache in-flight loads.
+      if (gisLoadPromise === pendingPromise) gisLoadPromise = null;
+      resolve(window.google);
+    };
+
+    try {
+      script = script || document.createElement('script');
+      script.async = true;
+      script.defer = true;
+      script.src = GIS_SCRIPT_URL;
+      script.dataset.voseGoogleIdentity = 'true';
+      script.dataset.voseGoogleIdentityState = 'loading';
+      script.addEventListener('load', onLoad, { once: true });
+      script.addEventListener('error', fail, { once: true });
+      timeoutId = window.setTimeout(fail, GIS_LOAD_TIMEOUT_MS);
+      if (!script.parentNode) document.head.appendChild(script);
+    } catch (error) {
+      fail();
+    }
   });
-  return gisLoadPromise;
+
+  gisLoadPromise = pendingPromise;
+  return pendingPromise;
 }
 
 export async function loadGoogleDriveClientId({
@@ -68,7 +119,7 @@ export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select
     const timeoutId = window.setTimeout(() => {
       if (settled) return;
       settled = true;
-      reject(new Error('Google認証の応答がありません。もう一度接続してください。'));
+      reject(new Error('Google認証の応答がありません。ポップアップを許可して、もう一度接続してください。'));
     }, 120000);
 
     const finish = (callback, value) => {
