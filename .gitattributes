@@ -1,1 +1,1 @@
-models/bigvgan/*.onnx.data filter=lfs diff=lfs merge=lfs -text
+# Generated model weights are stored outside Git. Do not add Git LFS filters here.\n
