@@ -14,6 +14,7 @@ test('Vercel excludes the native Desktop Python entrypoint and its dependencies'
   for (const path of [
     'main.py',
     'requirements.txt',
+    'requirements-desktop.txt',
     'requirements-runtime.txt',
     'requirements-training.txt',
     'pyproject.toml',
