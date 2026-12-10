@@ -2880,6 +2880,10 @@ export default function App() {
     setDriveBusy(true);
     try {
       const client = await getDriveClient(true, 'select_account');
+      // A snapshot ID belongs to the previous Google account. Do not carry it
+      // across account boundaries; an existing remote project must be opened
+      // explicitly before its history can be advanced.
+      driveBaseSnapshotIdRef.current = null;
       await refreshDriveProjects(client);
       setToast({
         type: 'success',
@@ -2900,6 +2904,7 @@ export default function App() {
   const handleDriveDisconnect = () => {
     driveTokenRef.current = null;
     driveClientRef.current = null;
+    driveBaseSnapshotIdRef.current = null;
     setDriveConnected(false);
     setDriveProjects([]);
     setToast({ type: 'info', title: 'Google Driveを切断しました', desc: 'ローカル編集・自動保存・.vosファイル保存は引き続き利用できます。' });
