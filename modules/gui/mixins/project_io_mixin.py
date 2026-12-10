@@ -1692,6 +1692,14 @@ class ProjectIOMixin:
 
         def switched(result):
             self._google_drive_client = result["client"]
+            # The snapshot ID belongs to the previous Google account.
+            self._google_drive_base_snapshot_id = ""
+            autosave = getattr(self, "_run_project_autosave", None)
+            if callable(autosave):
+                try:
+                    autosave(force=True)
+                except Exception:
+                    logger.exception("Driveアカウント切替後の復旧データを更新できませんでした")
             if result["persistent"]:
                 detail = "新しいGoogleアカウントの接続情報をOS資格情報ストアに保存しました。"
             else:
@@ -1721,6 +1729,13 @@ class ProjectIOMixin:
 
         def disconnected(_result):
             self._google_drive_client = None
+            self._google_drive_base_snapshot_id = ""
+            autosave = getattr(self, "_run_project_autosave", None)
+            if callable(autosave):
+                try:
+                    autosave(force=True)
+                except Exception:
+                    logger.exception("Drive切断後の復旧データを更新できませんでした")
             self.statusBar().showMessage(
                 "Google Driveを切断しました。ローカル保存と編集は引き続き利用できます。", 6000
             )
