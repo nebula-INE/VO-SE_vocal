@@ -110,7 +110,9 @@ export function preloadGoogleIdentityServices() {
   return loadGoogleIdentityServices();
 }
 
-export async function requestGoogleDriveAccessToken(clientId, { prompt = 'select_account' } = {}) {
+// Do not force the account chooser for every reconnect. Google still prompts on the first grant;
+// explicit account switching passes "select_account".
+export async function requestGoogleDriveAccessToken(clientId, { prompt = '' } = {}) {
   if (typeof clientId !== 'string' || !clientId.trim()) {
     throw new Error('このVO-SE環境ではGoogle Driveログインの準備ができていません。アプリの運営者にお問い合わせください。');
   }
