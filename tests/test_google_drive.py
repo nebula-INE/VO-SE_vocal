@@ -107,7 +107,17 @@ def test_default_desktop_client_secret_uses_bundled_value_and_environment_overri
     assert get_default_desktop_client_secret() == "development-desktop-secret"
 
 
-def test_desktop_client_fails_early_when_desktop_client_secret_is_missing():
+def test_desktop_client_fails_early_when_desktop_client_secret_is_missing(monkeypatch):
+    # CI may supply the real release secret. Explicitly clear both supported
+    # configuration sources so this test always exercises the missing-secret path.
+    monkeypatch.delenv("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET", raising=False)
+    monkeypatch.setattr(
+        google_drive_module,
+        "_BUNDLED_DESKTOP_GOOGLE_CLIENT_SECRET",
+        "",
+    )
+    assert get_default_desktop_client_secret() == ""
+
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
         credential_store=_MemoryCredentialStore(),

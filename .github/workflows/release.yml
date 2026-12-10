@@ -1313,14 +1313,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, macos-15, ubuntu-latest]
+        os: [windows-latest, macos-15-intel, macos-15, ubuntu-22.04]
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
 
       - name: Install Linux JUCE build dependencies
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-22.04'
         shell: bash
         run: |
           sudo apt-get update
@@ -1374,7 +1374,7 @@ jobs:
                     -DCMAKE_OSX_ARCHITECTURES=arm64 \
                     --fresh
             else
-                # Linux (ubuntu-latest) 等
+                # Linux (ubuntu-22.04) 等
                 cmake -B juce_plugin/build -S juce_plugin \
                     -G "Unix Makefiles" \
                     -DCMAKE_BUILD_TYPE=Release \
@@ -1534,7 +1534,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, ubuntu-latest, windows-latest]
+        os: [macos-15-intel, ubuntu-22.04, windows-latest]
 
     steps:
       - name: Checkout code
@@ -1630,7 +1630,7 @@ jobs:
           done
 
       - name: 🧪 Dependency Check (Linux)
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-22.04'
         shell: bash
         run: |
           set -euo pipefail
@@ -1666,7 +1666,7 @@ jobs:
   # =============================================================================
   smoke-linux:
     name: Linux GUI dependency smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     needs: test-juce-plugin
     steps:
       - name: Checkout code
@@ -1703,7 +1703,7 @@ jobs:
             libdbus-1-3 \
             libglib2.0-0 \
             libpulse0 \
-            libasound2t64 \
+            libasound2 \
             libportaudio2 \
             portaudio19-dev
 
