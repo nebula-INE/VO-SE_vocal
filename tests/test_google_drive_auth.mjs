@@ -4,6 +4,7 @@ import {
   loadGoogleDriveClientId,
   isGoogleDriveClientConfigured,
   preloadGoogleIdentityServices,
+  requestGoogleDriveAccessToken,
   DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID,
 } from '../assets/src/utils/googleDriveAuth.js';
 
@@ -194,4 +195,53 @@ test('Google Identity Services rejects a script that never finishes loading', as
     if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
     else delete globalThis.document;
   }
+});
+
+
+async function requestTokenAndCapturePrompt(promptOption) {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let requestedOptions;
+  const google = {
+    accounts: {
+      oauth2: {
+        initTokenClient(config) {
+          return {
+            requestAccessToken(options) {
+              requestedOptions = options;
+              config.callback({
+                access_token: 'test-access-token',
+                expires_in: 3600,
+                scope: 'https://www.googleapis.com/auth/drive.file',
+              });
+            },
+          };
+        },
+      },
+    },
+  };
+  globalThis.window = { google, setTimeout, clearTimeout };
+  // The production loader requires a browser document even when GIS is preloaded.
+  globalThis.document = {};
+  try {
+    const token = await requestGoogleDriveAccessToken(
+      '1234567890-test.apps.googleusercontent.com',
+      promptOption ? { prompt: promptOption } : undefined,
+    );
+    assert.equal(token.accessToken, 'test-access-token');
+    return requestedOptions?.prompt;
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
+}
+
+test('Web Drive reconnect does not force the Google account chooser', async () => {
+  assert.equal(await requestTokenAndCapturePrompt(), '');
+});
+
+test('Web Drive account switch explicitly requests the Google account chooser', async () => {
+  assert.equal(await requestTokenAndCapturePrompt('select_account'), 'select_account');
 });

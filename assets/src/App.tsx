@@ -2837,7 +2837,10 @@ export default function App() {
     }
   };
 
-  const getDriveClient = async (forceReconnect = false): Promise<GoogleDriveClient> => {
+  const getDriveClient = async (
+    forceReconnect = false,
+    prompt = '',
+  ): Promise<GoogleDriveClient> => {
     if (!driveClientId) {
       throw new Error('このVO-SE環境ではGoogle Driveログインの準備ができていません。アプリの運営者にお問い合わせください。');
     }
@@ -2845,7 +2848,7 @@ export default function App() {
     if (!forceReconnect && currentToken && currentToken.expiresAt > Date.now() + 60000 && driveClientRef.current) {
       return driveClientRef.current;
     }
-    const token = await requestGoogleDriveAccessToken(driveClientId);
+    const token = await requestGoogleDriveAccessToken(driveClientId, { prompt });
     driveTokenRef.current = { accessToken: token.accessToken, expiresAt: token.expiresAt };
     const client = new GoogleDriveClient({ accessToken: token.accessToken });
     driveClientRef.current = client;
@@ -2873,9 +2876,35 @@ export default function App() {
     }
   };
 
+  const handleDriveSwitchAccount = async () => {
+    setDriveBusy(true);
+    try {
+      const client = await getDriveClient(true, 'select_account');
+      // A snapshot ID belongs to the previous Google account. Do not carry it
+      // across account boundaries; an existing remote project must be opened
+      // explicitly before its history can be advanced.
+      driveBaseSnapshotIdRef.current = null;
+      await refreshDriveProjects(client);
+      setToast({
+        type: 'success',
+        title: 'Googleアカウントを変更しました',
+        desc: '選択したGoogleアカウントのVO-SE Projectsを読み込みました。',
+      });
+    } catch (error: any) {
+      setToast({
+        type: 'error',
+        title: 'Googleアカウント変更エラー',
+        desc: error?.message || 'Googleアカウントを変更できませんでした。',
+      });
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
   const handleDriveDisconnect = () => {
     driveTokenRef.current = null;
     driveClientRef.current = null;
+    driveBaseSnapshotIdRef.current = null;
     setDriveConnected(false);
     setDriveProjects([]);
     setToast({ type: 'info', title: 'Google Driveを切断しました', desc: 'ローカル編集・自動保存・.vosファイル保存は引き続き利用できます。' });
@@ -4192,15 +4221,25 @@ export default function App() {
                       )}
                     </div>
                     {driveConnected && (
-                      <button
-                        type="button"
-                        onClick={handleDriveDisconnect}
-                        disabled={driveBusy}
-                        className="text-[10px] text-[#9a9aa2] hover:text-[#f0f0f2] flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        <LogOut className="w-3 h-3" />
-                        <span>切断</span>
-                      </button>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleDriveSwitchAccount}
+                          disabled={driveBusy}
+                          className="text-[10px] text-[#9a9aa2] hover:text-[#86efac] cursor-pointer disabled:opacity-50"
+                        >
+                          アカウント変更
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDriveDisconnect}
+                          disabled={driveBusy}
+                          className="text-[10px] text-[#9a9aa2] hover:text-[#f0f0f2] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <LogOut className="w-3 h-3" />
+                          <span>切断</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -4211,7 +4250,7 @@ export default function App() {
                   ) : !driveConnected ? (
                     <div className="space-y-2">
                       <p className="text-[10px] text-[#9a9aa2] leading-relaxed">
-                        「Googleでログイン」で VO-SE Projects フォルダと .vos プロジェクトを共有できます。保存は履歴として追加され、既存ファイルは上書きされません。
+                        Googleアカウントの初回選択後は、許可済みアカウントを優先して再接続します。ページ更新後はログインボタンをもう一度押してください。別アカウントを使う場合は、接続後に「アカウント変更」を選べます。
                       </p>
                       <button
                         type="button"

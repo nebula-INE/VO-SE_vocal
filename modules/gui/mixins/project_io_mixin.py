@@ -1670,6 +1670,55 @@ class ProjectIOMixin:
             connect_and_list, connected, title="Google Drive接続エラー"
         )
 
+    def switch_google_drive_account(self: Any) -> bool:
+        """Revoke the current Drive grant and explicitly choose another Google account."""
+        client = self._get_google_drive_client()
+        try:
+            client._require_client_id()
+        except Exception as exc:
+            QMessageBox.information(self, "Google Drive", str(exc))
+            return False
+
+        def switch_and_list():
+            client.disconnect()
+            persistent = client.connect(prompt="select_account")
+            projects = client.list_projects()
+            return {
+                "client": client,
+                "persistent": persistent,
+                "warning": client.credential_storage_warning,
+                "project_count": len(projects),
+            }
+
+        def switched(result):
+            self._google_drive_client = result["client"]
+            # The snapshot ID belongs to the previous Google account.
+            self._google_drive_base_snapshot_id = ""
+            autosave = getattr(self, "_run_project_autosave", None)
+            if callable(autosave):
+                try:
+                    autosave(force=True)
+                except Exception:
+                    logger.exception("Driveアカウント切替後の復旧データを更新できませんでした")
+            if result["persistent"]:
+                detail = "新しいGoogleアカウントの接続情報をOS資格情報ストアに保存しました。"
+            else:
+                detail = (
+                    result["warning"]
+                    or "OS資格情報ストアへ保存できなかったため、接続はVO-SEを起動している間だけ有効です。"
+                )
+            self.statusBar().showMessage(
+                f"Google Driveアカウント変更完了: .vosプロジェクト {result['project_count']} 件", 8000
+            )
+            QMessageBox.information(
+                self, "Google Driveアカウントを変更しました",
+                detail + "\n今後の保存・読み込みは選択したアカウントを使用します。"
+            )
+
+        return self._start_google_drive_task(
+            switch_and_list, switched, title="Google Driveアカウント変更エラー"
+        )
+
     def disconnect_google_drive(self: Any) -> bool:
         """Revoke and clear the OS-stored refresh token when possible."""
         client = self._get_google_drive_client()
@@ -1680,6 +1729,13 @@ class ProjectIOMixin:
 
         def disconnected(_result):
             self._google_drive_client = None
+            self._google_drive_base_snapshot_id = ""
+            autosave = getattr(self, "_run_project_autosave", None)
+            if callable(autosave):
+                try:
+                    autosave(force=True)
+                except Exception:
+                    logger.exception("Drive切断後の復旧データを更新できませんでした")
             self.statusBar().showMessage(
                 "Google Driveを切断しました。ローカル保存と編集は引き続き利用できます。", 6000
             )

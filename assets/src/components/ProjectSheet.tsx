@@ -16,6 +16,7 @@ interface ProjectSheetProps {
   }>;
   onDriveConnect?: () => void;
   onDriveDisconnect?: () => void;
+  onDriveSwitchAccount?: () => void;
   onDriveSave?: () => void;
   onDriveRefresh?: () => void;
   onDriveOpen?: (fileId: string) => void;
@@ -62,6 +63,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
   driveProjects = [],
   onDriveConnect = () => {},
   onDriveDisconnect = () => {},
+  onDriveSwitchAccount = () => {},
   onDriveSave = () => {},
   onDriveRefresh = () => {},
   onDriveOpen = () => {},
@@ -177,7 +179,7 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
           )}
         </div>
         <p className="text-[10px] leading-relaxed text-[var(--vose-text-secondary)]">
-          「Googleでログイン」を押すだけでDriveに接続できます。ログイン後はWeb版・デスクトップ版で共通の .vos プロジェクトを保存・読み込みできます。保存は履歴として追加され、既存ファイルは上書きされません。
+          初回のアカウント選択後は、許可済みGoogleアカウントで再接続できます。別のアカウントに変更するときだけ「アカウント変更」を使います。Web版・デスクトップ版で共通の .vos プロジェクトを扱えます。
         </p>
         {!driveConfigured ? (
           <p className="text-[11px] text-amber-400">
@@ -215,9 +217,14 @@ export const ProjectSheet: React.FC<ProjectSheetProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-semibold text-[var(--vose-text-secondary)]">VO-SE Projects</span>
-                <button onClick={onDriveDisconnect} disabled={driveBusy} className="text-[10px] text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] flex items-center gap-1">
-                  <LogOut className="w-3 h-3" /> 切断
-                </button>
+                <div className="flex items-center gap-3">
+                  <button onClick={onDriveSwitchAccount} disabled={driveBusy} className="text-[10px] text-[var(--vose-text-secondary)] hover:text-[#86efac]">
+                    アカウント変更
+                  </button>
+                  <button onClick={onDriveDisconnect} disabled={driveBusy} className="text-[10px] text-[var(--vose-text-secondary)] hover:text-[var(--vose-text-primary)] flex items-center gap-1">
+                    <LogOut className="w-3 h-3" /> 切断
+                  </button>
+                </div>
               </div>
               {driveProjects.length === 0 ? (
                 <p className="text-[11px] text-[var(--vose-text-secondary)] py-2">Drive内に .vos プロジェクトはありません。</p>
