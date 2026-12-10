@@ -634,6 +634,8 @@ jobs:
                 --paths modules \
                 --icon="assets/icon.ico" \
                 --hidden-import=modules.gui.main_window \
+                --hidden-import=modules.utils.google_drive \
+                --hidden-import=modules.utils._google_oauth_client_config \
                 --hidden-import=modules.updater.update_checker \
                 --hidden-import=modules.updater.update_manager \
                 --hidden-import=modules.updater.update_installer \
@@ -665,6 +667,8 @@ jobs:
                 --hidden-import=PySide6.QtWidgets \
                 --hidden-import=PySide6.QtMultimedia \
                 --hidden-import=modules.gui.main_window \
+                --hidden-import=modules.utils.google_drive \
+                --hidden-import=modules.utils._google_oauth_client_config \
                 --hidden-import=modules.updater.update_checker \
                 --hidden-import=modules.updater.update_manager \
                 --hidden-import=modules.updater.update_installer \
@@ -715,6 +719,8 @@ jobs:
                 --paths modules \
                 --icon="assets/icon.icns" \
                 --hidden-import=modules.gui.main_window \
+                --hidden-import=modules.utils.google_drive \
+                --hidden-import=modules.utils._google_oauth_client_config \
                 --hidden-import=modules.updater.update_checker \
                 --hidden-import=modules.updater.update_manager \
                 --hidden-import=modules.updater.update_installer \
