@@ -29,7 +29,7 @@ import {
   saveLocalProjectSnapshot,
 } from './utils/localProjectStore';
 import type { LocalProjectSnapshot } from './utils/localProjectStore';
-import { loadGoogleDriveClientId, preloadGoogleIdentityServices, requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
+import { DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID, loadGoogleDriveClientId, preloadGoogleIdentityServices, requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
 import { GoogleDriveClient } from './utils/googleDriveClient';
 import type { GoogleDriveProjectFile } from './utils/googleDriveClient';
 import {
@@ -362,11 +362,13 @@ export default function App() {
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveProjects, setDriveProjects] = useState<GoogleDriveProjectFile[]>([]);
   const buildDriveClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
-  const [driveClientId, setDriveClientId] = useState(buildDriveClientId);
+  // The public Web OAuth client ID is embedded as a safe fallback for static hosts
+  // (e.g. Netlify) where /api/public-config is not served by the Node.js API.
+  const [driveClientId, setDriveClientId] = useState(buildDriveClientId || DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID);
 
   useEffect(() => {
     let active = true;
-    loadGoogleDriveClientId({ fallbackClientId: buildDriveClientId })
+    loadGoogleDriveClientId({ fallbackClientId: buildDriveClientId || DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID })
       .then((clientId) => {
         if (active) setDriveClientId(clientId);
       })

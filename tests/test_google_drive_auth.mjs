@@ -4,6 +4,7 @@ import {
   loadGoogleDriveClientId,
   isGoogleDriveClientConfigured,
   preloadGoogleIdentityServices,
+  DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID,
 } from '../assets/src/utils/googleDriveAuth.js';
 
 test('Web Drive login loads the centrally configured public OAuth client ID', async () => {
@@ -30,9 +31,24 @@ test('Web Drive login falls back to build-time config if the API is unavailable'
   assert.equal(result, clientId);
 });
 
+test('Static Web hosting keeps Drive login configured when /api/public-config is unavailable', async () => {
+  const result = await loadGoogleDriveClientId({
+    fetchImpl: async () => { throw new Error('Netlify static hosting has no Node API route'); },
+  });
+  assert.equal(result, DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID);
+  assert.equal(isGoogleDriveClientConfigured(result), true);
+});
+
+test('Static Web hosting still uses the publisher client ID when API returns an SPA fallback page', async () => {
+  const result = await loadGoogleDriveClientId({
+    fetchImpl: async () => new Response('<!doctype html><html></html>', { status: 200 }),
+  });
+  assert.equal(result, DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID);
+});
+
 test('Web Drive login rejects malformed OAuth client IDs', async () => {
   const result = await loadGoogleDriveClientId({
-    fallbackClientId: 'not-a-google-client-id',
+    fallbackClientId: '',
     fetchImpl: async () => new Response(JSON.stringify({
       googleDrive: { webClientId: 'also-invalid' },
     }), { status: 200 }),

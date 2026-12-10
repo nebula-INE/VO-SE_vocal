@@ -1,3 +1,4 @@
+export const DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID = '332445698015-d71il2mvd2titj98n0vhrtcnhcbe7p36.apps.googleusercontent.com';
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const GIS_LOAD_TIMEOUT_MS = 15000;
@@ -83,7 +84,7 @@ function loadGoogleIdentityServices() {
 
 export async function loadGoogleDriveClientId({
   fetchImpl = globalThis.fetch,
-  fallbackClientId = '',
+  fallbackClientId = DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID,
 } = {}) {
   if (typeof fetchImpl === 'function') {
     try {
