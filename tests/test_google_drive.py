@@ -298,7 +298,11 @@ def test_oauth_loopback_callback_rejects_state_mismatch_and_accepts_valid_state(
     assert send_callback("expected-state") == {"code": "authorization-code"}
 
 
-def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch):
+@pytest.mark.parametrize(
+    ("prompt", "expected_prompt"),
+    [(None, None), ("select_account", "select_account")],
+)
+def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected_prompt):
     servers = []
 
     class _FakeServer:
@@ -326,6 +330,10 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch):
         assert query["response_type"] == ["code"]
         assert query["code_challenge_method"] == ["S256"]
         assert query["scope"] == ["https://www.googleapis.com/auth/drive.file"]
+        if expected_prompt is None:
+            assert "prompt" not in query
+        else:
+            assert query["prompt"] == [expected_prompt]
         assert len(query["state"][0]) >= 32
         assert len(query["code_challenge"][0]) >= 43
         return True
@@ -355,7 +363,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch):
         browser_open=fake_browser_open,
         clock=lambda: 1_800_000_000.0,
     )
-    assert client.connect() is True
+    assert client.connect(prompt=prompt) is True
     assert len(browser_urls) == 1
     assert len(token_requests) == 1
     assert store.saved is not None
