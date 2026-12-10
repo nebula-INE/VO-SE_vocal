@@ -29,6 +29,7 @@ Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同�
 3. Google Cloud の同じ Desktop OAuth クライアントに表示される client_secret を、GitHub リポジトリの Settings → Secrets and variables → Actions → **Secrets** に `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` として登録します。これは **Desktop app クライアント専用** の値です。Web アプリ用のシークレットを登録してはいけません。
 4. 別の Desktop OAuth クライアントへ切り替える場合は、Actions の Variables に `VOSE_GOOGLE_DESKTOP_CLIENT_ID` も登録し、必ず同じクライアントの ID / secret の組み合わせにします。公式リリースのビルド時に専用のPythonモジュールへ書き込みます。
 5. 開発者がローカルでビルドする場合は、環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` と `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` で上書きできます。利用者がIDやsecretを入力する画面はありません。
+6. Secretを登録した後、GitHub Actions の Release workflow を再実行して新しいインストーラを配布します。既存インストーラには後から設定が反映されないため、利用者は更新版をインストールする必要があります。
 
 この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。Desktop クライアントの secret は公開クライアント資格情報であり、配布アプリから抽出できる点を前提にしてください。
 
