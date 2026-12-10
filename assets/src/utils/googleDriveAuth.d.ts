@@ -1,3 +1,5 @@
+export const DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID: string;
+
 export interface GoogleDriveToken {
   accessToken: string;
   expiresAt: number;
