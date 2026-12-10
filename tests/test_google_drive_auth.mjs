@@ -7,6 +7,30 @@ import {
   DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID,
 } from '../assets/src/utils/googleDriveAuth.js';
 
+test('Client ID lookup calls browser fetch with the Window receiver', async () => {
+  const previousFetch = globalThis.fetch;
+  const clientId = '1234567890-window-context.apps.googleusercontent.com';
+  let receiver;
+  globalThis.fetch = function windowBoundFetch() {
+    receiver = this;
+    if (this !== globalThis) {
+      throw new TypeError('Can only call Window.fetch on instances of Window');
+    }
+    return Promise.resolve(new Response(JSON.stringify({ googleDrive: { webClientId: clientId } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+  };
+
+  try {
+    const result = await loadGoogleDriveClientId({ fallbackClientId: '' });
+    assert.equal(result, clientId);
+    assert.equal(receiver, globalThis);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test('Web Drive login loads the centrally configured public OAuth client ID', async () => {
   const clientId = '1234567890-example.apps.googleusercontent.com';
   const result = await loadGoogleDriveClientId({

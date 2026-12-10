@@ -9,6 +9,26 @@ function jsonResponse(payload, { status = 200 } = {}) {
   });
 }
 
+test('Drive client calls browser fetch with the Window receiver', async () => {
+  const previousFetch = globalThis.fetch;
+  let receiver;
+  globalThis.fetch = function windowBoundFetch(url) {
+    receiver = this;
+    if (this !== globalThis) {
+      throw new TypeError('Can only call Window.fetch on instances of Window');
+    }
+    return Promise.resolve(jsonResponse({ files: [] }));
+  };
+
+  try {
+    const client = new GoogleDriveClient({ accessToken: 'test-token' });
+    await client.request('https://www.googleapis.com/drive/v3/files');
+    assert.equal(receiver, globalThis);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test('Drive client creates a visible VO-SE Projects folder when missing', async () => {
   const calls = [];
   const client = new GoogleDriveClient({

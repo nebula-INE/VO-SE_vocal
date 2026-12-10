@@ -50,7 +50,7 @@ export class GoogleDriveClient {
   async request(url, options = {}) {
     const headers = new Headers(options.headers || {});
     headers.set('Authorization', 'Bearer ' + this.accessToken);
-    const response = await this.fetchImpl(url, { ...options, headers });
+    const response = await Reflect.apply(this.fetchImpl, globalThis, [url, { ...options, headers }]);
     if (!response.ok) {
       let detail = '';
       try {
