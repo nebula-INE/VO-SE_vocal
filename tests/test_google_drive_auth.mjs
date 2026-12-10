@@ -200,6 +200,7 @@ test('Google Identity Services rejects a script that never finishes loading', as
 
 async function requestTokenAndCapturePrompt(promptOption) {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   let requestedOptions;
   const google = {
     accounts: {
@@ -220,6 +221,8 @@ async function requestTokenAndCapturePrompt(promptOption) {
     },
   };
   globalThis.window = { google, setTimeout, clearTimeout };
+  // The production loader requires a browser document even when GIS is preloaded.
+  globalThis.document = {};
   try {
     const token = await requestGoogleDriveAccessToken(
       '1234567890-test.apps.googleusercontent.com',
@@ -230,6 +233,8 @@ async function requestTokenAndCapturePrompt(promptOption) {
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else delete globalThis.window;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
   }
 }
 
