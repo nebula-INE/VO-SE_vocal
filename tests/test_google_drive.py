@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+from email.message import Message
 import threading
 import urllib.error
 import urllib.parse
@@ -124,7 +125,7 @@ def test_post_form_explains_google_client_secret_requirement():
             OAUTH_TOKEN_URL,
             400,
             "Bad Request",
-            {},
+            Message(),
             io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
         )
 
