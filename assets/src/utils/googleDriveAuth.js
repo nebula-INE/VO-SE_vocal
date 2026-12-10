@@ -88,12 +88,12 @@ export async function loadGoogleDriveClientId({
 } = {}) {
   if (typeof fetchImpl === 'function') {
     try {
-      const response = await fetchImpl('/api/public-config', {
+      const response = await Reflect.apply(fetchImpl, globalThis, ['/api/public-config', {
         method: 'GET',
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
-      });
+      }]);
       if (response?.ok) {
         const config = await response.json();
         const runtimeClientId = config?.googleDrive?.webClientId;
