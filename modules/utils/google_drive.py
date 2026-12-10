@@ -329,7 +329,7 @@ class GoogleDriveDesktopClient:
             )
         return payload
 
-    def _authorize_interactively(self) -> dict[str, Any]:
+    def _authorize_interactively(self, prompt: Optional[str] = None) -> dict[str, Any]:
         client_id = self._require_client_id()
         client_secret = self._require_client_secret()
         code_verifier = _b64url(secrets.token_bytes(48))
@@ -340,18 +340,24 @@ class GoogleDriveDesktopClient:
         server.expected_state = state
         server.oauth_result = None
         redirect_uri = f"http://127.0.0.1:{server.server_port}"
-        query = urllib.parse.urlencode({
+        authorization_params = {
             "client_id": client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
             "scope": DRIVE_FILE_SCOPE,
             "access_type": "offline",
             "include_granted_scopes": "true",
-            "prompt": "consent",
             "state": state,
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",
-        })
+        }
+        # Normal login relies on Google's existing grant and does not force a
+        # consent screen. Account switching explicitly requests select_account.
+        if prompt:
+            if prompt != "select_account":
+                raise GoogleDriveError("OAuth promptの指定が不正です。", code="INVALID_OAUTH_PROMPT")
+            authorization_params["prompt"] = prompt
+        query = urllib.parse.urlencode(authorization_params)
         authorization_url = OAUTH_AUTH_URL + "?" + query
         try:
             if not self._browser_open(authorization_url):
@@ -429,7 +435,12 @@ class GoogleDriveDesktopClient:
         self._tokens = tokens
         return tokens
 
-    def get_access_token(self, *, interactive: bool = False) -> str:
+    def get_access_token(
+        self,
+        *,
+        interactive: bool = False,
+        prompt: Optional[str] = None,
+    ) -> str:
         if self._tokens:
             if float(self._tokens.get("expires_at", 0)) > self._clock() + 60:
                 return str(self._tokens["access_token"])
@@ -474,11 +485,11 @@ class GoogleDriveDesktopClient:
                 "Google Driveに接続されていません。先に「Google Driveに接続」を実行してください。",
                 code="NOT_CONNECTED",
             )
-        tokens = self._authorize_interactively()
+        tokens = self._authorize_interactively(prompt=prompt)
         return str(tokens["access_token"])
 
-    def connect(self) -> bool:
-        self.get_access_token(interactive=True)
+    def connect(self, *, prompt: Optional[str] = None) -> bool:
+        self.get_access_token(interactive=True, prompt=prompt)
         return self.credential_storage_available
 
     def disconnect(self) -> None:
