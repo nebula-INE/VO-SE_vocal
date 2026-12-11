@@ -88,7 +88,7 @@ def engine():
         ctypes.POINTER(ctypes.c_int16),
         ctypes.c_int,
     ]
-    lib.load_embedded_resource.restype = ctypes.c_int
+    lib.load_embedded_resource.restype = None
     if hasattr(lib, "init_official_engine"):
         lib.init_official_engine()
 
