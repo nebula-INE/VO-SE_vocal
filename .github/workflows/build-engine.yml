@@ -196,7 +196,7 @@ jobs:
           VOSE_RUN_NATIVE_RENDER_TEST: "1"
         run: |
           set -euo pipefail
-          python -m pytest tests/test_multi_pitch_render_playback.py -v -m integration --maxfail=1
+          python -m pytest tests/test_multi_pitch_render_playback.py tests/test_voicebank_sample_rate.py -v -m integration --maxfail=1
 
       # [FIX] 生成された共有ライブラリのサイズを可視化。
       # 想定外に大きい場合はここでビルドを止めて早期に気付けるようにする。
