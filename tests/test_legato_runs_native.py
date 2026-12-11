@@ -180,7 +180,7 @@ def test_legato_render_matches_per_note_render_in_length_and_level(
     engine, tmp_path, monkeypatch, seed
 ):
     notes, keep_alive = _melody(seed)
-    max_run_ms = ["400", "1500", "6000", "20000"][seed % 4]
+    # Seed 2 forms a two-note run, then exceeds 400 ms on its third note.\n    max_run_ms = ["400", "1500", "400", "20000"][seed % 4]
     per_note = _render(
         engine, notes, tmp_path / "per_note.wav", False, max_run_ms, monkeypatch
     )
