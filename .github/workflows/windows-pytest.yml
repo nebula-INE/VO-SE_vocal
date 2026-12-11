@@ -124,7 +124,7 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: |
           set -euo pipefail
-          python -m pytest tests/test_multi_pitch_render_playback.py -v -m integration --maxfail=1
+          python -m pytest tests/test_multi_pitch_render_playback.py tests/test_voicebank_sample_rate.py -v -m integration --maxfail=1
 
       - name: Upload coverage report
         if: always() && hashFiles('coverage.xml') != ''
