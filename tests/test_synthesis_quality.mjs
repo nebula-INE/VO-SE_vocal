@@ -980,3 +980,31 @@ test('applyAutoTuneToNotes preserves explicit UST PBS/PBW notes and tunes only u
   assert.ok(tuned[2].pbw.length > 0);
 });
 
+
+
+test('native analysis preserves measured F0 separately from the continuous WORLD contour', () => {
+  const coreSrc = fs.readFileSync('assets/src/vose_core.cpp', 'utf8');
+  const publicHeader = fs.readFileSync('include/vose_core.h', 'utf8');
+  const internalHeader = fs.readFileSync('include/vose_core_internal.h', 'utf8');
+
+  // StoneMask observations remain separate; only the analysis copy is gap-filled.
+  assert.match(coreSrc, /cache->measured_f0\.resize\(harvest_len\)/);
+  assert.match(coreSrc, /StoneMask\([\s\S]*?cache->measured_f0\.data\(\)\)/);
+  assert.match(coreSrc, /std::vector<double> continuous_f0 = cache->measured_f0/);
+  assert.match(coreSrc, /cache->f0 = std::move\(continuous_f0\)/);
+
+  // Reference pitch is robust to isolated outliers and never includes interpolated frames.
+  assert.match(coreSrc, /estimate_median_voiced_f0\(cache->measured_f0\)/);
+  assert.match(coreSrc, /cache_cur->median_measured_f0/);
+  assert.match(coreSrc, /cache_cur->measured_f0\[src_frame\]/);
+  assert.match(coreSrc, /source_f0 < 800\.0/);
+
+  // Disk cache v1 is rejected; v2 serializes both contours and restores the median.
+  assert.match(publicHeader, /uint32_t version/);
+  assert.match(coreSrc, /header\.version\s*=\s*2/);
+  assert.match(coreSrc, /header\.version\s*!=\s*2/);
+  assert.match(coreSrc, /fwrite\(cache\.measured_f0\.data\(\)/);
+  assert.match(coreSrc, /read_check\(cache->measured_f0\.data\(\)/);
+  assert.match(internalHeader, /std::vector<double> measured_f0/);
+  assert.match(internalHeader, /double\s+median_measured_f0/);
+});

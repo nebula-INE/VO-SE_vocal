@@ -24,6 +24,8 @@ struct EmbeddedVoice {
 
 struct AnalysisCache {
     std::vector<double> f0;
+    std::vector<double> measured_f0;
+    double              median_measured_f0 = 0.0;
     std::vector<double> time;
     int                 length    = 0;
     std::vector<double> flat_spec;
