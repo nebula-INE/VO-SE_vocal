@@ -235,6 +235,17 @@ struct EmbeddedVoice {
     int64_t             source_size = 0;
 };
 
+// File-backed analysis entries must track the exact source revision. The voice
+// and analysis LRUs evict independently, so path-only keys can otherwise leave
+// an old analysis alive after its waveform entry has been evicted.
+static std::string make_analysis_cache_key(const EmbeddedVoice& voice)
+{
+    if (!voice.file_backed) return voice.path;
+    return voice.path + "|mtime=" + std::to_string(voice.source_mtime)
+         + "|size=" + std::to_string(voice.source_size)
+         + "|sr=" + std::to_string(voice.source_fs);
+}
+
 // ============================================================
 // AnalysisCache (解析結果)
 // ※ バイト数見積りを行う ByteBoundedLru が完全型を必要とするため、
@@ -821,10 +832,10 @@ std::shared_ptr<const EmbeddedVoice> find_voice_ref(const char* key)
             }
 
             // 削除・置換・更新されたWAVは波形・解析の両キャッシュを破棄する。
-            // 解析キャッシュも path のみで索引されるため、これを消さないと
-            // 同じパスに別レート/別内容の WAV を置いた際に古い解析結果が残る。
+            // 音源キャッシュと解析キャッシュは別々に管理されるため、
+            // 置換前の解析エントリも旧ファイル署名で明示的に破棄する。
             g_voice_db.erase(cache_key);
-            g_analysis_cache.erase(cache_key);
+            g_analysis_cache.erase(make_analysis_cache_key(*cached));
         }
     }
 
@@ -1081,10 +1092,11 @@ get_or_analyze(std::shared_ptr<const EmbeddedVoice> ev_sp, int fft_size, int spe
 {
     if (!ev_sp) return nullptr;
     const std::string& key = ev_sp->path;
+    const std::string analysis_key = make_analysis_cache_key(*ev_sp);
 
     // 1. メモリキャッシュをチェック（ロック不要の高速パス。CacheStore内部でロック）
     {
-        auto cached = g_analysis_cache.get(key);
+        auto cached = g_analysis_cache.get(analysis_key);
         if (cached) return cached;
     }
 
@@ -1094,13 +1106,13 @@ get_or_analyze(std::shared_ptr<const EmbeddedVoice> ev_sp, int fft_size, int spe
     //    重複実行や、save_cache() の一時ファイル書き込み競合
     //    （ファイル破損の可能性）が起こり得た。per-keyロックで
     //    「他キーの処理は並列のまま、同一キーだけ直列化」する。
-    auto key_lock = g_analysis_lock_registry.get_lock(key);
+    auto key_lock = g_analysis_lock_registry.get_lock(analysis_key);
     std::lock_guard<std::mutex> lg(*key_lock);
 
     // ロック取得を待っている間に他スレッドが解析を完了させている
     // 可能性があるため、ロック取得後にもう一度メモリキャッシュを確認する。
     {
-        auto cached = g_analysis_cache.get(key);
+        auto cached = g_analysis_cache.get(analysis_key);
         if (cached) return cached;
     }
 
@@ -1109,7 +1121,7 @@ get_or_analyze(std::shared_ptr<const EmbeddedVoice> ev_sp, int fft_size, int spe
     const std::string cache_file = get_cache_dir() + "/" + generate_cache_hash(key, ev_sp->source_fs) + ".vsc";
     auto disk_cache = load_cache(cache_file, spec_bins);
     if (disk_cache) {
-        g_analysis_cache.put(key, disk_cache);
+        g_analysis_cache.put(analysis_key, disk_cache);
         return disk_cache;
     }
 #endif
@@ -1118,7 +1130,7 @@ get_or_analyze(std::shared_ptr<const EmbeddedVoice> ev_sp, int fft_size, int spe
     auto cache = build_analysis_cache(*ev_sp, fft_size, spec_bins);
 
     // 5. メモリキャッシュに書き込み
-    g_analysis_cache.put(key, cache);
+    g_analysis_cache.put(analysis_key, cache);
 #if !defined(__EMSCRIPTEN__)
     save_cache(cache_file, *cache);  // ディスク保存（同一キーでは直列化済み）
 #endif
