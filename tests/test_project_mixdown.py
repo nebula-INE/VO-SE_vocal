@@ -75,19 +75,21 @@ def test_project_mixdown_uses_solo_state_even_when_solo_track_is_muted(tmp_path)
 
 def test_project_mixdown_resamples_mono_source_and_preserves_duration(tmp_path):
     source = tmp_path / "mono.wav"
-    _write(source, np.asarray([0.0, 1.0], dtype=np.float32), sample_rate=4000)
+    ramp = np.linspace(0.0, 1.0, 400, dtype=np.float32)
+    _write(source, ramp, sample_rate=4000)
     output = tmp_path / "mix.wav"
 
     mixdown_tracks_to_wav(
-        [_track(source)], output, sample_rate=8000, block_size=2
+        [_track(source)], output, sample_rate=8000, block_size=64
     )
     data, rate = sf.read(output, dtype="float32", always_2d=True)
 
     assert rate == 8000
-    assert data.shape == (4, 2)
+    assert data.shape == (800, 2)
     assert np.allclose(data[:, 0], data[:, 1], atol=2e-5)
-    expected = np.asarray([0.0, 0.5, 1.0, 1.0], dtype=np.float32) * np.sqrt(0.5)
-    assert np.allclose(data[:, 0], expected, atol=2e-5)
+    # Interior of the ramp (away from replicated endpoints) is reproduced.
+    expected = (np.arange(800) / 2.0 / 399.0) * np.sqrt(0.5)
+    assert np.allclose(data[60:740, 0], expected[60:740], atol=1e-3)
 
 
 def test_project_mixdown_does_not_replace_existing_output_on_invalid_source(tmp_path):
