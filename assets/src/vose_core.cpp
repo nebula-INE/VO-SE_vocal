@@ -152,13 +152,17 @@ static uint64_t fnv1a_hash(const std::string& str) {
     return hash;
 }
 
-static std::string generate_cache_hash(const std::string& wav_path) {
+static std::string generate_cache_hash(const std::string& wav_path, int source_fs = 0) {
     struct stat st;
     if (stat(wav_path.c_str(), &st) == 0) {
         // ファイルが存在する場合: パス + 更新時刻 + サイズでハッシュ
         auto last_time = static_cast<long long>(st.st_mtime);
         auto file_size = static_cast<unsigned long long>(st.st_size);
         std::string seed = wav_path + std::to_string(last_time) + std::to_string(file_size);
+        // WAVs recorded at another rate are normalized to kFs before analysis.
+        // Keep their old, pre-normalization analysis cache separate from the new data.
+        if (source_fs > 0 && source_fs != 44100)
+            seed += "|sr" + std::to_string(source_fs) + "->44100";
         uint64_t h = fnv1a_hash(seed);
         std::stringstream ss;
         ss << std::hex << std::setw(16) << std::setfill('0') << h;
@@ -224,7 +228,8 @@ extern "C" void set_oto_data(const OtoEntry* entries, int count) {
 struct EmbeddedVoice {
     std::string         path;
     std::vector<double> waveform;
-    int                 fs;
+    int                 fs = 0;
+    int                 source_fs = 0; // Original file rate; 0 for embedded audio.
     bool                file_backed = false;
     int64_t             source_mtime = 0;
     int64_t             source_size = 0;
@@ -718,6 +723,77 @@ static double parse_pitch_tag_hz(const std::string& path)
     return 0.0;
 }
 
+
+// ============================================================
+// resample_to_rate
+//   Band-limited resampling (windowed sinc with a Blackman window).
+//   The synthesis engine uses kFs throughout, so file-backed WAVs must be
+//   normalized once at load time while preserving their original duration.
+// ============================================================
+static std::vector<double> resample_to_rate(const std::vector<double>& in,
+                                            int src_fs, int dst_fs)
+{
+    if (in.empty() || src_fs <= 0 || dst_fs <= 0 || src_fs == dst_fs)
+        return in;
+
+    const double ratio = static_cast<double>(dst_fs) / static_cast<double>(src_fs);
+    // Cut at 97% of the lower Nyquist frequency (relative to the input rate).
+    const double scale = std::min(1.0, ratio) * 0.97;
+    constexpr double kZeroCrossings = 32.0;
+    const double half_width = kZeroCrossings / scale;
+
+    // Cache the kernel at 1/256 input-sample intervals and linearly interpolate.
+    constexpr int kRes = 256;
+    const int table_len = static_cast<int>(std::ceil(half_width * kRes)) + 2;
+    std::vector<double> kernel(static_cast<size_t>(table_len), 0.0);
+    for (int i = 0; i < table_len; ++i) {
+        const double x = static_cast<double>(i) / kRes;
+        const double t = x / half_width;
+        if (t >= 1.0) break;
+        const double u = scale * x;
+        const double sinc = (u < 1e-12) ? 1.0 : std::sin(M_PI * u) / (M_PI * u);
+        const double window = 0.42 + 0.5 * std::cos(M_PI * t)
+                                  + 0.08 * std::cos(2.0 * M_PI * t);
+        kernel[static_cast<size_t>(i)] = scale * sinc * window;
+    }
+
+    const auto h = [&](double x) {
+        const double a = std::fabs(x) * kRes;
+        const int i = static_cast<int>(a);
+        if (i + 1 >= table_len) return 0.0;
+        const double fraction = a - i;
+        return kernel[static_cast<size_t>(i)] * (1.0 - fraction)
+             + kernel[static_cast<size_t>(i + 1)] * fraction;
+    };
+
+    const int64_t input_length = static_cast<int64_t>(in.size());
+    const int64_t output_length = static_cast<int64_t>(
+        std::llround(static_cast<double>(input_length) * ratio));
+    std::vector<double> out(static_cast<size_t>(std::max<int64_t>(output_length, 1)), 0.0);
+
+    for (int64_t n = 0; n < output_length; ++n) {
+        const double position = static_cast<double>(n) / ratio;
+        const int64_t first = std::max<int64_t>(
+            0, static_cast<int64_t>(std::ceil(position - half_width)));
+        const int64_t last = std::min<int64_t>(
+            input_length - 1, static_cast<int64_t>(std::floor(position + half_width)));
+
+        double accumulated = 0.0;
+        double weight_sum = 0.0;
+        for (int64_t k = first; k <= last; ++k) {
+            const double weight = h(position - static_cast<double>(k));
+            accumulated += in[static_cast<size_t>(k)] * weight;
+            weight_sum += weight;
+        }
+
+        // Compensate for the truncated filter support at file boundaries so
+        // constant/DC components do not fade simply because the kernel is clipped.
+        out[static_cast<size_t>(n)] =
+            (std::fabs(weight_sum) > 1e-12) ? accumulated / weight_sum : accumulated;
+    }
+    return out;
+}
+
 // ============================================================
 // find_voice_ref
 // ============================================================
@@ -744,8 +820,11 @@ std::shared_ptr<const EmbeddedVoice> find_voice_ref(const char* key)
                 }
             }
 
-            // 削除・置換・更新されたWAVは古いキャッシュを使わない。
+            // 削除・置換・更新されたWAVは波形・解析の両キャッシュを破棄する。
+            // 解析キャッシュも path のみで索引されるため、これを消さないと
+            // 同じパスに別レート/別内容の WAV を置いた際に古い解析結果が残る。
             g_voice_db.erase(cache_key);
+            g_analysis_cache.erase(cache_key);
         }
     }
 
@@ -767,6 +846,16 @@ std::shared_ptr<const EmbeddedVoice> find_voice_ref(const char* key)
             int nbit = 0;
             ev->waveform.resize(audio_len);
             wavread(key, &ev->fs, &nbit, ev->waveform.data());
+            if (ev->fs <= 0 || ev->waveform.empty()) {
+                return nullptr;
+            }
+
+            // Normalize external WAVs to the synthesis core's fixed sample rate.
+            ev->source_fs = ev->fs;
+            if (ev->fs != kFs) {
+                ev->waveform = resample_to_rate(ev->waveform, ev->fs, kFs);
+                ev->fs = kFs;
+            }
 
             g_voice_db.put(cache_key, ev);
             return ev;
@@ -1017,7 +1106,7 @@ get_or_analyze(std::shared_ptr<const EmbeddedVoice> ev_sp, int fft_size, int spe
 
     // 3. ディスクキャッシュ読み込み（キーロック内、ネイティブ環境のみ）
 #if !defined(__EMSCRIPTEN__)
-    const std::string cache_file = get_cache_dir() + "/" + generate_cache_hash(key) + ".vsc";
+    const std::string cache_file = get_cache_dir() + "/" + generate_cache_hash(key, ev_sp->source_fs) + ".vsc";
     auto disk_cache = load_cache(cache_file, spec_bins);
     if (disk_cache) {
         g_analysis_cache.put(key, disk_cache);
