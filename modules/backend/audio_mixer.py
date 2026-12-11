@@ -72,6 +72,92 @@ def audio_mixer_is_busy(mixer: Any) -> bool:
     return False
 
 
+# ---------------------------------------------------------------------------
+# Band-limited (windowed-sinc) interpolation
+#
+# Linear interpolation attenuates the upper passband and does not adequately
+# reject images during upsampling or aliases during downsampling. A Blackman-
+# windowed sinc keeps the passband flat and suppresses those artifacts. The
+# kernel is evaluated from absolute source positions, so adjacent blocks use
+# exactly the same phase and cannot introduce seams.
+# ---------------------------------------------------------------------------
+_SINC_ZERO_CROSSINGS = 16
+_SINC_CUTOFF = 0.97
+
+
+def _sinc_cutoff_scale(source_rate: float, target_rate: float) -> float:
+    """Cutoff as a fraction of the source Nyquist rate."""
+    if source_rate <= 0 or target_rate <= 0:
+        raise ValueError("Sample rates must be positive")
+    return min(1.0, float(target_rate) / float(source_rate)) * _SINC_CUTOFF
+
+
+def _sinc_taps(
+    positions: np.ndarray, scale: float, n_frames: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return source indices and interpolation weights, each shaped (frames, taps)."""
+    if n_frames <= 0:
+        raise ValueError("Cannot interpolate an empty source")
+    if positions.size == 0:
+        return (
+            np.empty((0, 0), dtype=np.int64),
+            np.empty((0, 0), dtype=np.float64),
+        )
+
+    half_width = _SINC_ZERO_CROSSINGS / scale
+    reach = int(np.ceil(half_width))
+    base = np.floor(positions).astype(np.int64)
+    offsets = np.arange(-reach + 1, reach + 1, dtype=np.int64)
+    raw_idx = base[:, None] + offsets[None, :]
+
+    # Rational rate ratios have few distinct fractional positions. Compute
+    # each phase once, then expand the rows back to the requested frame order.
+    frac = positions - base
+    quantised = np.minimum(np.round(frac * 1e6).astype(np.int64), 999999)
+    unique_q, inverse = np.unique(quantised, return_inverse=True)
+    if len(unique_q) <= max(1, len(positions) // 4):
+        frac_rows = unique_q.astype(np.float64) / 1e6
+    else:
+        frac_rows, inverse = frac, None
+
+    dist = frac_rows[:, None] - offsets[None, :]
+    t = dist / half_width
+    window = (
+        0.42
+        + 0.5 * np.cos(np.pi * t)
+        + 0.08 * np.cos(2.0 * np.pi * t)
+    )
+    weights = np.where(
+        np.abs(t) < 1.0,
+        scale * np.sinc(scale * dist) * window,
+        0.0,
+    )
+    # Normalise every phase to preserve DC gain, including at source edges.
+    total = weights.sum(axis=1, keepdims=True)
+    weights = weights / np.where(np.abs(total) < 1e-12, 1.0, total)
+    if inverse is not None:
+        weights = weights[inverse]
+
+    # Replicate endpoint samples outside the source interval.
+    return np.clip(raw_idx, 0, n_frames - 1), weights
+
+
+def _sinc_apply(
+    raw: np.ndarray,
+    raw_start: int,
+    indices: np.ndarray,
+    weights: np.ndarray,
+) -> np.ndarray:
+    gathered = raw[indices - raw_start]  # (frames, taps, channels)
+    output = np.einsum(
+        "mk,mkc->mc",
+        weights.astype(np.float32),
+        gathered,
+        optimize=True,
+    )
+    return output.astype(np.float32, copy=False)
+
+
 @dataclass(frozen=True)
 class _TrackSource:
     track: Any
@@ -979,28 +1065,38 @@ class AudioMixer:
         source_positions = output_indices * (
             float(source.frames) / float(source.output_frames)
         )
-        left_indices = np.floor(source_positions).astype(np.int64)
-        right_indices = np.minimum(left_indices + 1, source.frames - 1)
-        fraction = (source_positions - left_indices).astype(np.float32)
+        if source.sample_rate == self.sample_rate:
+            # Same rate: preserve samples exactly without filtering.
+            indices = np.clip(
+                output_indices.astype(np.int64), 0, source.frames - 1
+            )
+            source_start = int(indices[0])
+            source_end = int(indices[-1]) + 1
+            reader.seek(source_start)
+            raw = reader.read(
+                source_end - source_start,
+                dtype="float32",
+                always_2d=True,
+            )
+            if len(raw) < source_end - source_start:
+                raise RuntimeError(
+                    f"audio file ended early (expected {source_end - source_start} "
+                    f"frames, got {len(raw)})"
+                )
+            return self._to_stereo(raw[indices - source_start])
 
-        source_start = int(left_indices[0])
-        source_end = int(right_indices[-1]) + 1
+        scale = _sinc_cutoff_scale(source.sample_rate, self.sample_rate)
+        indices, weights = _sinc_taps(source_positions, scale, source.frames)
+        source_start = int(indices.min())
+        source_end = int(indices.max()) + 1
         reader.seek(source_start)
-        raw = reader.read(
-            source_end - source_start,
-            dtype="float32",
-            always_2d=True,
-        )
+        raw = reader.read(source_end - source_start, dtype="float32", always_2d=True)
         required = source_end - source_start
         if len(raw) < required:
             raise RuntimeError(
                 f"audio file ended early (expected {required} frames, got {len(raw)})"
             )
-
-        left = raw[left_indices - source_start]
-        right = raw[right_indices - source_start]
-        interpolated = left + (right - left) * fraction[:, None]
-        return self._to_stereo(interpolated)
+        return self._to_stereo(_sinc_apply(raw, source_start, indices, weights))
 
     def _audio_callback(
         self,
@@ -1097,23 +1193,33 @@ class AudioMixer:
         return float(np.cos(angle)), float(np.sin(angle))
 
     def _resample(self, data: np.ndarray, source_rate: int) -> np.ndarray:
-        """Linear resampling helper for explicitly supplied in-memory buffers."""
-        if source_rate == self.sample_rate:
-            return data
+        """Band-limited (windowed-sinc) resampling of an in-memory buffer."""
         if source_rate <= 0:
             raise ValueError("Invalid source sample rate")
+        if source_rate == self.sample_rate:
+            return data
+
+        n_frames = len(data)
+        if n_frames == 0:
+            return np.empty((0, data.shape[1]), dtype=np.float32)
 
         target_len = max(
             1,
-            int(round(len(data) * self.sample_rate / source_rate)),
+            int(round(n_frames * self.sample_rate / source_rate)),
         )
-        source_x = np.linspace(0.0, 1.0, len(data), endpoint=False)
-        target_x = np.linspace(0.0, 1.0, target_len, endpoint=False)
-        channels = [
-            np.interp(target_x, source_x, data[:, channel])
-            for channel in range(data.shape[1])
-        ]
-        return np.stack(channels, axis=1).astype(np.float32, copy=False)
+        step = float(n_frames) / float(target_len)
+        scale = _sinc_cutoff_scale(source_rate, self.sample_rate)
+        source_data = data.astype(np.float32, copy=False)
+        output = np.empty((target_len, data.shape[1]), dtype=np.float32)
+        chunk_size = 8192  # Bound the frames x taps x channels working set.
+        for start in range(0, target_len, chunk_size):
+            stop = min(target_len, start + chunk_size)
+            positions = np.arange(start, stop, dtype=np.float64) * step
+            indices, weights = _sinc_taps(positions, scale, n_frames)
+            output[start:stop] = _sinc_apply(
+                source_data, 0, indices, weights
+            )
+        return output
 
     @staticmethod
     def _to_stereo(data: np.ndarray) -> np.ndarray:
