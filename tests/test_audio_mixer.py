@@ -148,8 +148,8 @@ def test_set_tracks_reads_metadata_without_loading_full_audio(monkeypatch):
 
 def test_file_block_reader_interpolates_only_requested_frames():
     class FakeReader:
-        def __init__(self):
-            self.data = np.arange(4, dtype=np.float32)[:, None]
+        def __init__(self, frames):
+            self.data = np.linspace(0.0, 1.0, frames, dtype=np.float32)[:, None]
             self.position = 0
             self.last_read_count = 0
 
@@ -162,21 +162,101 @@ def test_file_block_reader_interpolates_only_requested_frames():
             self.position += len(result)
             return result
 
-    mixer = AudioMixer(sample_rate=4, block_size=4)
+    # 2000 source frames at 22.05 kHz mixed at 44.1 kHz -> 4000 output frames.
+    mixer = AudioMixer(sample_rate=44100, block_size=256)
     source = _TrackSource(
         track=_track(),
         path="test.wav",
-        frames=4,
-        sample_rate=2,
-        output_frames=8,
+        frames=2000,
+        sample_rate=22050,
+        output_frames=4000,
     )
-    reader = FakeReader()
+    reader = FakeReader(2000)
 
-    block = mixer._read_file_block(reader, source, 0, 4)
-    assert reader.last_read_count == 3
-    assert block.shape == (4, 2)
-    assert np.allclose(block[:, 0], [0.0, 0.5, 1.0, 1.5])
-    assert np.allclose(block[:, 1], [0.0, 0.5, 1.0, 1.5])
+    block = mixer._read_file_block(reader, source, 1000, 256)
+    # 256 output frames span 128 source frames plus a bounded sinc-kernel margin.
+    assert 128 <= reader.last_read_count <= 128 + 2 * 40
+    assert block.shape == (256, 2)
+    expected = (1000 + np.arange(256)) / 2.0 / 1999.0
+    assert np.allclose(block[:, 0], expected, atol=2e-4)
+    assert np.allclose(block[:, 1], expected, atol=2e-4)
+
+
+def _tone(freq, rate, seconds=0.5, amp=0.5):
+    time = np.arange(int(rate * seconds)) / rate
+    return (amp * np.sin(2.0 * np.pi * freq * time)).astype(np.float32)[:, None]
+
+
+def _level_db(data, rate, low, high):
+    segment = data[len(data) // 4 : 3 * len(data) // 4, 0].astype(np.float64)
+    spectrum = np.abs(np.fft.rfft(segment * np.hanning(len(segment)))) ** 2
+    frequencies = np.fft.rfftfreq(len(segment), 1.0 / rate)
+    band = (frequencies >= low) & (frequencies <= high)
+    return 10.0 * np.log10(spectrum[band].sum() + 1e-30)
+
+
+def test_resample_upsampling_keeps_passband_level_and_suppresses_images():
+    mixer = AudioMixer(sample_rate=44100)
+    # This frequency is well inside the source passband but exposes linear
+    # interpolation droop and its image around 22.05 - 8 = 14.05 kHz.
+    output = mixer._resample(_tone(8000, 22050), 22050)
+    reference = _tone(8000, 44100, seconds=len(output) / 44100)
+    wanted = _level_db(output, 44100, 7500, 8500)
+    assert abs(wanted - _level_db(reference, 44100, 7500, 8500)) < 0.5
+    image = _level_db(output, 44100, 13500, 14500)
+    assert wanted - image > 60.0
+
+
+def test_resample_downsampling_rejects_aliases_and_preserves_passband():
+    mixer = AudioMixer(sample_rate=44100)
+    # A 30 kHz source tone would fold to about 14.1 kHz without low-pass filtering.
+    output = mixer._resample(_tone(30000, 96000), 96000)
+    alias = _level_db(output, 44100, 13500, 14700)
+    reference = _tone(8000, 44100, seconds=len(output) / 44100)
+    wanted = _level_db(reference, 44100, 7500, 8500)
+    assert wanted - alias > 60.0
+
+    kept = mixer._resample(_tone(8000, 96000), 96000)
+    assert abs(_level_db(kept, 44100, 7500, 8500) - wanted) < 0.5
+
+
+def test_resample_is_seamless_across_file_blocks():
+    class MemoryReader:
+        def __init__(self, data):
+            self.data = data
+            self.position = 0
+
+        def seek(self, frame):
+            self.position = frame
+
+        def read(self, count, dtype, always_2d):
+            result = self.data[self.position : self.position + count]
+            self.position += len(result)
+            return result
+
+    data = np.concatenate([_tone(1000, 22050, 0.1), _tone(5000, 22050, 0.1)])
+    stereo = np.repeat(data, 2, axis=1)
+    mixer = AudioMixer(sample_rate=44100, block_size=1024)
+    source = _TrackSource(
+        track=_track(),
+        path="memory.wav",
+        frames=len(stereo),
+        sample_rate=22050,
+        output_frames=len(stereo) * 2,
+    )
+    whole = mixer._read_file_block(
+        MemoryReader(stereo), source, 0, source.output_frames
+    )
+    pieces = [
+        mixer._read_file_block(
+            MemoryReader(stereo),
+            source,
+            start,
+            min(777, source.output_frames - start),
+        )
+        for start in range(0, source.output_frames, 777)
+    ]
+    assert np.allclose(np.concatenate(pieces), whole, atol=1e-6)
 
 
 def test_callback_copies_partial_blocks_and_tracks_position(monkeypatch):

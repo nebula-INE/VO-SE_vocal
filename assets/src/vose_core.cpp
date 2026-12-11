@@ -1679,6 +1679,24 @@ static void VOSE_Synthesis(
     int fft_size, double frame_period, int fs,
     int y_length, double* y)
 {
+    // WORLD extrapolates one F0 frame past the end using the previous two
+    // frames. A one-frame note would therefore read before its F0 buffer.
+    // Duplicate its frame so the extrapolation remains defined.
+    if (f0_length < 2) {
+        if (f0_length < 1 || !f0 || !spectrogram || !spectrogram[0] ||
+            !aperiodicity || !aperiodicity[0] || !y || y_length <= 0) {
+            if (y && y_length > 0)
+                std::fill(y, y + y_length, 0.0);
+            return;
+        }
+        const double f0_pair[2] = { f0[0], f0[0] };
+        double* spec_pair[2] = { spectrogram[0], spectrogram[0] };
+        double* ap_pair[2] = { aperiodicity[0], aperiodicity[0] };
+        Synthesis(f0_pair, 2, spec_pair, ap_pair,
+                  fft_size, frame_period, fs, y_length, y);
+        return;
+    }
+
     // WORLD 公式のピュア合成を実行 (ランダムノイズの混入や不自然なHPFは全廃)
     Synthesis(f0, f0_length, spectrogram, aperiodicity,
               fft_size, frame_period, fs, y_length, y);

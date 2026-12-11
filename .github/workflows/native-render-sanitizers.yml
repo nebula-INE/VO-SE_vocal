@@ -10,6 +10,7 @@ on:
       - "modules/**"
       - "tests/test_multi_pitch_render_playback.py"
       - "tests/test_voicebank_sample_rate.py"
+      - "tests/test_legato_runs_native.py"
       - "requirements-runtime.txt"
   workflow_dispatch:
 
@@ -102,3 +103,13 @@ jobs:
           export LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)${LD_PRELOAD:+:$LD_PRELOAD}"
           python -m pytest tests/test_multi_pitch_render_playback.py tests/test_voicebank_sample_rate.py \
             -v -s -m integration -k "341_note or invalid_pitch_curve or voicebank_rate or replacing_voicebank_file" --maxfail=1
+
+      - name: Run continuous-legato and very-short-note stress tests under sanitizers
+        shell: bash
+        env:
+          VOSE_RUN_NATIVE_RENDER_TEST: "1"
+        run: |
+          set -euo pipefail
+          export ENGINE_PATH="$PWD/bin/libvose_core.so"
+          export LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)${LD_PRELOAD:+:$LD_PRELOAD}"
+          python -m pytest tests/test_legato_runs_native.py -v -s -m integration --maxfail=1
