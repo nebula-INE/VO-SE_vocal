@@ -2667,7 +2667,7 @@ class ProjectIOMixin:
             if file_lower.endswith(".zip") or (source_type == "url" and ".zip" in file_lower):
                 self.import_voice_bank(file_path, source_type=source_type)
 
-            elif file_lower.endswith((".mid", ".midi", ".json", ".vose", ".ust", ".vsqx", ".svp")):
+            elif file_lower.endswith((".vos", ".mid", ".midi", ".json", ".vose", ".ust", ".vsqx", ".svp")):
                 if self.load_file_from_path(file_path):
                     status_bar = self.statusBar()
                     if status_bar:
