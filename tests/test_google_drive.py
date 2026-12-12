@@ -113,6 +113,27 @@ def test_post_form_explains_invalid_desktop_client_id():
     assert "PKCE" in str(error.value)
 
 
+def test_post_form_explains_web_client_id_when_google_requires_a_secret():
+    def reject_request(_request, timeout=0):
+        raise urllib.error.HTTPError(
+            OAUTH_TOKEN_URL,
+            401,
+            "Unauthorized",
+            Message(),
+            io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
+        )
+
+    client = GoogleDriveDesktopClient(
+        "web-client.apps.googleusercontent.com",
+        urlopen=reject_request,
+    )
+    with pytest.raises(GoogleDriveError) as error:
+        client._post_form(OAUTH_TOKEN_URL, {"client_id": client.client_id})
+    assert error.value.code == "OAUTH_CLIENT_TYPE_MISMATCH"
+    assert "Webアプリ用ではなく" in str(error.value)
+    assert "Desktop" in str(error.value)
+
+
 def test_release_workflow_does_not_require_or_bundle_desktop_client_secret():
     from pathlib import Path
 
@@ -121,19 +142,22 @@ def test_release_workflow_does_not_require_or_bundle_desktop_client_secret():
         / ".github" / "workflows" / "release.yml"
     ).read_text(encoding="utf-8")
     config_step = workflow.split(
-        "- name: Configure built-in Google Drive login", 1
+        "- name: Configure Desktop Google Drive OAuth client", 1
     )[1].split(
         "- name: Package with PyInstaller", 1
     )[0]
 
     assert "VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
+    assert "if not client_id:" in config_step
+    assert "application type 'Desktop app'" in config_step
+    assert "Using the built-in Desktop OAuth client ID" not in config_step
     assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
     assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
 
 
 def test_desktop_client_requests_only_drive_file_scope_and_requires_client_id():
     client = GoogleDriveDesktopClient("", credential_store=_MemoryCredentialStore())
-    with pytest.raises(GoogleDriveError, match="公式配布版の最新版"):
+    with pytest.raises(GoogleDriveError, match="VOSE_GOOGLE_DESKTOP_CLIENT_ID"):
         client.connect()
 
 
@@ -397,12 +421,10 @@ def test_disconnect_clears_keyring_and_session_tokens():
     assert client._tokens is None
     assert store.deleted is True
 
-def test_default_desktop_client_id_uses_publisher_default_when_no_override(monkeypatch):
+def test_default_desktop_client_id_does_not_fall_back_to_an_unverified_default(monkeypatch):
     monkeypatch.delenv("VOSE_GOOGLE_DESKTOP_CLIENT_ID", raising=False)
     monkeypatch.setattr(google_drive_module, "_BUNDLED_DESKTOP_GOOGLE_CLIENT_ID", "")
-    assert get_default_desktop_client_id() == (
-        "332445698015-cfg6uvdv8erbjondcpu8gva4n16vsqke.apps.googleusercontent.com"
-    )
+    assert get_default_desktop_client_id() == ""
 
 
 def test_desktop_drive_snapshot_save_rejects_a_stale_base_without_uploading():
