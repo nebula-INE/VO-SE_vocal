@@ -378,7 +378,7 @@ jobs:
 
           target = Path("modules/utils/_google_oauth_client_config.py")
           target.write_text(
-              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\\n",
+              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n",
               encoding="utf-8",
           )
           if client_id:
