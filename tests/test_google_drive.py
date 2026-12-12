@@ -17,7 +17,6 @@ from modules.utils.google_drive import (
     OAUTH_TOKEN_URL,
     GoogleDriveCredentialStore,
     get_default_desktop_client_id,
-    get_default_desktop_client_secret,
     GoogleDriveDesktopClient,
     GoogleDriveError,
 )
@@ -60,7 +59,6 @@ def _json_response(payload: Any):
 def _connected_client(urlopen: Any, *, clock: Any = lambda: 1_800_000_000.0, store: Optional[_MemoryCredentialStore] = None) -> GoogleDriveDesktopClient:
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
-        client_secret="test-desktop-client-secret",
         credential_store=store or _MemoryCredentialStore(),
         urlopen=urlopen,
         browser_open=lambda _url: True,
@@ -94,60 +92,25 @@ def test_default_desktop_client_id_prefers_environment_override(monkeypatch):
     assert get_default_desktop_client_id() == "9876543210-dev.apps.googleusercontent.com"
 
 
-def test_default_desktop_client_secret_uses_bundled_value_and_environment_override(monkeypatch):
-    monkeypatch.delenv("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET", raising=False)
-    monkeypatch.setattr(
-        google_drive_module,
-        "_BUNDLED_DESKTOP_GOOGLE_CLIENT_SECRET",
-        "bundled-desktop-secret",
-    )
-    assert get_default_desktop_client_secret() == "bundled-desktop-secret"
-
-    monkeypatch.setenv("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET", "development-desktop-secret")
-    assert get_default_desktop_client_secret() == "development-desktop-secret"
-
-
-def test_desktop_client_fails_early_when_desktop_client_secret_is_missing(monkeypatch):
-    # CI may supply the real release secret. Explicitly clear both supported
-    # configuration sources so this test always exercises the missing-secret path.
-    monkeypatch.delenv("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET", raising=False)
-    monkeypatch.setattr(
-        google_drive_module,
-        "_BUNDLED_DESKTOP_GOOGLE_CLIENT_SECRET",
-        "",
-    )
-    assert get_default_desktop_client_secret() == ""
-
-    client = GoogleDriveDesktopClient(
-        "desktop-client.apps.googleusercontent.com",
-        credential_store=_MemoryCredentialStore(),
-        browser_open=lambda _url: pytest.fail("Browser must not open without the Desktop client secret"),
-    )
-    with pytest.raises(GoogleDriveError) as error:
-        client.connect()
-    assert error.value.code == "CLIENT_SECRET_MISSING"
-    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in str(error.value)
-
-
-def test_post_form_explains_google_client_secret_requirement():
+def test_post_form_explains_invalid_desktop_client_id():
     def reject_request(_request, timeout=0):
         raise urllib.error.HTTPError(
             OAUTH_TOKEN_URL,
-            400,
-            "Bad Request",
+            401,
+            "Unauthorized",
             Message(),
-            io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
+            io.BytesIO(b'{"error":"invalid_client","error_description":"The OAuth client was not found."}'),
         )
 
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
-        client_secret="configured-secret",
         urlopen=reject_request,
     )
     with pytest.raises(GoogleDriveError) as error:
         client._post_form(OAUTH_TOKEN_URL, {"client_id": client.client_id})
-    assert error.value.code == "OAUTH_CLIENT_SECRET_MISSING"
-    assert "Desktop用クライアントID" in str(error.value)
+    assert error.value.code == "invalid_client"
+    assert "デスクトップアプリ" in str(error.value)
+    assert "PKCE" in str(error.value)
 
 
 def test_desktop_client_requests_only_drive_file_scope_and_requires_client_id():
@@ -343,7 +306,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
         assert request.full_url == OAUTH_TOKEN_URL
         form = urllib.parse.parse_qs(request.data.decode("ascii"))
         assert form["grant_type"] == ["authorization_code"]
-        assert form["client_secret"] == ["desktop-client-secret"]
+        assert "client_secret" not in form
         assert form["code"] == ["authorization-code"]
         assert form["redirect_uri"] == ["http://127.0.0.1:43127"]
         assert len(form["code_verifier"][0]) >= 43
@@ -357,7 +320,6 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
     store = _MemoryCredentialStore()
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
-        client_secret="desktop-client-secret",
         credential_store=store,
         urlopen=fake_urlopen,
         browser_open=fake_browser_open,
@@ -370,14 +332,14 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
     assert store.saved["refresh_token"] == "refresh-token"
 
 
-def test_refresh_access_token_sends_desktop_client_secret():
+def test_refresh_access_token_uses_public_client_without_secret():
     requests = []
 
     def fake_urlopen(request, timeout=0):
         requests.append(request)
         form = urllib.parse.parse_qs(request.data.decode("ascii"))
         assert form["grant_type"] == ["refresh_token"]
-        assert form["client_secret"] == ["test-desktop-client-secret"]
+        assert "client_secret" not in form
         return _json_response({"access_token": "refreshed", "expires_in": 3600})
 
     client = _connected_client(fake_urlopen)
