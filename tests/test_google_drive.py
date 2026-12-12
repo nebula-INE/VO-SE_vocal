@@ -113,6 +113,24 @@ def test_post_form_explains_invalid_desktop_client_id():
     assert "PKCE" in str(error.value)
 
 
+def test_release_workflow_does_not_require_or_bundle_desktop_client_secret():
+    from pathlib import Path
+
+    workflow = (
+        Path(__file__).resolve().parents[1]
+        / ".github" / "workflows" / "release.yml"
+    ).read_text(encoding="utf-8")
+    config_step = workflow.split(
+        "- name: Configure built-in Google Drive login", 1
+    )[1].split(
+        "- name: Package with PyInstaller", 1
+    )[0]
+
+    assert "VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
+    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
+    assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
+
+
 def test_desktop_client_requests_only_drive_file_scope_and_requires_client_id():
     client = GoogleDriveDesktopClient("", credential_store=_MemoryCredentialStore())
     with pytest.raises(GoogleDriveError, match="公式配布版の最新版"):
