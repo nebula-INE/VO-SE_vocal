@@ -12,7 +12,7 @@ VO-SE は、利用者が Google Cloud の画面を開いたり OAuth クライ�
 
 ## 運営側の初回設定（利用者には不要）
 
-Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同意画面を公開対象に合わせて設定します。Web と Desktop は別々の OAuth クライアントを使用します。Web クライアントのシークレットはサーバー外へ出してはいけません。Desktop クライアントは公開クライアントであり、Google が生成する Desktop 用 client_secret は配布アプリに同梱される公開資格情報として扱います。
+Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同意画面を公開対象に合わせて設定します。Web と Desktop は別々の OAuth クライアントを使用します。Web クライアントのシークレットはサーバー外へ出してはいけません。Desktop は秘密情報を保持できない公開クライアントとして、PKCE を使い、client_secret を送信しません。
 
 ### Web
 
@@ -24,14 +24,13 @@ Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同�
 
 ### Desktop
 
-1. OAuth クライアントを **Desktop app** として作成します。
+1. OAuth クライアントを **Desktop app** として作成します。Web application 用のクライアントIDは使用しないでください。
 2. 今回のDesktop公開Client IDはVO-SEに既定値として組み込み済みです。公式リリースは追加設定なしで利用できます。
-3. Google Cloud の同じ Desktop OAuth クライアントに表示される client_secret を、GitHub リポジトリの Settings → Secrets and variables → Actions → **Secrets** に `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` として登録します。これは **Desktop app クライアント専用** の値です。Web アプリ用のシークレットを登録してはいけません。
-4. 別の Desktop OAuth クライアントへ切り替える場合は、Actions の Variables に `VOSE_GOOGLE_DESKTOP_CLIENT_ID` も登録し、必ず同じクライアントの ID / secret の組み合わせにします。公式リリースのビルド時に専用のPythonモジュールへ書き込みます。
-5. 開発者がローカルでビルドする場合は、環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` と `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` で上書きできます。利用者がIDやsecretを入力する画面はありません。
-6. Secretを登録した後、GitHub Actions の Release workflow を再実行して新しいインストーラを配布します。既存インストーラには後から設定が反映されないため、利用者は更新版をインストールする必要があります。
+3. 別の Desktop OAuth クライアントへ切り替える場合だけ、Actions の Variables に `VOSE_GOOGLE_DESKTOP_CLIENT_ID` を登録します。設定する値は必ず「Desktop app」型クライアントのIDにしてください。
+4. Desktop は PKCE（S256）を使用し、認可コード交換・トークン更新のどちらにも `client_secret` を送信しません。GitHub Actions の `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` Secret は不要です。
+5. 開発者がローカルでビルドする場合も、必要なのは環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` だけです。利用者がIDやsecretを入力する画面はありません。
 
-この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。Desktop クライアントの secret は公開クライアント資格情報であり、配布アプリから抽出できる点を前提にしてください。
+この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。既に `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` を GitHub Actions に登録している場合、この方式では参照されないため削除して構いません。旧版のアプリには修正が反映されないため、修正版の公式インストーラへ更新してください。
 
 ## ファイルと権限
 
@@ -46,7 +45,7 @@ Web / Desktop は `https://www.googleapis.com/auth/drive.file` のみを要求�
 ## セキュリティと制限
 
 - Web のアクセストークンはメモリ内のみで、localStorage / IndexedDB / .vos / ログに保存しません。
-- Desktop の OAuth client_secret は Desktop クライアント用の公開資格情報としてビルドに同梱します。PKCE と loopback state 検証を併用し、Web クライアントの secret は絶対に同梱しません。
+- Desktop は公開クライアントとして PKCE と loopback state 検証を使用し、client_secret を配布物へ含めず、トークン要求にも送信しません。
 - Desktop のリフレッシュトークンは OS 資格情報ストアにだけ保存します。利用できない場合は平文ファイルにフォールバックせず、その起動中だけ接続します。通常の再接続では同意画面を強制せず、アカウント変更操作のときだけアカウント選択を表示します。
 - OAuth 同意を拒否しても、ローカル編集・ローカル自動保存・.vos の手動保存には影響しません。
 - Google Drive は手動の保存・読み込みであり、常時同期や同時編集の自動マージ機能ではありません。
