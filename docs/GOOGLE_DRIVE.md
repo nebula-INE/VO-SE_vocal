@@ -24,13 +24,13 @@ Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同�
 
 ### Desktop
 
-1. OAuth クライアントを **Desktop app** として作成します。Web application 用のクライアントIDは使用しないでください。
-2. 今回のDesktop公開Client IDはVO-SEに既定値として組み込み済みです。公式リリースは追加設定なしで利用できます。
-3. 別の Desktop OAuth クライアントへ切り替える場合だけ、Actions の Variables に `VOSE_GOOGLE_DESKTOP_CLIENT_ID` を登録します。設定する値は必ず「Desktop app」型クライアントのIDにしてください。
+1. Google Cloud Console の「API とサービス」→「認証情報」→「認証情報を作成」→「OAuth クライアント ID」を開き、アプリケーションの種類を **Desktop app** にして作成します。**Web application** のクライアントIDは使用できません。
+2. 作成したクライアントIDを GitHub リポジトリの Settings → Secrets and variables → Actions → **Variables** に、名前 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` で登録します。これは秘密情報ではない公開クライアントIDなので、Actions の Variables に登録します。
+3. 公式リリースビルドはこの変数を必須とします。未設定の場合は、誤った既定IDを埋め込んだアプリが配布されないようにビルドを停止します。既に同名の変数がある場合も、値が必ず「Desktop app」型のIDであることを確認してください。
 4. Desktop は PKCE（S256）を使用し、認可コード交換・トークン更新のどちらにも `client_secret` を送信しません。GitHub Actions の `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` Secret は不要です。
-5. 開発者がローカルでビルドする場合も、必要なのは環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` だけです。利用者がIDやsecretを入力する画面はありません。
+5. 開発者がローカルでビルドする場合は、環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` に同じ Desktop app 型のIDを設定してください。利用者がIDやsecretを入力する画面はありません。
 
-この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。既に `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` を GitHub Actions に登録している場合、この方式では参照されないため削除して構いません。旧版のアプリには修正が反映されないため、修正版の公式インストーラへ更新してください。
+この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。現在のアプリで「GoogleがDesktop OAuthクライアントを公開クライアントとして認識していません」または `client_secret is missing` が表示される場合、ビルドに使われたIDが Web application 型である可能性があります。Google Cloud Console で Desktop app 型のIDを作成し、上記の Actions Variables を更新してから、修正版インストーラを再ビルド・配布してください。既に `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` を GitHub Actions に登録している場合、この方式では参照されないため削除して構いません。
 
 ## ファイルと権限
 

@@ -362,7 +362,7 @@ jobs:
           print("No unsupported optional Qt module references found.")
           PY
 
-      - name: Configure built-in Google Drive login
+      - name: Configure Desktop Google Drive OAuth client
         shell: bash
         env:
           VOSE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID }}
@@ -373,18 +373,23 @@ jobs:
           from pathlib import Path
 
           client_id = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
-          if client_id and not client_id.endswith(".apps.googleusercontent.com"):
-              raise SystemExit("VOSE_GOOGLE_DESKTOP_CLIENT_ID is not a valid Google OAuth client ID")
+          if not client_id:
+              raise SystemExit(
+                  "Set the repository Actions variable VOSE_GOOGLE_DESKTOP_CLIENT_ID "
+                  "to a Google OAuth client ID created with application type 'Desktop app'."
+              )
+          if not client_id.endswith(".apps.googleusercontent.com"):
+              raise SystemExit(
+                  "VOSE_GOOGLE_DESKTOP_CLIENT_ID must be a valid Google OAuth client ID "
+                  "created with application type 'Desktop app'."
+              )
 
           target = Path("modules/utils/_google_oauth_client_config.py")
           target.write_text(
               "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n",
               encoding="utf-8",
           )
-          if client_id:
-              print("Bundled Desktop OAuth client ID is configured.")
-          else:
-              print("Using the built-in Desktop OAuth client ID.")
+          print("Bundled Desktop app OAuth client ID is configured.")
           PY
 
       - name: Package with PyInstaller
