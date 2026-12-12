@@ -19,6 +19,7 @@ Synthesizer Vのようなプロツールらしい統一感を出すための第�
 
 ```
 VO-SE-Pro/
+
 ├── assets/
 │   └── icons/
 │       ├── dark/    ← 19個のsvg（ダーク用・薄いグレー系ストローク）
