@@ -243,6 +243,7 @@ jobs:
         timeout-minutes: 3
         env:
           VOSE_STARTUP_SMOKE_TEST: "1"
+          PYTHONIOENCODING: "utf-8"
         run: |
           set -euo pipefail
           case "${{ matrix.os }}" in
@@ -267,6 +268,13 @@ jobs:
           import sys
           import tempfile
           import time
+
+          # Windows runners may default redirected stdout/stderr to CP1252.
+          # Configure UTF-8 and a safe fallback before printing application logs.
+          for stream in (sys.stdout, sys.stderr):
+              reconfigure = getattr(stream, "reconfigure", None)
+              if callable(reconfigure):
+                  reconfigure(encoding="utf-8", errors="backslashreplace")
 
           exe = sys.argv[1]
           env = os.environ.copy()
