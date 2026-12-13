@@ -240,7 +240,7 @@ jobs:
 
       - name: "🧪 Startup Smoke Test (real packaged binary)"
         shell: bash
-        timeout-minutes: 2
+        timeout-minutes: 3
         env:
           VOSE_STARTUP_SMOKE_TEST: "1"
         run: |
@@ -265,95 +265,130 @@ jobs:
           import signal
           import subprocess
           import sys
+          import tempfile
+          import time
 
           exe = sys.argv[1]
           env = os.environ.copy()
           env["VOSE_STARTUP_SMOKE_TEST"] = "1"
           env["QT_QPA_PLATFORM"] = "offscreen"
 
-          popen_options = {}
-          if sys.platform == "win32":
-              popen_options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-          else:
-              popen_options["start_new_session"] = True
+          with tempfile.TemporaryDirectory(prefix="vose-startup-smoke-") as temp_dir:
+              marker_path = os.path.join(temp_dir, "qt-event-loop-ready")
+              log_path = os.path.join(temp_dir, "application.log")
+              env["VOSE_STARTUP_SMOKE_MARKER"] = marker_path
 
-          # Never use PIPE for a GUI executable. PyInstaller one-file bootloaders
-          # can spawn a child which inherits pipe handles; communicate() may then
-          # wait forever for EOF even after the parent process has exited.
-          proc = subprocess.Popen(
-              [exe],
-              env=env,
-              stdin=subprocess.DEVNULL,
-              stdout=subprocess.DEVNULL,
-              stderr=subprocess.DEVNULL,
-              **popen_options,
-          )
-
-          def stop_process_tree():
-              if proc.poll() is not None:
-                  return
-
+              popen_options = {}
               if sys.platform == "win32":
-                  try:
-                      subprocess.run(
-                          ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                          stdin=subprocess.DEVNULL,
-                          stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL,
-                          timeout=10,
-                          check=False,
-                      )
-                  except (OSError, subprocess.TimeoutExpired):
-                      pass
+                  popen_options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
               else:
-                  try:
-                      os.killpg(proc.pid, signal.SIGTERM)
-                  except (ProcessLookupError, OSError):
-                      pass
+                  popen_options["start_new_session"] = True
 
-              try:
-                  proc.wait(timeout=5)
-              except subprocess.TimeoutExpired:
+              def read_application_log(log_handle):
+                  log_handle.flush()
+                  try:
+                      with open(log_path, "r", encoding="utf-8", errors="replace") as reader:
+                          return reader.read()
+                  except OSError:
+                      return ""
+
+              def stop_process_tree(proc):
+                  # On Unix, kill the process group even if its leader exited:
+                  # a launcher child may still be alive in that group.
                   if sys.platform == "win32":
-                      try:
-                          subprocess.run(
-                              ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                              stdin=subprocess.DEVNULL,
-                              stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL,
-                              timeout=5,
-                              check=False,
-                          )
-                      except (OSError, subprocess.TimeoutExpired):
-                          pass
+                      if proc.poll() is None:
+                          try:
+                              subprocess.run(
+                                  ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                                  stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL,
+                                  timeout=10,
+                                  check=False,
+                              )
+                          except (OSError, subprocess.TimeoutExpired):
+                              pass
                   else:
                       try:
-                          os.killpg(proc.pid, signal.SIGKILL)
+                          os.killpg(proc.pid, signal.SIGTERM)
                       except (ProcessLookupError, OSError):
                           pass
+
+                  if proc.poll() is None:
+                      try:
+                          proc.wait(timeout=5)
+                      except subprocess.TimeoutExpired:
+                          if sys.platform == "win32":
+                              try:
+                                  subprocess.run(
+                                      ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                                      stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL,
+                                      timeout=5,
+                                      check=False,
+                                  )
+                              except (OSError, subprocess.TimeoutExpired):
+                                  pass
+                          else:
+                              try:
+                                  os.killpg(proc.pid, signal.SIGKILL)
+                              except (ProcessLookupError, OSError):
+                                  pass
+                          try:
+                              proc.wait(timeout=5)
+                          except subprocess.TimeoutExpired:
+                              raise RuntimeError("Could not stop the packaged application process tree.")
+
+              with open(log_path, "w", encoding="utf-8", errors="replace") as log_handle:
+                  proc = subprocess.Popen(
+                      [exe],
+                      env=env,
+                      stdin=subprocess.DEVNULL,
+                      stdout=log_handle,
+                      stderr=subprocess.STDOUT,
+                      **popen_options,
+                  )
+
+                  deadline = time.monotonic() + 90.0
+                  ready = False
                   try:
-                      proc.wait(timeout=5)
-                  except subprocess.TimeoutExpired:
-                      print("::error::Could not stop the packaged application process tree.")
-                      raise SystemExit(1)
+                      while time.monotonic() < deadline:
+                          if os.path.isfile(marker_path):
+                              ready = True
+                              break
 
-          try:
-              try:
-                  returncode = proc.wait(timeout=20)
-              except subprocess.TimeoutExpired:
-                  print("::error::Packaged application did not exit within the 20s startup smoke-test limit.")
-                  stop_process_tree()
-                  raise SystemExit(1)
+                          returncode = proc.poll()
+                          if returncode is not None:
+                              print(f"::error::Packaged application exited before Qt startup marker (code {returncode}).")
+                              print("Application log:")
+                              print(read_application_log(log_handle))
+                              raise SystemExit(returncode or 1)
 
-              if returncode != 0:
-                  print(f"::error::Packaged application exited with code {returncode}.")
-                  raise SystemExit(returncode)
+                          time.sleep(0.25)
 
-              # main.py schedules app.quit() after successful initialization in
-              # VOSE_STARTUP_SMOKE_TEST mode, so a clean exit is the success signal.
-              print("Packaged application initialized and exited cleanly.")
-          finally:
-              stop_process_tree()
+                      if not ready:
+                          print("::error::Packaged application did not initialize the Qt event loop within 90 seconds.")
+                          print("Application log:")
+                          print(read_application_log(log_handle))
+                          raise SystemExit(1)
+
+                      # The marker is written by a queued Qt callback after
+                      # MainWindow/C++ Engine initialization. Keep the event
+                      # loop alive briefly, then terminate the test process tree.
+                      time.sleep(1.0)
+                      returncode = proc.poll()
+                      if returncode not in (None, 0):
+                          print(f"::error::Packaged application exited after startup marker with code {returncode}.")
+                          print("Application log:")
+                          print(read_application_log(log_handle))
+                          raise SystemExit(returncode)
+
+                      print("Packaged application initialized MainWindow and entered the Qt event loop.")
+                      print("Application log:")
+                      print(read_application_log(log_handle))
+                  finally:
+                      stop_process_tree(proc)
           PY
 
       - name: "🔍 Debug: List files before release"
