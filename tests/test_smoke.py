@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -10,7 +11,7 @@ import pytest
 @pytest.mark.smoke
 class TestSmoke(unittest.TestCase):
     def test_app_startup(self):
-        """パッケージ化されたアプリまたはmain.pyが起動し、一定時間安定して生存することを確認する。"""
+        """Packaged app or main.py must initialize MainWindow and enter the Qt event loop."""
         env = os.environ.copy()
         env["VOSE_STARTUP_SMOKE_TEST"] = "1"
         env["QT_QPA_PLATFORM"] = "offscreen"
@@ -24,47 +25,61 @@ class TestSmoke(unittest.TestCase):
         else:
             app_path = "dist/VO-SE_vocal_Linux"
 
-        cmd = [app_path] if os.path.exists(app_path) else [sys.executable, "main.py"]
-
-        # Do not use PIPE for a GUI process. On Windows, descendants can inherit
-        # pipe handles, leaving communicate()'s reader threads blocked forever
-        # even after the parent process has exited.
-        proc = subprocess.Popen(
-            cmd,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-
-        startup_window = 8.0
-        deadline = time.monotonic() + startup_window
-
-        try:
-            while proc.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.25)
-
-            returncode = proc.poll()
-            if returncode is None:
-                # GUIアプリは通常の終了を待つものではない。
-                # 一定時間クラッシュせずイベントループが生存したことを
-                # 起動成功とみなし、テスト側から終了させる。
-                print(
-                    f"Startup check: process remained alive for {startup_window:.0f}s."
-                )
-                return
-
-            if returncode == 0:
-                print(
-                    "Startup check: application exited normally during the smoke-test window."
-                )
-                return
-
-            self.fail(
-                f"Application exited unexpectedly with code {returncode}."
+        if not os.path.isfile(app_path):
+            self.skipTest(
+                "Packaged startup is validated by the release workflow; "
+                "this pytest job does not contain the packaged executable."
             )
-        finally:
-            _stop_process_tree(proc)
+
+        cmd = [app_path]
+
+        with tempfile.TemporaryDirectory(prefix="vose-pytest-smoke-") as temp_dir:
+            marker_path = os.path.join(temp_dir, "qt-event-loop-ready")
+            log_path = os.path.join(temp_dir, "application.log")
+            env["VOSE_STARTUP_SMOKE_MARKER"] = marker_path
+
+            popen_options = {}
+            if sys.platform == "win32":
+                popen_options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+            else:
+                popen_options["start_new_session"] = True
+
+            with open(log_path, "w", encoding="utf-8", errors="replace") as log_handle:
+                proc = subprocess.Popen(
+                    cmd,
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log_handle,
+                    stderr=subprocess.STDOUT,
+                    **popen_options,
+                )
+
+                deadline = time.monotonic() + 90.0
+                try:
+                    while time.monotonic() < deadline and not os.path.isfile(marker_path):
+                        returncode = proc.poll()
+                        if returncode is not None:
+                            log_handle.flush()
+                            with open(log_path, "r", encoding="utf-8", errors="replace") as reader:
+                                output = reader.read()
+                            self.fail(
+                                f"Application exited before Qt startup marker "
+                                f"(code {returncode}).\\n{output}"
+                            )
+                        time.sleep(0.25)
+
+                    if not os.path.isfile(marker_path):
+                        log_handle.flush()
+                        with open(log_path, "r", encoding="utf-8", errors="replace") as reader:
+                            output = reader.read()
+                        self.fail(
+                            "Application did not initialize the Qt event loop within 90 seconds.\\n"
+                            f"{output[-12000:]}"
+                        )
+                    time.sleep(1.0)
+                    self.assertIn(proc.poll(), (None, 0))
+                finally:
+                    _stop_process_tree(proc)
 
 
 def _stop_process_tree(proc, timeout=5):
