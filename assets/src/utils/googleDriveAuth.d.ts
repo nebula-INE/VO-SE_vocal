@@ -18,4 +18,6 @@ export function requestGoogleDriveAccessToken(
   options?: { prompt?: string }
 ): Promise<GoogleDriveToken>;
 
+export function revokeGoogleDriveAccessToken(accessToken: string): Promise<boolean>;
+
 export function isGoogleDriveClientConfigured(clientId?: string): boolean;
