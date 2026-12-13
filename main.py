@@ -581,7 +581,20 @@ def main():
     QTimer.singleShot(1200, release_startup_frontmost_hint)
 
     if is_smoke_test:
-        print("[SmokeTest] MainWindow / C++ Engine initialization succeeded.")
+        # Signal CI only after Qt has started dispatching events. A marker file
+        # works for windowed PyInstaller builds where stdout/stderr may be None.
+        marker_path = os.environ.get("VOSE_STARTUP_SMOKE_MARKER", "").strip()
+        if marker_path:
+            def write_startup_smoke_marker():
+                marker_dir = os.path.dirname(os.path.abspath(marker_path))
+                os.makedirs(marker_dir, exist_ok=True)
+                with open(marker_path, "w", encoding="utf-8") as marker_file:
+                    marker_file.write("ready\\n")
+
+            QTimer.singleShot(0, write_startup_smoke_marker)
+
+        if sys.stdout is not None:
+            print("[SmokeTest] MainWindow / C++ Engine initialization succeeded.")
         QTimer.singleShot(3000, app.quit)
 
     result = app.exec()
