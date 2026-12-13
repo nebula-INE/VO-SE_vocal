@@ -150,6 +150,8 @@ def test_release_workflow_does_not_require_or_bundle_desktop_client_secret():
     assert "VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
     assert "if not client_id:" in config_step
     assert "application type 'Desktop app'" in config_step
+    assert "not client_id.isascii()" in config_step
+    assert "contains invalid characters" in config_step
     assert "Using the built-in Desktop OAuth client ID" not in config_step
     assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
     assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
