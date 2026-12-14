@@ -540,7 +540,7 @@ def test_desktop_drive_snapshot_save_advances_generation_for_current_base():
     assert saved["appProperties"]["voseGeneration"] == "4"
 
 
-def test_integrated_engine_builder_embeds_desktop_google_oauth_client_id():
+def test_integrated_engine_builder_embeds_desktop_google_oauth_credentials():
     from pathlib import Path
 
     workflow = (
@@ -558,6 +558,7 @@ def test_integrated_engine_builder_embeds_desktop_google_oauth_client_id():
     assert "application type 'Desktop app'" in config_step
     assert "not client_id.isascii()" in config_step
     assert "contains invalid characters" in config_step
-    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
-    assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
+    assert "secrets.VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in config_step
+    assert "if not client_secret:" in config_step
+    assert "DESKTOP_GOOGLE_CLIENT_SECRET" in config_step
 
