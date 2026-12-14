@@ -253,9 +253,6 @@ jobs:
                   "Set the repository Actions secret VOSE_GOOGLE_DESKTOP_CLIENT_SECRET "
                   "to the Client Secret generated for the same Desktop app OAuth client."
               )
-          if not client_secret.isascii():
-              raise SystemExit("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET must contain ASCII characters.")
-
           target = Path("modules/utils/_google_oauth_client_config.py")
           target.write_text(
               "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n"
