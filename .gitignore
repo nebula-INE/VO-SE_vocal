@@ -4,3 +4,4 @@ __pycache__/
 
 # Generated during official Desktop release builds (public OAuth client ID only)
 modules/utils/_google_oauth_client_config.py
+
