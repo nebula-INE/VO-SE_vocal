@@ -511,6 +511,7 @@ def test_desktop_drive_snapshot_save_advances_generation_for_current_base():
     assert saved["id"] == "next-snapshot"
     assert saved["appProperties"]["voseGeneration"] == "4"
 
+
 def test_integrated_engine_builder_embeds_desktop_google_oauth_client_id():
     from pathlib import Path
 
