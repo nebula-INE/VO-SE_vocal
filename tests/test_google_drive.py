@@ -168,6 +168,7 @@ def test_release_workflow_bundles_desktop_client_id_and_secret():
     assert "Using the built-in Desktop OAuth client ID" not in config_step
     assert "secrets.VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in config_step
     assert "if not client_secret:" in config_step
+    assert "client_secret.isascii()" not in config_step
     assert "DESKTOP_GOOGLE_CLIENT_SECRET" in config_step
 
 
@@ -411,10 +412,11 @@ def test_refresh_access_token_includes_desktop_client_secret():
         requests.append(request)
         form = urllib.parse.parse_qs(request.data.decode("ascii"))
         assert form["grant_type"] == ["refresh_token"]
-        assert form["client_secret"] == ["desktop-client-secret"]
+        assert form["client_secret"] == ["desktop-client-secret-日本"]
         return _json_response({"access_token": "refreshed", "expires_in": 3600})
 
     client = _connected_client(fake_urlopen)
+    client.client_secret = "desktop-client-secret-日本"
     tokens = client._refresh_access_token("refresh-token")
     assert tokens["access_token"] == "refreshed"
     assert len(requests) == 1
@@ -560,5 +562,6 @@ def test_integrated_engine_builder_embeds_desktop_google_oauth_credentials():
     assert "contains invalid characters" in config_step
     assert "secrets.VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in config_step
     assert "if not client_secret:" in config_step
+    assert "client_secret.isascii()" not in config_step
     assert "DESKTOP_GOOGLE_CLIENT_SECRET" in config_step
 
