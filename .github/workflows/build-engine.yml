@@ -219,6 +219,7 @@ jobs:
         shell: bash
         env:
           VOSE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID }}
+          VOSE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.VOSE_GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -227,6 +228,7 @@ jobs:
           from pathlib import Path
 
           client_id = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
+          client_secret = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET", "").strip()
           if not client_id:
               raise SystemExit(
                   "Set the repository Actions variable VOSE_GOOGLE_DESKTOP_CLIENT_ID "
@@ -246,12 +248,21 @@ jobs:
                   "do not include accented characters, spaces, or formatting."
               )
 
+          if not client_secret:
+              raise SystemExit(
+                  "Set the repository Actions secret VOSE_GOOGLE_DESKTOP_CLIENT_SECRET "
+                  "to the Client Secret generated for the same Desktop app OAuth client."
+              )
+          if not client_secret.isascii():
+              raise SystemExit("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET must contain ASCII characters.")
+
           target = Path("modules/utils/_google_oauth_client_config.py")
           target.write_text(
-              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n",
+              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n"
+              + "DESKTOP_GOOGLE_CLIENT_SECRET = " + json.dumps(client_secret) + "\n",
               encoding="utf-8",
           )
-          print("Bundled Desktop app OAuth client ID is configured.")
+          print("Bundled Desktop app OAuth credentials are configured (secret value hidden).")
           PY
 
       - name: "📦 [Step 8] Package Integrated Executable (PyInstaller)"
