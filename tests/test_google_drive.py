@@ -510,3 +510,26 @@ def test_desktop_drive_snapshot_save_advances_generation_for_current_base():
     )
     assert saved["id"] == "next-snapshot"
     assert saved["appProperties"]["voseGeneration"] == "4"
+
+
+def test_integrated_engine_builder_embeds_desktop_google_oauth_client_id():
+    from pathlib import Path
+
+    workflow = (
+        Path(__file__).resolve().parents[1]
+        / ".github" / "workflows" / "build-engine.yml"
+    ).read_text(encoding="utf-8")
+    config_step = workflow.split(
+        "- name: Configure Desktop Google Drive OAuth client", 1
+    )[1].split(
+        '- name: "📦 [Step 8] Package Integrated Executable (PyInstaller)"', 1
+    )[0]
+
+    assert "VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
+    assert "if not client_id:" in config_step
+    assert "application type 'Desktop app'" in config_step
+    assert "not client_id.isascii()" in config_step
+    assert "contains invalid characters" in config_step
+    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
+    assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
+
