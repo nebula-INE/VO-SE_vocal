@@ -5,6 +5,7 @@ import {
   isGoogleDriveClientConfigured,
   preloadGoogleIdentityServices,
   requestGoogleDriveAccessToken,
+  revokeGoogleDriveAccessToken,
   DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID,
 } from '../assets/src/utils/googleDriveAuth.js';
 
@@ -244,4 +245,33 @@ test('Web Drive reconnect does not force the Google account chooser', async () =
 
 test('Web Drive account switch explicitly requests the Google account chooser', async () => {
   assert.equal(await requestTokenAndCapturePrompt('select_account'), 'select_account');
+});
+
+
+test('Web Drive logout revokes the current access grant through Google Identity Services', async () => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let revokedToken = '';
+  const google = {
+    accounts: {
+      oauth2: {
+        revoke(token, callback) {
+          revokedToken = token;
+          callback();
+        },
+      },
+    },
+  };
+  globalThis.window = { google };
+  globalThis.document = {};
+  try {
+    assert.equal(await revokeGoogleDriveAccessToken('access-token-to-revoke'), true);
+    assert.equal(revokedToken, 'access-token-to-revoke');
+    assert.equal(await revokeGoogleDriveAccessToken(''), false);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
 });

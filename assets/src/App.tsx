@@ -29,7 +29,7 @@ import {
   saveLocalProjectSnapshot,
 } from './utils/localProjectStore';
 import type { LocalProjectSnapshot } from './utils/localProjectStore';
-import { DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID, loadGoogleDriveClientId, preloadGoogleIdentityServices, requestGoogleDriveAccessToken } from './utils/googleDriveAuth';
+import { DEFAULT_GOOGLE_DRIVE_WEB_CLIENT_ID, loadGoogleDriveClientId, preloadGoogleIdentityServices, requestGoogleDriveAccessToken, revokeGoogleDriveAccessToken } from './utils/googleDriveAuth';
 import { GoogleDriveClient } from './utils/googleDriveClient';
 import type { GoogleDriveProjectFile } from './utils/googleDriveClient';
 import {
@@ -61,6 +61,8 @@ import NoteContextMenu from './components/NoteContextMenu';
 import TracksSheet from './components/TracksSheet';
 import VoicebankSheet from './components/VoicebankSheet';
 import PitchParamsSheet from './components/PitchParamsSheet';
+
+const GOOGLE_DRIVE_AUTO_RECONNECT_KEY = 'vose.googleDrive.autoReconnect.v1';
 
 interface Note {
   id: string;
@@ -2863,11 +2865,42 @@ export default function App() {
     return projects;
   };
 
+  // Remember only the user's opt-in, never OAuth tokens. On the next launch,
+  // Google Identity Services silently reuses an existing Google grant when possible.
+  useEffect(() => {
+    if (!driveClientId || typeof window === 'undefined') return;
+    let active = true;
+    try {
+      if (window.localStorage.getItem(GOOGLE_DRIVE_AUTO_RECONNECT_KEY) !== '1') return;
+    } catch {
+      return;
+    }
+    const restore = async () => {
+      try {
+        const token = await requestGoogleDriveAccessToken(driveClientId);
+        if (!active) return;
+        driveTokenRef.current = { accessToken: token.accessToken, expiresAt: token.expiresAt };
+        const client = new GoogleDriveClient({ accessToken: token.accessToken });
+        driveClientRef.current = client;
+        const projects = await client.listProjects();
+        if (!active) return;
+        setDriveProjects(projects);
+        setDriveConnected(true);
+      } catch (error) {
+        // A blocked popup or expired Google session must not prevent local use.
+        console.info('Google Drive automatic reconnect was not completed:', error);
+      }
+    };
+    void restore();
+    return () => { active = false; };
+  }, [driveClientId]);
+
   const handleDriveConnect = async () => {
     setDriveBusy(true);
     try {
       const client = await getDriveClient(true);
       await refreshDriveProjects(client);
+      try { window.localStorage.setItem(GOOGLE_DRIVE_AUTO_RECONNECT_KEY, '1'); } catch { /* Storage may be disabled; this session still works. */ }
       setToast({ type: 'success', title: 'Google Driveに接続しました', desc: 'VO-SE Projectsフォルダのプロジェクトを読み込めます。ログインなしのローカル編集も引き続き利用できます。' });
     } catch (error: any) {
       setToast({ type: 'error', title: 'Google Drive接続エラー', desc: error?.message || 'Google Driveに接続できませんでした。' });
@@ -2885,6 +2918,7 @@ export default function App() {
       // explicitly before its history can be advanced.
       driveBaseSnapshotIdRef.current = null;
       await refreshDriveProjects(client);
+      try { window.localStorage.setItem(GOOGLE_DRIVE_AUTO_RECONNECT_KEY, '1'); } catch { /* Storage may be disabled; this session still works. */ }
       setToast({
         type: 'success',
         title: 'Googleアカウントを変更しました',
@@ -2902,6 +2936,9 @@ export default function App() {
   };
 
   const handleDriveDisconnect = () => {
+    try { window.localStorage.removeItem(GOOGLE_DRIVE_AUTO_RECONNECT_KEY); } catch { /* Ignore unavailable browser storage. */ }
+    const accessToken = driveTokenRef.current?.accessToken;
+    if (accessToken) void revokeGoogleDriveAccessToken(accessToken);
     driveTokenRef.current = null;
     driveClientRef.current = null;
     driveBaseSnapshotIdRef.current = null;

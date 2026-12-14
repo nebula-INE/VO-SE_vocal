@@ -159,6 +159,23 @@ export async function requestGoogleDriveAccessToken(clientId, { prompt = '' } = 
   });
 }
 
+// Revoke the browser-issued access grant when the user explicitly logs out.
+// No access or refresh token is written to browser storage.
+export async function revokeGoogleDriveAccessToken(accessToken) {
+  if (typeof accessToken !== 'string' || !accessToken.trim()) return false;
+  try {
+    const google = await loadGoogleIdentityServices();
+    if (typeof google.accounts?.oauth2?.revoke !== 'function') return false;
+    await new Promise((resolve) => {
+      google.accounts.oauth2.revoke(accessToken, () => resolve(true));
+    });
+    return true;
+  } catch {
+    // Local logout must still complete when Google is offline or GIS cannot load.
+    return false;
+  }
+}
+
 export function isGoogleDriveClientConfigured(clientId) {
   return typeof clientId === 'string' && clientId.trim().endsWith('.apps.googleusercontent.com');
 }
