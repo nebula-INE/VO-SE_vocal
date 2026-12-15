@@ -301,9 +301,11 @@ class GoogleDriveDesktopClient:
             error_code = str(body.get("error") or "OAUTH_HTTP_ERROR")
             if error_code == "invalid_client":
                 message = (
-                    "GoogleがDesktop OAuthクライアントを認識できませんでした。"
-                    "この版はDesktopアプリ向けの公開クライアント方式（PKCE）を使用します。"
-                    "Google CloudでクライアントIDが有効な「デスクトップアプリ」用か確認してください。"
+                    "GoogleがDesktop OAuth認証情報を拒否しました（invalid_client）。"
+                    "ビルドに含まれたClient IDとClient Secretが、同じ有効な「Desktop app」型OAuthクライアントから"
+                    "発行された組み合わせか確認してください。Web application用ID、削除済みクライアント、"
+                    "異なるクライアントのSecret、古いSecretでも発生します。"
+                    "Google Cloud側の値を修正した場合は、GitHub ActionsのVariablesとSecretsの両方を更新して再ビルドしてください。"
                 )
             elif "client_secret is missing" in str(message).casefold():
                 message = (
