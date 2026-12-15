@@ -121,8 +121,12 @@ def test_post_form_explains_invalid_desktop_client_id():
     with pytest.raises(GoogleDriveError) as error:
         client._post_form(OAUTH_TOKEN_URL, {"client_id": client.client_id})
     assert error.value.code == "invalid_client"
-    assert "デスクトップアプリ" in str(error.value)
-    assert "PKCE" in str(error.value)
+    assert "invalid_client" in str(error.value)
+    assert "Client ID" in str(error.value)
+    assert "Client Secret" in str(error.value)
+    assert "同じ" in str(error.value)
+    assert "Web application" in str(error.value)
+    assert "削除済み" in str(error.value)
 
 
 def test_post_form_explains_when_google_requires_desktop_client_secret():
