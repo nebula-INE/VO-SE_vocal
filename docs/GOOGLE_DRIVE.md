@@ -30,6 +30,7 @@ Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同�
 4. 公式リリースビルドは両方を必須とします。未設定ならビルドを失敗させ、認証できないアプリを公開しないようにします。
 5. Desktop は PKCE（S256）を維持し、認可コード交換・リフレッシュの両方に Desktop app の `client_secret` を送信します。Google は Desktop クライアントを公開クライアントとして扱うため、この値を配布バイナリから秘密にすることはできません。GitHub Actions Secret は値をソースやログに出さずにビルドへ渡すためのもので、配布後のバイナリから隠すものではありません。
 6. 開発者がローカルでビルドする場合は、環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` と `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` に同じ Desktop app クライアントの値を設定してください。Web 用クライアントの Secret は使いません。利用者が ID や Secret を入力する画面はありません。
+7. 認証時に `invalid_client` が返る場合は、Client ID と Client Secret が同一の有効な Desktop app クライアントから取得されているか再確認します。ID だけでなく、別クライアントの Secret・古い Secret・削除済みクライアントでも発生します。修正後は Actions Variables の `VOSE_GOOGLE_DESKTOP_CLIENT_ID` と Actions Secrets の `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` を両方更新し、公式 Desktop ビルドを作り直してください。
 
 この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。`client_secret is missing` は Client ID の種類だけでなく、トークン要求に Desktop app の Client Secret が含まれていない場合にも発生します。
 
