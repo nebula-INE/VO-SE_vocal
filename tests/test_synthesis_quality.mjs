@@ -980,3 +980,26 @@ test('applyAutoTuneToNotes preserves explicit UST PBS/PBW notes and tunes only u
   assert.ok(tuned[2].pbw.length > 0);
 });
 
+test('pitch-aware formant tracking stays subtle and works with neutral Gender', () => {
+  const coreSrc = fs.readFileSync('assets/src/vose_core.cpp', 'utf8');
+  const start = coreSrc.indexOf('void apply_gender_shift');
+  const end = coreSrc.indexOf('void apply_tension_breath', start);
+  assert.ok(start >= 0 && end > start, 'expected apply_gender_shift implementation');
+  const fn = coreSrc.slice(start, end);
+
+  // The default Gender value must not bypass the independent pitch-follow term.
+  assert.doesNotMatch(fn, /if \(std::abs\(gender - 0\.5\)[\s\S]*?return;/);
+  assert.match(fn, /std::isfinite\(f0_ratio\)/);
+  assert.match(fn, /clamp\(f0_ratio, 0\.5, 2\.0\)/);
+  assert.match(fn, /constexpr double kPitchFormantFollow = 0\.10;/);
+  assert.match(fn, /std::exp2\(pitch_octaves \* kPitchFormantFollow\)/);
+  assert.match(fn, /const double shift_ratio = gender_shift_ratio \* pitch_shift_ratio/);
+
+  const pitchScale = (ratio) =>
+    Math.pow(2, Math.max(-1, Math.min(1, Math.log2(ratio))) * 0.10);
+  assert.equal(pitchScale(1.0), 1.0);
+  assert.ok(pitchScale(2.0) > 1.0 && pitchScale(2.0) < 1.08);
+  assert.ok(pitchScale(0.5) < 1.0 && pitchScale(0.5) > 0.92);
+  assert.equal(pitchScale(4.0), pitchScale(2.0));
+  assert.equal(pitchScale(0.25), pitchScale(0.5));
+});
