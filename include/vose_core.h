@@ -15,6 +15,7 @@ struct VoseCacheHeader {
     uint32_t magic;     // 'VOSE' (0x45534F56) かどうかを確認するマジックナンバー
     int length;         // フレーム数
     int spec_bins;      // 周波数ビン数
+    uint32_t version;   // 2: continuous F0 + measured F0 + time + spectral data
 };
 
 // --- GUI（Python）とやり取りするための構造体 ---
