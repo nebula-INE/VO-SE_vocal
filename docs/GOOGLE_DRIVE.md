@@ -27,12 +27,12 @@ Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同�
 1. Google Cloud Console の「API とサービス」→「認証情報」→「認証情報を作成」→「OAuth クライアント ID」を開き、アプリケーションの種類を **Desktop app** にして作成します。**Web application** のクライアントIDは使用できません。
 2. 作成したクライアントIDを GitHub リポジトリの Settings → Secrets and variables → Actions → **Variables** に、名前 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` で登録します。
 3. Desktop OAuthでは Client Secret を使用しないため、GitHub Actions の Secret 登録は不要です。既存の `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` はビルド・実行時に参照されません。
-4. 公式リリースビルドは Client ID のみを検証し、`modules/utils/_google_oauth_client_config.py` に Client ID だけを生成します。
+4. 公式リリースビルドはGoogleのトークンエンドポイントへダミーの認可コードを送る事前検査を行います。Desktop公開クライアントなら想定どおり `invalid_grant` になり、Webクライアント等で `client_secret is missing` が返る場合はパッケージ作成を停止します。実ユーザーの認可コード・アクセストークン・リフレッシュトークンは要求・保存しません。検査に通過したClient IDだけを `modules/utils/_google_oauth_client_config.py` に生成します。
 5. Desktop は PKCE（S256）と loopback state 検証を使用します。認可コード交換・リフレッシュの両方で `client_secret` を送信しません。Google公式仕様でもDesktopアプリのトークン交換における `client_secret` は省略可能です。
 6. 開発者がローカルでビルドする場合も、環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` だけを設定してください。利用者が ID や Secret を入力する画面はありません。
 7. 認証時に `invalid_client` が返る場合は、Actions Variablesの `VOSE_GOOGLE_DESKTOP_CLIENT_ID` が有効な **Desktop app** クライアントIDと完全一致しているか確認します。Web application用ID、削除済みクライアント、入力ミスのあるIDでは認証できません。修正後はVariablesを更新し、公式Desktopビルドを作り直してください。
 
-この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。Desktop OAuthでClient Secret不足のエラーが返る場合は、Web application用ではなく有効なDesktop app型Client IDが使われているか確認してください。
+この設定は配布・運営側で一度行えばよく、一般利用者ごとに Google Cloud 設定をさせる必要はありません。Desktop OAuthでClient Secret不足のエラーが返る場合は、GitHub Actions Variablesの `VOSE_GOOGLE_DESKTOP_CLIENT_ID` をWeb application用ではなく有効なDesktop app型Client IDへ置き換えてください。認証コード交換でClient Secretを追加する修正は行わないでください。
 
 ## ファイルと権限
 
