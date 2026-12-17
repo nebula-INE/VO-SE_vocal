@@ -82,3 +82,14 @@ def test_malformed_client_id_is_rejected_without_network_call():
             "not-an-oauth-client-id",
             urlopen=unexpected_urlopen,
         )
+
+
+def test_vo_se_web_client_id_is_never_accepted_for_desktop():
+    def unexpected_urlopen(_request, timeout=0):
+        raise AssertionError("The known Web client ID must be rejected before network access.")
+
+    with pytest.raises(RuntimeError, match="Web OAuth client ID"):
+        validate_desktop_oauth_client(
+            "332445698015-d71il2mvd2titj98n0vhrtcnhcbe7p36.apps.googleusercontent.com",
+            urlopen=unexpected_urlopen,
+        )
