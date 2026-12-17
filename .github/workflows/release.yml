@@ -30,7 +30,7 @@ env:
 # Cancel an obsolete matrix so a stalled old runner cannot block the latest commit.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # =============================================================================
