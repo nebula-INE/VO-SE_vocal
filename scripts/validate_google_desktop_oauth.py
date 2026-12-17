@@ -16,6 +16,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
+# VO-SE web OAuth client ID from public_app_config.js; never reuse it for Desktop.
+_KNOWN_WEB_CLIENT_IDS = frozenset({
+    "332445698015-d71il2mvd2titj98n0vhrtcnhcbe7p36.apps.googleusercontent.com",
+})
 _CONFIG_RELATIVE_PATH = Path("modules/utils/_google_oauth_client_config.py")
 _INVALID_CODE = "VOSE_DESKTOP_OAUTH_CLIENT_TYPE_PREFLIGHT_INVALID_CODE"
 _CODE_VERIFIER = "C" * 64
@@ -32,6 +36,13 @@ def validate_desktop_oauth_client(
         raise RuntimeError(
             "Set the Actions variable VOSE_GOOGLE_DESKTOP_CLIENT_ID to a Google "
             "OAuth client ID whose application type is Desktop app."
+        )
+    if client_id in _KNOWN_WEB_CLIENT_IDS:
+        raise RuntimeError(
+            "VO-SE's Web OAuth client ID cannot be used for Desktop. Desktop and "
+            "Web must use separate OAuth clients. Create a new Google OAuth client "
+            "with application type 'Desktop app' and replace the GitHub Actions "
+            "variable VOSE_GOOGLE_DESKTOP_CLIENT_ID."
         )
     if (
         not client_id.endswith(".apps.googleusercontent.com")
