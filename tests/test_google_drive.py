@@ -138,7 +138,7 @@ def test_post_form_explains_desktop_client_secret_is_not_required():
     assert "省略可能" in str(error.value)
 
 
-def test_release_workflow_bundles_only_desktop_client_id():
+def test_release_workflow_validates_desktop_oauth_client_before_packaging():
     from pathlib import Path
 
     workflow = (
@@ -146,18 +146,13 @@ def test_release_workflow_bundles_only_desktop_client_id():
         / ".github" / "workflows" / "release.yml"
     ).read_text(encoding="utf-8")
     config_step = workflow.split(
-        "- name: Configure Desktop Google Drive OAuth client", 1
+        "- name: Verify and configure Desktop Google Drive OAuth client", 1
     )[1].split(
         "- name: Package with PyInstaller", 1
     )[0]
 
-    assert "VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
-    assert "if not client_id:" in config_step
-    assert "application type 'Desktop app'" in config_step
-    assert "not client_id.isascii()" in config_step
-    assert "contains invalid characters" in config_step
-    assert "Using the built-in Desktop OAuth client ID" not in config_step
-    assert "DESKTOP_GOOGLE_CLIENT_ID" in config_step
+    assert "vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
+    assert "python scripts/validate_google_desktop_oauth.py" in config_step
     assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
     assert "client_secret" not in config_step
     assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
@@ -518,7 +513,7 @@ def test_desktop_drive_snapshot_save_advances_generation_for_current_base():
     assert saved["appProperties"]["voseGeneration"] == "4"
 
 
-def test_integrated_engine_builder_embeds_only_desktop_google_oauth_client_id():
+def test_integrated_engine_builder_validates_desktop_oauth_client_before_packaging():
     from pathlib import Path
 
     workflow = (
@@ -526,17 +521,13 @@ def test_integrated_engine_builder_embeds_only_desktop_google_oauth_client_id():
         / ".github" / "workflows" / "build-engine.yml"
     ).read_text(encoding="utf-8")
     config_step = workflow.split(
-        "- name: Configure Desktop Google Drive OAuth client", 1
+        "- name: Verify and configure Desktop Google Drive OAuth client", 1
     )[1].split(
         '- name: "📦 [Step 8] Package Integrated Executable (PyInstaller)"', 1
     )[0]
 
-    assert "VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
-    assert "if not client_id:" in config_step
-    assert "application type 'Desktop app'" in config_step
-    assert "not client_id.isascii()" in config_step
-    assert "contains invalid characters" in config_step
-    assert "DESKTOP_GOOGLE_CLIENT_ID" in config_step
+    assert "vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
+    assert "python scripts/validate_google_desktop_oauth.py" in config_step
     assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
     assert "client_secret" not in config_step
     assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
