@@ -65,6 +65,8 @@ def validate_desktop_oauth_client(
             payload = json.loads(exc.read().decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError, OSError):
             payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
         error = str(payload.get("error") or "")
         description = str(payload.get("error_description") or "")
         detail = f"{error} {description}".casefold()
