@@ -3,7 +3,6 @@ from __future__ import annotations
 import io
 import json
 import urllib.parse
-import urllib.request
 from email.message import Message
 from urllib.error import HTTPError
 
