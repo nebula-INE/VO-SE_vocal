@@ -197,6 +197,7 @@ def test_access_token_refresh_uses_session_refresh_token_without_os_keyring():
 
     now = 1_800_000_000.0
     client = _connected_client(fake_urlopen, clock=lambda: now)
+    client.client_secret = "desktop-client-secret-日本"
     client._tokens = {
         "access_token": "expired",
         "refresh_token": "session-refresh",
