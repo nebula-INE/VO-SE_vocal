@@ -192,11 +192,12 @@ def test_access_token_refresh_uses_session_refresh_token_without_os_keyring():
                 OAUTH_TOKEN_URL, 400, "Bad Request", Message(),
                 io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
             )
-        assert body["client_secret"] == ["desktop-client-secret"]
+        assert body["client_secret"] == ["desktop-client-secret-日本"]
         return _json_response({"access_token": "refreshed", "expires_in": 3600})
 
     now = 1_800_000_000.0
     client = _connected_client(fake_urlopen, clock=lambda: now)
+    client.client_secret = "desktop-client-secret-日本"
     client._tokens = {
         "access_token": "expired",
         "refresh_token": "session-refresh",
@@ -365,7 +366,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
                 OAUTH_TOKEN_URL, 400, "Bad Request", Message(),
                 io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
             )
-        assert form["client_secret"] == ["desktop-client-secret"]
+        assert form["client_secret"] == ["desktop-client-secret-日本"]
         return _json_response({
             "access_token": "access-token",
             "refresh_token": "refresh-token",
@@ -376,7 +377,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
     store = _MemoryCredentialStore()
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
-        client_secret="desktop-client-secret",
+        client_secret="desktop-client-secret-日本",
         credential_store=store,
         urlopen=fake_urlopen,
         browser_open=fake_browser_open,
@@ -401,10 +402,11 @@ def test_refresh_access_token_retries_with_optional_desktop_client_secret_when_r
                 OAUTH_TOKEN_URL, 400, "Bad Request", Message(),
                 io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
             )
-        assert form["client_secret"] == ["desktop-client-secret"]
+        assert form["client_secret"] == ["desktop-client-secret-日本"]
         return _json_response({"access_token": "refreshed", "expires_in": 3600})
 
     client = _connected_client(fake_urlopen)
+    client.client_secret = "desktop-client-secret-日本"
     tokens = client._refresh_access_token("refresh-token")
     assert tokens["access_token"] == "refreshed"
     assert len(requests) == 2
