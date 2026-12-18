@@ -38,6 +38,8 @@ def _post_probe(
         "grant_type": "authorization_code",
     }
     if client_secret:
+        # urlencode percent-encodes UTF-8 to ASCII-safe form data; OAuth secrets
+        # must be treated as opaque strings and may contain non-ASCII characters.
         form["client_secret"] = client_secret
     request = urllib.request.Request(
         TOKEN_ENDPOINT,
@@ -96,13 +98,10 @@ def validate_desktop_oauth_client(
             "VOSE_GOOGLE_DESKTOP_CLIENT_ID is not a valid Google OAuth Client ID. "
             "Copy the ID directly from Google Cloud Console."
         )
-    if client_secret and (
-        not client_secret.isascii()
-        or any(character.isspace() for character in client_secret)
-    ):
+    if any(character.isspace() for character in client_secret):
         raise RuntimeError(
-            "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET must be copied exactly from the "
-            "same Desktop app OAuth client; spaces and non-ASCII characters are invalid."
+            "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET contains whitespace. UTF-8 characters "
+            "are supported; copy the secret without leading, trailing, or embedded spaces."
         )
 
     error, description = _post_probe(client_id, "", urlopen=urlopen)
