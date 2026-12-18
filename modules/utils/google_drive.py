@@ -27,6 +27,13 @@ try:
 except (ImportError, AttributeError):
     _BUNDLED_DESKTOP_GOOGLE_CLIENT_ID = ""
 
+try:
+    from modules.utils._google_oauth_client_config import (
+        DESKTOP_GOOGLE_CLIENT_SECRET as _BUNDLED_DESKTOP_GOOGLE_CLIENT_SECRET,
+    )
+except (ImportError, AttributeError):
+    _BUNDLED_DESKTOP_GOOGLE_CLIENT_SECRET = ""
+
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
 OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -48,6 +55,14 @@ def get_default_desktop_client_id() -> str:
         or os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
     )
     return candidate if candidate.endswith(".apps.googleusercontent.com") else ""
+
+
+def get_default_desktop_client_secret() -> str:
+    """Return the optional Desktop public-client secret for Google's compatibility path."""
+    return (
+        str(_BUNDLED_DESKTOP_GOOGLE_CLIENT_SECRET or "").strip()
+        or os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET", "").strip()
+    )
 
 
 class GoogleDriveError(RuntimeError):
@@ -222,6 +237,7 @@ class GoogleDriveDesktopClient:
         self,
         client_id: Optional[str] = None,
         *,
+        client_secret: Optional[str] = None,
         credential_store: Optional[_CredentialStoreProtocol] = None,
         urlopen: Callable[..., Any] = urllib.request.urlopen,
         browser_open: Callable[[str], bool] = webbrowser.open,
@@ -232,6 +248,11 @@ class GoogleDriveDesktopClient:
             str(client_id).strip()
             if client_id is not None
             else get_default_desktop_client_id()
+        )
+        self.client_secret = (
+            str(client_secret).strip()
+            if client_secret is not None
+            else get_default_desktop_client_secret()
         )
         self.credential_store = credential_store or GoogleDriveCredentialStore()
         self._urlopen = urlopen
@@ -274,16 +295,16 @@ class GoogleDriveDesktopClient:
                     "Google Cloudで有効な「Desktop app」型OAuthクライアントが存在し、"
                     "Actions VariablesのVOSE_GOOGLE_DESKTOP_CLIENT_IDと完全一致しているか確認してください。"
                     "Web application用ID、削除済みクライアント、入力ミスのあるIDでは認証できません。"
-                    "Desktopアプリは公開クライアントのため、VO-SEはClient Secretを送信しません。"
-                    "Client IDを修正した場合はActions Variablesを更新して再ビルドしてください。"
+                    "Client IDとDesktop app用Client Secretは、同じOAuthクライアントから取得した組み合わせを使用してください。"
+                    "Client IDを修正した場合はActions VariablesとSecretsを更新して再ビルドしてください。"
                 )
             elif "client_secret is missing" in str(message).casefold():
                 message = (
-                    "GoogleがDesktop app用ではないOAuthクライアントとして扱っている可能性があります。"
-                    "有効な「Desktop app」型Client IDを使用してください。"
-                    "Google公式のDesktop OAuth仕様ではclient_secretは省略可能です。"
+                    "GoogleのトークンエンドポイントがClient Secretを要求しました。"
+                    "Google公式仕様ではDesktop appのClient Secretは任意ですが、"
+                    "この環境では互換性のため同じDesktop appから取得したSecretで再試行します。"
                 )
-                error_code = "OAUTH_DESKTOP_CLIENT_TYPE_MISMATCH"
+                error_code = "OAUTH_CLIENT_SECRET_REQUIRED"
             raise GoogleDriveError(
                 f"Google認証サーバーが要求を拒否しました: {message}",
                 code=error_code,
@@ -302,6 +323,17 @@ class GoogleDriveDesktopClient:
                 code=str(payload["error"]),
             )
         return payload
+
+    def _post_token_form_with_secret_fallback(self, form: dict[str, str]) -> dict[str, Any]:
+        """Try the documented public-client request first, then the optional Desktop secret."""
+        try:
+            return self._post_form(OAUTH_TOKEN_URL, form)
+        except GoogleDriveError as exc:
+            if exc.code != "OAUTH_CLIENT_SECRET_REQUIRED" or not self.client_secret:
+                raise
+            compatible_form = dict(form)
+            compatible_form["client_secret"] = self.client_secret
+            return self._post_form(OAUTH_TOKEN_URL, compatible_form)
 
     def _authorize_interactively(self, prompt: Optional[str] = None) -> dict[str, Any]:
         client_id = self._require_client_id()
@@ -362,7 +394,7 @@ class GoogleDriveDesktopClient:
         if not code:
             raise GoogleDriveError("Google認証コードを取得できませんでした。", code="OAUTH_CODE_MISSING")
 
-        token_data = self._post_form(OAUTH_TOKEN_URL, {
+        token_data = self._post_token_form_with_secret_fallback({
             "client_id": client_id,
             "code": code,
             "code_verifier": code_verifier,
@@ -389,7 +421,7 @@ class GoogleDriveDesktopClient:
         return tokens
 
     def _refresh_access_token(self, refresh_token: str) -> dict[str, Any]:
-        token_data = self._post_form(OAUTH_TOKEN_URL, {
+        token_data = self._post_token_form_with_secret_fallback({
             "client_id": self._require_client_id(),
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",

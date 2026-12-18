@@ -45,18 +45,45 @@ def test_desktop_public_client_passes_preflight_without_client_secret():
     assert len(captured) == 1
 
 
-def test_web_client_is_rejected_before_packaging():
+def test_missing_desktop_secret_uses_clear_compatibility_error():
     def fake_urlopen(_request, timeout=0):
         raise _http_error({
             "error": "invalid_request",
             "error_description": "client_secret is missing",
         })
 
-    with pytest.raises(RuntimeError, match="application type 'Desktop app'"):
+    with pytest.raises(RuntimeError, match="VOSE_GOOGLE_DESKTOP_CLIENT_SECRET"):
         validate_desktop_oauth_client(
-            "web-client.apps.googleusercontent.com",
+            "desktop-client.apps.googleusercontent.com",
             urlopen=fake_urlopen,
         )
+
+
+def test_desktop_secret_fallback_is_used_only_when_google_requires_it():
+    captured = []
+
+    def fake_urlopen(request, timeout=0):
+        form = urllib.parse.parse_qs(request.data.decode("ascii"))
+        captured.append(form)
+        if "client_secret" not in form:
+            raise _http_error({
+                "error": "invalid_request",
+                "error_description": "client_secret is missing",
+            })
+        assert form["client_secret"] == ["desktop-client-secret"]
+        raise _http_error({
+            "error": "invalid_grant",
+            "error_description": "Bad Request",
+        })
+
+    assert validate_desktop_oauth_client(
+        "desktop-client.apps.googleusercontent.com",
+        client_secret="desktop-client-secret",
+        urlopen=fake_urlopen,
+    ) is True
+    assert len(captured) == 2
+    assert "client_secret" not in captured[0]
+    assert captured[1]["client_secret"] == ["desktop-client-secret"]
 
 
 def test_unknown_or_deleted_client_is_rejected():
