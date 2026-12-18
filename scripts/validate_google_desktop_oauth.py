@@ -153,7 +153,7 @@ def main() -> int:
     target = Path(__file__).resolve().parents[1] / _CONFIG_RELATIVE_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     config = "DESKTOP_GOOGLE_CLIENT_ID = " + repr(client_id) + "\n"
-    if client_secret:
+    if used_secret and client_secret:
         config += "DESKTOP_GOOGLE_CLIENT_SECRET = " + repr(client_secret) + "\n"
     target.write_text(config, encoding="utf-8")
     if used_secret:
