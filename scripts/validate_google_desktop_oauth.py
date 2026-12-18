@@ -98,11 +98,8 @@ def validate_desktop_oauth_client(
             "VOSE_GOOGLE_DESKTOP_CLIENT_ID is not a valid Google OAuth Client ID. "
             "Copy the ID directly from Google Cloud Console."
         )
-    if any(character.isspace() for character in client_secret):
-        raise RuntimeError(
-            "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET contains whitespace. UTF-8 characters "
-            "are supported; copy the secret without leading, trailing, or embedded spaces."
-        )
+    # Client secrets are opaque values. Do not impose an ASCII or whitespace
+    # character policy; urlencode below safely encodes the UTF-8 form value.
 
     error, description = _post_probe(client_id, "", urlopen=urlopen)
     if error == "invalid_grant":
