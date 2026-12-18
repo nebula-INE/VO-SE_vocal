@@ -377,7 +377,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
     store = _MemoryCredentialStore()
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
-        client_secret="desktop-client-secret",
+        client_secret="desktop-client-secret-日本",
         credential_store=store,
         urlopen=fake_urlopen,
         browser_open=fake_browser_open,
