@@ -59,6 +59,7 @@ def _json_response(payload: Any):
 def _connected_client(urlopen: Any, *, clock: Any = lambda: 1_800_000_000.0, store: Optional[_MemoryCredentialStore] = None) -> GoogleDriveDesktopClient:
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
+        client_secret="desktop-client-secret",
         credential_store=store or _MemoryCredentialStore(),
         urlopen=urlopen,
         browser_open=lambda _url: True,
@@ -114,7 +115,7 @@ def test_post_form_explains_invalid_desktop_client_id():
     assert "Desktop app" in str(error.value)
     assert "Web application" in str(error.value)
     assert "削除済み" in str(error.value)
-    assert "Client Secretを送信しません" in str(error.value)
+    assert "同じOAuthクライアント" in str(error.value)
 
 
 def test_post_form_explains_desktop_client_secret_is_not_required():
@@ -133,9 +134,9 @@ def test_post_form_explains_desktop_client_secret_is_not_required():
     )
     with pytest.raises(GoogleDriveError) as error:
         client._post_form(OAUTH_TOKEN_URL, {"client_id": client.client_id})
-    assert error.value.code == "OAUTH_DESKTOP_CLIENT_TYPE_MISMATCH"
-    assert "client_secret" in str(error.value)
-    assert "省略可能" in str(error.value)
+    assert error.value.code == "OAUTH_CLIENT_SECRET_REQUIRED"
+    assert "Desktop app" in str(error.value)
+    assert "任意" in str(error.value)
 
 
 def test_release_workflow_validates_desktop_oauth_client_before_packaging():
@@ -153,9 +154,8 @@ def test_release_workflow_validates_desktop_oauth_client_before_packaging():
 
     assert "vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
     assert "python scripts/validate_google_desktop_oauth.py" in config_step
-    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
-    assert "client_secret" not in config_step
-    assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
+    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in config_step
+    assert "secrets.VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in config_step
 
 
 def test_desktop_client_requests_only_drive_file_scope_and_requires_client_id():
@@ -187,6 +187,12 @@ def test_access_token_refresh_uses_session_refresh_token_without_os_keyring():
         body = urllib.parse.parse_qs(request.data.decode("ascii"))
         assert body["grant_type"] == ["refresh_token"]
         assert body["refresh_token"] == ["session-refresh"]
+        if "client_secret" not in body:
+            raise urllib.error.HTTPError(
+                OAUTH_TOKEN_URL, 400, "Bad Request", Message(),
+                io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
+            )
+        assert body["client_secret"] == ["desktop-client-secret"]
         return _json_response({"access_token": "refreshed", "expires_in": 3600})
 
     now = 1_800_000_000.0
@@ -351,10 +357,15 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
         assert request.full_url == OAUTH_TOKEN_URL
         form = urllib.parse.parse_qs(request.data.decode("ascii"))
         assert form["grant_type"] == ["authorization_code"]
-        assert "client_secret" not in form
         assert form["code"] == ["authorization-code"]
         assert form["redirect_uri"] == ["http://127.0.0.1:43127"]
         assert len(form["code_verifier"][0]) >= 43
+        if "client_secret" not in form:
+            raise urllib.error.HTTPError(
+                OAUTH_TOKEN_URL, 400, "Bad Request", Message(),
+                io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
+            )
+        assert form["client_secret"] == ["desktop-client-secret"]
         return _json_response({
             "access_token": "access-token",
             "refresh_token": "refresh-token",
@@ -365,6 +376,7 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
     store = _MemoryCredentialStore()
     client = GoogleDriveDesktopClient(
         "desktop-client.apps.googleusercontent.com",
+        client_secret="desktop-client-secret",
         credential_store=store,
         urlopen=fake_urlopen,
         browser_open=fake_browser_open,
@@ -372,25 +384,30 @@ def test_desktop_oauth_uses_loopback_and_pkce_s256(monkeypatch, prompt, expected
     )
     assert client.connect(prompt=prompt) is True
     assert len(browser_urls) == 1
-    assert len(token_requests) == 1
+    assert len(token_requests) == 2
     assert store.saved is not None
     assert store.saved["refresh_token"] == "refresh-token"
 
 
-def test_refresh_access_token_omits_desktop_client_secret():
+def test_refresh_access_token_retries_with_optional_desktop_client_secret_when_required():
     requests = []
 
     def fake_urlopen(request, timeout=0):
         requests.append(request)
         form = urllib.parse.parse_qs(request.data.decode("ascii"))
         assert form["grant_type"] == ["refresh_token"]
-        assert "client_secret" not in form
+        if "client_secret" not in form:
+            raise urllib.error.HTTPError(
+                OAUTH_TOKEN_URL, 400, "Bad Request", Message(),
+                io.BytesIO(b'{"error":"invalid_request","error_description":"client_secret is missing"}'),
+            )
+        assert form["client_secret"] == ["desktop-client-secret"]
         return _json_response({"access_token": "refreshed", "expires_in": 3600})
 
     client = _connected_client(fake_urlopen)
     tokens = client._refresh_access_token("refresh-token")
     assert tokens["access_token"] == "refreshed"
-    assert len(requests) == 1
+    assert len(requests) == 2
 
 
 def test_disconnect_revokes_refresh_token_before_clearing_local_state():
