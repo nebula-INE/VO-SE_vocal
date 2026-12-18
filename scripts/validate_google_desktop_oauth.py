@@ -1,9 +1,9 @@
-"""Fail the build when the configured OAuth client is not a Google Desktop app client.
+"""Validate and bundle the optional Google Desktop OAuth client secret.
 
-The token endpoint is probed with a deliberately invalid authorization code. A valid
-Desktop public client reaches the grant validation stage (invalid_grant) without a
-client_secret. A Web client instead reports that client_secret is missing.
-No user authorization code, access token, or refresh token is requested or stored.
+Google documents client_secret as optional for Desktop public clients. VO-SE first
+probes the endpoint without it. Some current token-endpoint responses nevertheless
+return "client_secret is missing"; when that happens, retry with the optional secret
+generated for the same Desktop app client. PKCE remains mandatory in both paths.
 """
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
-# VO-SE web OAuth client ID from public_app_config.js; never reuse it for Desktop.
 _KNOWN_WEB_CLIENT_IDS = frozenset({
     "332445698015-d71il2mvd2titj98n0vhrtcnhcbe7p36.apps.googleusercontent.com",
 })
@@ -25,24 +24,68 @@ _INVALID_CODE = "VOSE_DESKTOP_OAUTH_CLIENT_TYPE_PREFLIGHT_INVALID_CODE"
 _CODE_VERIFIER = "C" * 64
 
 
+def _post_probe(
+    client_id: str,
+    client_secret: str,
+    *,
+    urlopen: Callable[..., Any],
+) -> tuple[str, str]:
+    form = {
+        "client_id": client_id,
+        "code": _INVALID_CODE,
+        "code_verifier": _CODE_VERIFIER,
+        "redirect_uri": "http://127.0.0.1:8765",
+        "grant_type": "authorization_code",
+    }
+    if client_secret:
+        form["client_secret"] = client_secret
+    request = urllib.request.Request(
+        TOKEN_ENDPOINT,
+        data=urllib.parse.urlencode(form).encode("ascii"),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=20) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if isinstance(payload, dict):
+            return str(payload.get("error") or ""), str(payload.get("error_description") or "")
+        return "invalid_response", "Google returned a non-object token response."
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.loads(exc.read().decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        return str(payload.get("error") or ""), str(
+            payload.get("error_description") or payload.get("error") or f"HTTP {exc.code}"
+        )
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            "Could not reach Google's OAuth token endpoint to verify the Desktop "
+            f"client configuration: {exc}. The release is stopped."
+        ) from exc
+
+
 def validate_desktop_oauth_client(
     client_id: str,
     *,
+    client_secret: str = "",
     urlopen: Callable[..., Any] = urllib.request.urlopen,
-) -> None:
-    """Verify that Google treats client_id as a Desktop public OAuth client."""
+) -> bool:
+    """Return True when the optional Desktop secret was needed by Google's endpoint."""
     client_id = str(client_id or "").strip()
+    client_secret = str(client_secret or "").strip()
     if not client_id:
         raise RuntimeError(
             "Set the Actions variable VOSE_GOOGLE_DESKTOP_CLIENT_ID to a Google "
-            "OAuth client ID whose application type is Desktop app."
+            "OAuth client ID created with application type 'Desktop app'."
         )
     if client_id in _KNOWN_WEB_CLIENT_IDS:
         raise RuntimeError(
             "VO-SE's Web OAuth client ID cannot be used for Desktop. Desktop and "
-            "Web must use separate OAuth clients. Create a new Google OAuth client "
-            "with application type 'Desktop app' and replace the GitHub Actions "
-            "variable VOSE_GOOGLE_DESKTOP_CLIENT_ID."
+            "Web must use separate OAuth clients."
         )
     if (
         not client_id.endswith(".apps.googleusercontent.com")
@@ -53,86 +96,71 @@ def validate_desktop_oauth_client(
             "VOSE_GOOGLE_DESKTOP_CLIENT_ID is not a valid Google OAuth Client ID. "
             "Copy the ID directly from Google Cloud Console."
         )
+    if client_secret and (
+        not client_secret.isascii()
+        or any(character.isspace() for character in client_secret)
+    ):
+        raise RuntimeError(
+            "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET must be copied exactly from the "
+            "same Desktop app OAuth client; spaces and non-ASCII characters are invalid."
+        )
 
-    form = {
-        "client_id": client_id,
-        "code": _INVALID_CODE,
-        "code_verifier": _CODE_VERIFIER,
-        "redirect_uri": "http://127.0.0.1:8765",
-        "grant_type": "authorization_code",
-    }
-    request = urllib.request.Request(
-        TOKEN_ENDPOINT,
-        data=urllib.parse.urlencode(form).encode("ascii"),
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
-
-    try:
-        with urlopen(request, timeout=20) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        try:
-            payload = json.loads(exc.read().decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
-            payload = {}
-        if not isinstance(payload, dict):
-            payload = {}
-        error = str(payload.get("error") or "")
-        description = str(payload.get("error_description") or "")
-        detail = f"{error} {description}".casefold()
-
+    error, description = _post_probe(client_id, "", urlopen=urlopen)
+    if error == "invalid_grant":
+        return False
+    detail = f"{error} {description}".casefold()
+    if "client_secret" in detail and ("missing" in detail or "required" in detail):
+        if not client_secret:
+            raise RuntimeError(
+                "Google's token endpoint requested client_secret even though the "
+                "Desktop OAuth specification marks it optional. Add the Client Secret "
+                "generated for this same Desktop app client as the GitHub Actions secret "
+                "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET. Do not use a Web application's secret."
+            )
+        # Compatibility fallback: send the public Desktop app credential only after
+        # Google explicitly rejects the documented client-secret-free request.
+        error, description = _post_probe(client_id, client_secret, urlopen=urlopen)
         if error == "invalid_grant":
-            # This is the expected result for the intentionally bogus code.
-            # It proves the server accepted the public-client request shape.
-            return
+            return True
+        detail = f"{error} {description}".casefold()
         if "client_secret" in detail and ("missing" in detail or "required" in detail):
             raise RuntimeError(
-                "Google reports that client_secret is missing. The configured "
-                "VOSE_GOOGLE_DESKTOP_CLIENT_ID is being treated as a confidential "
-                "OAuth client (commonly a Web application client), not a Desktop app. "
-                "Create a new OAuth client with application type 'Desktop app', "
-                "replace the GitHub Actions variable VOSE_GOOGLE_DESKTOP_CLIENT_ID, "
-                "and rebuild. Do not add a Web client secret to the Desktop app."
-            ) from exc
-        if error == "invalid_client":
-            raise RuntimeError(
-                "Google rejected VOSE_GOOGLE_DESKTOP_CLIENT_ID (invalid_client). "
-                "Check that the ID exists, is enabled, and was copied completely "
-                "from the intended Google Cloud project."
-            ) from exc
+                "Google still reports client_secret is missing after the Desktop "
+                "client secret was supplied. Verify that the Actions variable and "
+                "secret belong to the same enabled Desktop app OAuth client."
+            )
+    if error == "invalid_client":
         raise RuntimeError(
-            "Could not verify the Google Desktop OAuth client type. "
-            f"Google returned {error or 'HTTP ' + str(exc.code)}. "
-            "The release is stopped to avoid shipping a build with broken Drive login."
-        ) from exc
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(
-            "Could not reach Google's OAuth token endpoint to verify the Desktop "
-            f"client type: {exc}. The release is stopped rather than shipping an "
-            "unverified OAuth configuration."
-        ) from exc
-
-    if isinstance(payload, dict) and payload.get("error") == "invalid_grant":
-        return
+            "Google rejected the Desktop OAuth credential pair (invalid_client). "
+            "Verify that the Client ID and optional Client Secret were generated "
+            "for the same enabled Desktop app client."
+        )
     raise RuntimeError(
-        "Google returned an unexpected response to the Desktop OAuth client "
-        "preflight. The release is stopped because the client type could not be verified."
+        "Could not verify the Google Desktop OAuth credential pair. "
+        f"Google returned {error or 'an unexpected response'}: {description}. "
+        "The release is stopped to avoid shipping an unverified configuration."
     )
 
 
 def main() -> int:
-    client_id = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "")
-    validate_desktop_oauth_client(client_id)
+    client_id = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_SECRET", "").strip()
+    used_secret = validate_desktop_oauth_client(
+        client_id,
+        client_secret=client_secret,
+    )
 
     target = Path(__file__).resolve().parents[1] / _CONFIG_RELATIVE_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        "DESKTOP_GOOGLE_CLIENT_ID = " + repr(client_id.strip()) + "\n",
-        encoding="utf-8",
-    )
-    print("Google confirmed the configured OAuth client uses the Desktop public-client flow.")
-    print(f"Bundled Desktop OAuth Client ID in {_CONFIG_RELATIVE_PATH}.")
+    config = "DESKTOP_GOOGLE_CLIENT_ID = " + repr(client_id) + "\n"
+    if client_secret:
+        config += "DESKTOP_GOOGLE_CLIENT_SECRET = " + repr(client_secret) + "\n"
+    target.write_text(config, encoding="utf-8")
+    if used_secret:
+        print("Google required the optional Desktop OAuth client secret; compatibility fallback verified.")
+    else:
+        print("Google accepted the Desktop public-client OAuth request without a client secret.")
+    print(f"Bundled Desktop OAuth config in {_CONFIG_RELATIVE_PATH}; credential values are hidden.")
     return 0
 
 
