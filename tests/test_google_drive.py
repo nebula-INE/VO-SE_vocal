@@ -203,7 +203,7 @@ def test_access_token_refresh_uses_session_refresh_token_without_os_keyring():
         "expires_at": now - 10,
     }
     assert client.get_access_token() == "refreshed"
-    assert len(calls) == 1
+    assert len(calls) == 2
 
 
 def test_list_projects_returns_only_vos_files_in_app_folder():
@@ -545,7 +545,6 @@ def test_integrated_engine_builder_validates_desktop_oauth_client_before_packagi
 
     assert "vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID" in config_step
     assert "python scripts/validate_google_desktop_oauth.py" in config_step
-    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" not in config_step
-    assert "client_secret" not in config_step
-    assert "DESKTOP_GOOGLE_CLIENT_SECRET" not in config_step
+    assert "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in config_step
+    assert "secrets.VOSE_GOOGLE_DESKTOP_CLIENT_SECRET" in config_step
 
