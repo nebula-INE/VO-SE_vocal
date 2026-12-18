@@ -70,7 +70,7 @@ def test_desktop_secret_fallback_is_used_only_when_google_requires_it():
                 "error": "invalid_request",
                 "error_description": "client_secret is missing",
             })
-        assert form["client_secret"] == ["desktop-client-secret"]
+        assert form["client_secret"] == ["desktop-client-secret-日本"]
         raise _http_error({
             "error": "invalid_grant",
             "error_description": "Bad Request",
@@ -78,12 +78,12 @@ def test_desktop_secret_fallback_is_used_only_when_google_requires_it():
 
     assert validate_desktop_oauth_client(
         "desktop-client.apps.googleusercontent.com",
-        client_secret="desktop-client-secret",
+        client_secret="desktop-client-secret-日本",
         urlopen=fake_urlopen,
     ) is True
     assert len(captured) == 2
     assert "client_secret" not in captured[0]
-    assert captured[1]["client_secret"] == ["desktop-client-secret"]
+    assert captured[1]["client_secret"] == ["desktop-client-secret-日本"]
 
 
 def test_unknown_or_deleted_client_is_rejected():
