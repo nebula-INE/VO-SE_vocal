@@ -215,44 +215,11 @@ jobs:
             fi
           done
 
-      - name: Configure Desktop Google Drive OAuth client
+      - name: Verify and configure Desktop Google Drive OAuth client
         shell: bash
         env:
           VOSE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.VOSE_GOOGLE_DESKTOP_CLIENT_ID }}
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          client_id = os.environ.get("VOSE_GOOGLE_DESKTOP_CLIENT_ID", "").strip()
-          if not client_id:
-              raise SystemExit(
-                  "Set the repository Actions variable VOSE_GOOGLE_DESKTOP_CLIENT_ID "
-                  "to a Google OAuth client ID created with application type 'Desktop app'."
-              )
-          if not client_id.endswith(".apps.googleusercontent.com"):
-              raise SystemExit(
-                  "VOSE_GOOGLE_DESKTOP_CLIENT_ID must be a valid Google OAuth client ID "
-                  "created with application type 'Desktop app'."
-              )
-          if not client_id.isascii() or not all(
-              character.isalnum() or character in "._-" for character in client_id
-          ):
-              raise SystemExit(
-                  "VOSE_GOOGLE_DESKTOP_CLIENT_ID contains invalid characters. "
-                  "Copy the Client ID directly from Google Cloud Console; "
-                  "do not include accented characters, spaces, or formatting."
-              )
-
-          target = Path("modules/utils/_google_oauth_client_config.py")
-          target.write_text(
-              "DESKTOP_GOOGLE_CLIENT_ID = " + json.dumps(client_id) + "\n",
-              encoding="utf-8",
-          )
-          print("Bundled Desktop app OAuth Client ID is configured.")
-          PY
+        run: python scripts/validate_google_desktop_oauth.py
 
       - name: "📦 [Step 8] Package Integrated Executable (PyInstaller)"
         shell: bash
