@@ -5300,8 +5300,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                 )}
               </div>
 
-              {/* Mobile Quick Navigation & Editing Bar */}
-              {!responsive.isDesktop && (
+              {/* Quick Navigation & Editing Bar */}
               <MobileQuickControls
                 isPlaying={isPlaying}
                 onTogglePlay={togglePlay}
@@ -5309,7 +5308,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                   setIsPlaying(false);
                   seekToTick(0);
                 }}
-                showTransport={!responsive.isTablet || responsive.orientation === 'portrait'}
+                showTransport={true}
                 zoomX={pianoRollZoomX}
                 onZoomIn={() => setPianoRollZoomX((prev) => Math.min(4.0, Math.round((prev + 0.25) * 100) / 100))}
                 onZoomOut={() => setPianoRollZoomX((prev) => Math.max(1.0, Math.round((prev - 0.25) * 100) / 100))}
@@ -5322,7 +5321,6 @@ shadow border gpu-accelerated group select-none touch-none ${
                 selectedNote={selectedNote}
                 tracksCount={tracks.length}
               />
-              )}
 
               {/* Mobile Bottom Sheets */}
               {/* 1. Tracks Management Sheet */}
@@ -6234,7 +6232,7 @@ shadow border gpu-accelerated group select-none touch-none ${
 
       {/* Floating Toast Notification Popup */}
       {toast && (
-        <div className={`fixed ${!responsive.isDesktop ? 'bottom-20' : 'bottom-5'} right-3 sm:right-5 z-[70] max-w-sm w-[min(92vw,24rem)] animate-in slide-in-from-bottom-4 duration-200`} role="status" aria-live="polite" aria-atomic="true">
+        <div className={`fixed ${activeTab === 'editor' ? 'bottom-20' : 'bottom-5'} right-3 sm:right-5 z-[70] max-w-sm w-[min(92vw,24rem)] animate-in slide-in-from-bottom-4 duration-200`} role="status" aria-live="polite" aria-atomic="true">
           <div
             className={`p-4 rounded-xl border shadow-2xl backdrop-blur-md flex flex-col space-y-2 ${
               toast.type === 'success'
