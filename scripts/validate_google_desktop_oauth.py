@@ -122,7 +122,7 @@ def validate_desktop_oauth_client(
                     "Desktop OAuth specification marks it optional. Add the Client Secret "
                     "generated for this same Desktop app client as the GitHub Actions secret "
                     "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET. Do not use a Web application's secret. "
-                    f"Google response: {safe_description}"
+                    f"Google response: {safe_description}. Configured Desktop Client ID: {client_id}"
                 )
             raise RuntimeError(
                 "Google returned invalid_client when validating the Desktop Client ID "
@@ -130,7 +130,8 @@ def validate_desktop_oauth_client(
                 "compatibility retry. Verify that VOSE_GOOGLE_DESKTOP_CLIENT_ID is the "
                 "exact ID of an enabled Desktop app OAuth client. If that same client "
                 "has a Client Secret, configure VOSE_GOOGLE_DESKTOP_CLIENT_SECRET. "
-                f"Google response: {safe_description}"
+                f"Google response: {safe_description}. "
+                f"Configured Desktop Client ID: {client_id}"
             )
 
         first_error = error
@@ -155,7 +156,8 @@ def validate_desktop_oauth_client(
                 "Desktop client secret was supplied. Verify that the Actions variable "
                 "and secret belong to the same enabled Desktop app OAuth client. "
                 f"Initial response: {first_error}: {safe_first_description}. "
-                f"Retry response: {error}: {safe_description}"
+                f"Retry response: {error}: {safe_description}. "
+                f"Configured Desktop Client ID: {client_id}"
             )
         if error == "invalid_client":
             raise RuntimeError(
@@ -165,7 +167,8 @@ def validate_desktop_oauth_client(
                 "Client Secret may belong to a different OAuth client. Verify the pair "
                 "in Google Cloud Console; do not use a Web application's credentials. "
                 f"Initial response: {first_error}: {safe_first_description}. "
-                f"Retry response: {error}: {safe_description}"
+                f"Retry response: {error}: {safe_description}. "
+                f"Configured Desktop Client ID: {client_id}"
             )
 
     if error == "invalid_client":
@@ -173,7 +176,8 @@ def validate_desktop_oauth_client(
         raise RuntimeError(
             "Google rejected the Desktop OAuth Client ID (invalid_client). Verify "
             "that it is an enabled Desktop app OAuth client. "
-            f"Google response: {safe_description}"
+            f"Google response: {safe_description}. "
+            f"Configured Desktop Client ID: {client_id}"
         )
     raise RuntimeError(
         "Could not verify the Google Desktop OAuth credential pair. "
