@@ -104,32 +104,78 @@ def validate_desktop_oauth_client(
     error, description = _post_probe(client_id, "", urlopen=urlopen)
     if error == "invalid_grant":
         return False
+
     detail = f"{error} {description}".casefold()
-    if "client_secret" in detail and ("missing" in detail or "required" in detail):
+    secret_missing = "client_secret" in detail and (
+        "missing" in detail or "required" in detail
+    )
+    # Some Google token-endpoint responses report invalid_client rather than
+    # explicitly saying that the optional Desktop secret is missing. When a
+    # same-client secret is configured, retry once with it before diagnosing
+    # the Client ID itself as invalid.
+    if secret_missing or error == "invalid_client":
         if not client_secret:
+            safe_description = str(description or "").replace(
+                client_secret, "[redacted]"
+            )[:300]
+            if secret_missing:
+                raise RuntimeError(
+                    "Google's token endpoint requested client_secret even though the "
+                    "Desktop OAuth specification marks it optional. Add the Client Secret "
+                    "generated for this same Desktop app client as the GitHub Actions secret "
+                    "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET. Do not use a Web application's secret. "
+                    f"Google response: {safe_description}"
+                )
             raise RuntimeError(
-                "Google's token endpoint requested client_secret even though the "
-                "Desktop OAuth specification marks it optional. Add the Client Secret "
-                "generated for this same Desktop app client as the GitHub Actions secret "
-                "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET. Do not use a Web application's secret."
+                "Google returned invalid_client when validating the Desktop Client ID "
+                "without a Client Secret, and no Client Secret was available for a "
+                "compatibility retry. Verify that VOSE_GOOGLE_DESKTOP_CLIENT_ID is the "
+                "exact ID of an enabled Desktop app OAuth client. If that same client "
+                "has a Client Secret, configure VOSE_GOOGLE_DESKTOP_CLIENT_SECRET. "
+                f"Google response: {safe_description}"
             )
-        # Compatibility fallback: send the public Desktop app credential only after
-        # Google explicitly rejects the documented client-secret-free request.
+
+        first_error = error
+        first_description = description
         error, description = _post_probe(client_id, client_secret, urlopen=urlopen)
         if error == "invalid_grant":
             return True
+
         detail = f"{error} {description}".casefold()
-        if "client_secret" in detail and ("missing" in detail or "required" in detail):
+        detail_secret_missing = "client_secret" in detail and (
+            "missing" in detail or "required" in detail
+        )
+        safe_description = str(description or "").replace(
+            client_secret, "[redacted]"
+        )[:300]
+        safe_first_description = str(first_description or "").replace(
+            client_secret, "[redacted]"
+        )[:300]
+        if detail_secret_missing:
             raise RuntimeError(
-                "Google still reports client_secret is missing after the Desktop "
-                "client secret was supplied. Verify that the Actions variable and "
-                "secret belong to the same enabled Desktop app OAuth client."
+                "Google still reports client_secret is missing after the configured "
+                "Desktop client secret was supplied. Verify that the Actions variable "
+                "and secret belong to the same enabled Desktop app OAuth client. "
+                f"Initial response: {first_error}: {safe_first_description}. "
+                f"Retry response: {error}: {safe_description}"
             )
+        if error == "invalid_client":
+            raise RuntimeError(
+                "Google rejected both the Desktop client-secret-free request and the "
+                "request authenticated with the configured Client Secret "
+                "(invalid_client). The Client ID may be deleted/disabled, or the "
+                "Client Secret may belong to a different OAuth client. Verify the pair "
+                "in Google Cloud Console; do not use a Web application's credentials. "
+                f"Initial response: {first_error}: {safe_first_description}. "
+                f"Retry response: {error}: {safe_description}"
+            )
+
     if error == "invalid_client":
+        safe_description = str(description or "")[:300]
         raise RuntimeError(
-            "Google rejected the Desktop OAuth credential pair (invalid_client). "
-            "Verify that the Client ID and optional Client Secret were generated "
-            "for the same enabled Desktop app client."
+            "Google rejected the Desktop OAuth Client ID (invalid_client). Verify "
+            "that it is an enabled Desktop app OAuth client. "
+            f"Google response: {safe_description}"
         )
     raise RuntimeError(
         "Could not verify the Google Desktop OAuth credential pair. "
