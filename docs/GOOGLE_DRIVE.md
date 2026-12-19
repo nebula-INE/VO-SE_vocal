@@ -25,12 +25,12 @@ Google Cloud プロジェクトで Google Drive API を有効化し、OAuth 同�
 ### Desktop
 
 1. Google Cloud Console の「API とサービス」→「認証情報」→「認証情報を作成」→「OAuth クライアント ID」を開き、アプリケーションの種類を **Desktop app** にして作成します。**Web application** のクライアントIDは使用できません。
-2. 作成したクライアントIDを GitHub リポジトリの Settings → Secrets and variables → Actions → **Variables** に、名前 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` で登録します。
-3. Google CloudがそのDesktop app用に発行したClient Secretは、GitHub Actions Secretsの `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` に登録してください。現行Googleの応答がSecretを要求しない環境では送信されません。要求された場合に限り同じDesktopクライアントのSecretで再試行します。Web application用のSecretは絶対に流用しないでください。
+2. 作成したクライアントIDを GitHub リポジトリの Settings → Secrets and variables → Actions → **Repository variables** に、名前 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` で登録します。公式ワークフローは GitHub Environment を指定していないため、Environment 側ではなくリポジトリまたは対象リポジトリに許可された Organization の Actions Variables / Secrets を使用してください。
+3. Google CloudがそのDesktop app用に発行したClient Secretは、GitHub の **Repository secrets** の `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` に登録してください。公式ワークフローは GitHub Environment を指定していないため、Environment secrets にだけ登録してもビルドには渡りません。現行Googleの応答がSecretを要求しない環境では送信されません。要求された場合に限り同じDesktopクライアントのSecretで再試行します。Web application用のSecretは絶対に流用しないでください。
 4. 公式リリースビルドは実ユーザーの認可コードを使わず、ダミーコードで事前検査します。Client Secretなしで検査し、GoogleがSecretを要求した場合はActions SecretsのDesktop用Secretで再試行します。成功したIDと（設定されている場合は）Secretを `modules/utils/_google_oauth_client_config.py` に生成します。
 5. Desktop はPKCE（S256）とloopback state検証を必ず使用します。認可コード交換とリフレッシュは、まず `client_secret` を省略して実行し、Googleが明示的に要求した場合のみDesktop用Secretを付けて再試行します。
 6. 開発者がローカルでビルドする場合は環境変数 `VOSE_GOOGLE_DESKTOP_CLIENT_ID` と、必要な場合は `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` を設定してください。利用者がIDやSecretを入力する画面はありません。
-7. 認証時に `invalid_client` が返る場合は、Actions Variablesの `VOSE_GOOGLE_DESKTOP_CLIENT_ID` が有効な **Desktop app** クライアントIDと完全一致しているか確認します。Web application用ID、削除済みクライアント、入力ミスのあるIDでは認証できません。修正後はVariablesを更新し、公式Desktopビルドを作り直してください。
+7. 認証時に `invalid_client` が返る場合は、ログに表示される `Configured Desktop Client ID` と Google Cloud Console の有効な **Desktop app** クライアントIDを照合します。続けて、Repository secrets の `VOSE_GOOGLE_DESKTOP_CLIENT_SECRET` がその同じクライアントから発行された最新の値か確認します。Client ID と Secret の片方だけを別クライアントの値に差し替えてはいけません。Web application用ID、削除済みクライアント、入力ミスのあるIDやSecretでは認証できません。Secret本体はログに出力しません。
 
 この設定は配布・運営側で一度行えばよく、一般利用者ごとにGoogle Cloud設定をさせる必要はありません。Client Secret不足が発生した場合は、Web用ではなく同じDesktop appから発行されたClient IDとClient Secretの組み合わせを使用してください。
 
