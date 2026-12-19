@@ -140,6 +140,7 @@ def test_invalid_client_pair_reports_both_safe_google_responses():
     assert "both the Desktop client-secret-free request" in message
     assert "Initial response: invalid_client: Unauthorized" in message
     assert "Retry response: invalid_client: The OAuth client was not found." in message
+    assert "Configured Desktop Client ID: desktop-client.apps.googleusercontent.com" in message
     assert secret not in message
 
 
