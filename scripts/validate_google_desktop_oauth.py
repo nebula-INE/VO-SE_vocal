@@ -122,7 +122,7 @@ def validate_desktop_oauth_client(
                     "Desktop OAuth specification marks it optional. Add the Client Secret "
                     "generated for this same Desktop app client as the GitHub Actions secret "
                     "VOSE_GOOGLE_DESKTOP_CLIENT_SECRET. Do not use a Web application's secret. "
-                    f"Google response: {safe_description}"
+                    f"Google response: {safe_description}. Configured Desktop Client ID: {client_id}"
                 )
             raise RuntimeError(
                 "Google returned invalid_client when validating the Desktop Client ID "
@@ -155,7 +155,8 @@ def validate_desktop_oauth_client(
                 "Desktop client secret was supplied. Verify that the Actions variable "
                 "and secret belong to the same enabled Desktop app OAuth client. "
                 f"Initial response: {first_error}: {safe_first_description}. "
-                f"Retry response: {error}: {safe_description}"
+                f"Retry response: {error}: {safe_description}. "
+                f"Configured Desktop Client ID: {client_id}"
             )
         if error == "invalid_client":
             raise RuntimeError(
