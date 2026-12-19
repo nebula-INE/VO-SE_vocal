@@ -115,9 +115,7 @@ def validate_desktop_oauth_client(
     # the Client ID itself as invalid.
     if secret_missing or error == "invalid_client":
         if not client_secret:
-            safe_description = str(description or "").replace(
-                client_secret, "[redacted]"
-            )[:300]
+            safe_description = str(description or "")[:300]
             if secret_missing:
                 raise RuntimeError(
                     "Google's token endpoint requested client_secret even though the "
