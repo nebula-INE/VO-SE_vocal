@@ -29,6 +29,8 @@
 
 cmake_minimum_required(VERSION 3.22)
 
+
+
 project(VoseVocalPlugin VERSION 0.1.0)
 
 # [重要] トップレベルの vose_core CMakeLists.txt では C++20 を使用しており、
