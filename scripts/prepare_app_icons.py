@@ -95,7 +95,7 @@ def prepare_icon_assets(source_path: Path, output_dir: Path) -> tuple[Path, Path
         ):
             raise RuntimeError("Generated desktop PNG is not a 1024x1024 PNG")
     ico_data = ico_path.read_bytes()
-    if len(ico_data) < 6 or ico_data[:4] != b"\\x00\\x00\\x01\\x00":
+    if len(ico_data) < 6 or ico_data[:4] != b"\x00\x00\x01\x00":
         raise RuntimeError("Generated Windows icon is not a valid ICO container")
     image_count = struct.unpack_from("<H", ico_data, 4)[0]
     available_sizes = {
