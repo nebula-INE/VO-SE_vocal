@@ -24,10 +24,7 @@ def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None
         assert png.format == "PNG"
         assert png.size == (1024, 1024)
         assert png.mode == "RGBA"
-        visible_alpha = png.getchannel("A").point(
-            lambda value: 255 if value > 128 else 0
-        )
-        visible_bounds = visible_alpha.getbbox()
+        visible_bounds = png.getchannel("A").getbbox()
         assert visible_bounds is not None
         visible_width = visible_bounds[2] - visible_bounds[0]
         visible_height = visible_bounds[3] - visible_bounds[1]
