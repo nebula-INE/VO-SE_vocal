@@ -32,7 +32,16 @@ def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None
 
     with Image.open(ico_path) as ico:
         assert ico.format == "ICO"
-        assert (256, 256) in ico.ico.sizes()
+
+    ico_data = ico_path.read_bytes()
+    assert ico_data[:4] == b"\x00\x00\x01\x00"
+    image_count = struct.unpack_from("<H", ico_data, 4)[0]
+    available_sizes = {
+        (width or 256, height or 256)
+        for index in range(image_count)
+        for width, height in [struct.unpack_from("<BB", ico_data, 6 + index * 16)]
+    }
+    assert (256, 256) in available_sizes
 
     icns_data = icns_path.read_bytes()
     assert icns_data[:4] == b"icns"
