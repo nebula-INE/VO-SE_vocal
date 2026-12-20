@@ -1,0 +1,37 @@
+from __future__ import annotations
+
+import struct
+from pathlib import Path
+
+from PIL import Image
+
+from scripts.prepare_app_icons import prepare_icon_assets
+
+
+def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None:
+    source = tmp_path / "legacy-artwork.png"
+    artwork = Image.new("RGBA", (120, 80), (0, 0, 0, 0))
+    artwork.rectangle if False else None
+    # An opaque mark with transparent margins makes aspect preservation testable.
+    for x in range(20, 100):
+        for y in range(20, 60):
+            artwork.putpixel((x, y), (40, 120, 220, 255))
+    artwork.save(source)
+
+    output_dir = tmp_path / "generated"
+    png_path, ico_path, icns_path = prepare_icon_assets(source, output_dir)
+
+    with Image.open(png_path) as png:
+        assert png.format == "PNG"
+        assert png.size == (1024, 1024)
+        assert png.mode == "RGBA"
+
+    with Image.open(ico_path) as ico:
+        assert ico.format == "ICO"
+        assert (256, 256) in ico.ico.sizes()
+
+    icns_data = icns_path.read_bytes()
+    assert icns_data[:4] == b"icns"
+    assert struct.unpack(">I", icns_data[4:8])[0] == len(icns_data)
+    assert b"icp4" in icns_data
+    assert b"ic10" in icns_data
