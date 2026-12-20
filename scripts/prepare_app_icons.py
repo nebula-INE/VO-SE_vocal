@@ -94,12 +94,17 @@ def prepare_icon_assets(source_path: Path, output_dir: Path) -> tuple[Path, Path
             ICON_CANVAS_SIZE,
         ):
             raise RuntimeError("Generated desktop PNG is not a 1024x1024 PNG")
-    with Image.open(ico_path) as generated_ico:
-        if generated_ico.format != "ICO":
-            raise RuntimeError("Generated Windows icon is not a valid ICO")
-        available_sizes = generated_ico.ico.sizes()
-        if (256, 256) not in available_sizes:
-            raise RuntimeError("Generated Windows icon is missing its 256x256 image")
+    ico_data = ico_path.read_bytes()
+    if len(ico_data) < 6 or ico_data[:4] != b"\\x00\\x00\\x01\\x00":
+        raise RuntimeError("Generated Windows icon is not a valid ICO container")
+    image_count = struct.unpack_from("<H", ico_data, 4)[0]
+    available_sizes = {
+        (width or 256, height or 256)
+        for index in range(image_count)
+        for width, height in [struct.unpack_from("<BB", ico_data, 6 + index * 16)]
+    }
+    if (256, 256) not in available_sizes:
+        raise RuntimeError("Generated Windows icon is missing its 256x256 image")
 
     icns_data = icns_path.read_bytes()
     if not icns_data.startswith(b"icns"):
