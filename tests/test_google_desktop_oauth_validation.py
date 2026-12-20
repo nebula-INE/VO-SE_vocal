@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import io
 import json
+import socket
 import urllib.parse
 from email.message import Message
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -43,6 +44,50 @@ def test_desktop_public_client_passes_preflight_without_client_secret():
         urlopen=fake_urlopen,
     )
     assert len(captured) == 1
+
+
+def test_transient_dns_failure_is_retried_then_validation_continues():
+    attempts = []
+    delays = []
+
+    def fake_urlopen(request, timeout=0):
+        attempts.append(request)
+        if len(attempts) == 1:
+            raise URLError(socket.gaierror(8, "nodename nor servname provided, or not known"))
+        raise _http_error({
+            "error": "invalid_grant",
+            "error_description": "Bad Request",
+        })
+
+    validate_desktop_oauth_client(
+        "desktop-client.apps.googleusercontent.com",
+        urlopen=fake_urlopen,
+        sleep=delays.append,
+    )
+
+    assert len(attempts) == 2
+    assert delays == [2]
+
+
+def test_repeated_network_failure_stops_release_after_bounded_retries():
+    attempts = []
+    delays = []
+
+    def fake_urlopen(_request, timeout=0):
+        attempts.append(timeout)
+        raise URLError(socket.gaierror(8, "nodename nor servname provided, or not known"))
+
+    with pytest.raises(RuntimeError, match="after 4 attempts") as error:
+        validate_desktop_oauth_client(
+            "desktop-client.apps.googleusercontent.com",
+            urlopen=fake_urlopen,
+            sleep=delays.append,
+        )
+
+    assert attempts == [20, 20, 20, 20]
+    assert delays == [2, 5, 10]
+    assert "no OAuth credential verdict was received" in str(error.value)
+    assert "release is stopped" in str(error.value)
 
 
 def test_missing_desktop_secret_uses_clear_compatibility_error():
