@@ -38,10 +38,23 @@ if os.path.exists(dll_path):
     added_files.append((dll_path, 'bin'))
     print(f"DEBUG: Added Engine Binary from {dll_path}")
 
-# テーマQSSとアイコンSVGを同梱（themes.py / icons.py が実行時に参照）
+# テーマQSS、操作用SVG、および正規化したアプリ用PNGを同梱する。
 for _src, _dst in (('assets/themes', 'assets/themes'), ('assets/icons', 'assets/icons')):
     if os.path.isdir(_src):
         added_files.append((_src, _dst))
+
+_app_icon_png = os.path.join('assets', 'generated', 'icon.png')
+if os.path.isfile(_app_icon_png):
+    added_files.append((_app_icon_png, os.path.join('assets', 'generated')))
+
+if sys.platform == 'win32':
+    _app_icon = os.path.join('assets', 'generated', 'icon.ico')
+elif sys.platform == 'darwin':
+    _app_icon = os.path.join('assets', 'generated', 'icon.icns')
+else:
+    _app_icon = None
+if _app_icon and not os.path.isfile(_app_icon):
+    _app_icon = None
 
 # --- 2. ビルド設定 ---
 a = Analysis(
@@ -90,7 +103,7 @@ exe = EXE(
     strip=False,
     upx=True,
     console=True, # デバッグ用にTrueにしています。完成後はFalseでGUIのみにできます。
-    icon=None,    # アイコンがあればここにパスを指定
+    icon=_app_icon,
 )
 
 coll = COLLECT(

@@ -369,46 +369,32 @@ jobs:
           VOSE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.VOSE_GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: python scripts/validate_google_desktop_oauth.py
 
+      - name: Prepare platform-native desktop icons
+        shell: bash
+        run: python scripts/prepare_app_icons.py
+
       - name: Package with PyInstaller
         shell: bash
         run: |
           # OSに応じた正確なファイル名とパス設定
           if [ "${{ runner.os }}" == "Windows" ]; then
-            ICON="assets/icon.ico"
+            ICON="assets/generated/icon.ico"
             CORE_LIB="bin/vose_core.dll;bin"
             PATH_SEP=";"
             NAME="VO-SE_vocal_Win"
             ONEFILE="--onefile"
           elif [ "${{ runner.os }}" == "macOS" ]; then
-            # .icns が無ければ .png から自動生成
-            if [ ! -f "assets/icon.icns" ]; then
-              if [ -f "assets/icon.png" ]; then
-                mkdir -p icon.iconset
-                sips -z 16 16   assets/icon.png --out icon.iconset/icon_16x16.png
-                sips -z 32 32   assets/icon.png --out icon.iconset/icon_16x16@2x.png
-                sips -z 32 32   assets/icon.png --out icon.iconset/icon_32x32.png
-                sips -z 64 64   assets/icon.png --out icon.iconset/icon_32x32@2x.png
-                sips -z 128 128 assets/icon.png --out icon.iconset/icon_128x128.png
-                sips -z 256 256 assets/icon.png --out icon.iconset/icon_128x128@2x.png
-                sips -z 256 256 assets/icon.png --out icon.iconset/icon_256x256.png
-                sips -z 512 512 assets/icon.png --out icon.iconset/icon_256x256@2x.png
-                sips -z 512 512 assets/icon.png --out icon.iconset/icon_512x512.png
-                cp assets/icon.png icon.iconset/icon_512x512@2x.png
-                iconutil -c icns icon.iconset -o assets/icon.icns
-                rm -rf icon.iconset
-                echo "Generated assets/icon.icns from assets/icon.png"
-              else
-                echo "WARNING: assets/icon.png not found, will build without icon"
-              fi
+            ICON="assets/generated/icon.icns"
+            if [ ! -s "$ICON" ]; then
+              echo "::error::Generated macOS application icon is missing: $ICON"
+              exit 1
             fi
-
-            ICON="assets/icon.icns"
             CORE_LIB="bin/libvose_core.dylib:bin"
             PATH_SEP=":"
             NAME="VO-SE_vocal_Mac"
             ONEFILE="--onedir"
           else
-            ICON="assets/icon.ico"
+            ICON="assets/generated/icon.ico"
             CORE_LIB="bin/libvose_core.so:bin"
             PATH_SEP=":"
             NAME="VO-SE_vocal_Linux"
@@ -611,7 +597,7 @@ jobs:
             if [ "${{ matrix.os }}" = "windows-latest" ]; then
               pyinstaller --noconsole --onefile --clean \
                 --paths modules \
-                --icon="assets/icon.ico" \
+                --icon="assets/generated/icon.ico" \
                 --hidden-import=modules.gui.main_window \
                 --hidden-import=modules.utils.google_drive \
                 --hidden-import=modules.utils._google_oauth_client_config \
@@ -640,7 +626,7 @@ jobs:
               pyinstaller --noconsole --onefile --clean \
                 --additional-hooks-dir=packaging/pyinstaller-hooks \
                 --paths modules \
-                --icon="assets/icon.ico" \
+                --icon="assets/generated/icon.ico" \
                 --hidden-import=PySide6.QtCore \
                 --hidden-import=PySide6.QtGui \
                 --hidden-import=PySide6.QtWidgets \
@@ -696,7 +682,7 @@ jobs:
               pyinstaller --noconsole --windowed --clean --onedir \
                 --target-arch "$MAC_ARCH" \
                 --paths modules \
-                --icon="assets/icon.icns" \
+                --icon="assets/generated/icon.icns" \
                 --hidden-import=modules.gui.main_window \
                 --hidden-import=modules.utils.google_drive \
                 --hidden-import=modules.utils._google_oauth_client_config \

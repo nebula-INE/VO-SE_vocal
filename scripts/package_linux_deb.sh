@@ -40,8 +40,12 @@ install -d \
 
 install -m 0755 "$binary_path" "$package_root/opt/vo-se-vocal/VO-SE_vocal_Linux"
 
-if [[ -f assets/icon.png ]]; then
-    install -m 0644 assets/icon.png "$package_root/usr/share/pixmaps/vo-se-vocal.png"
+APP_ICON="assets/generated/icon.png"
+if [[ -f "$APP_ICON" ]]; then
+    install -m 0644 "$APP_ICON" "$package_root/usr/share/pixmaps/vo-se-vocal.png"
+else
+    echo "Generated application icon not found: $APP_ICON" >&2
+    exit 1
 fi
 
 cat > "$package_root/DEBIAN/control" <<CONTROL

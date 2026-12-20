@@ -487,6 +487,17 @@ def main():
     from modules.gui.update_notification_patch import install_update_notification_patch
     install_update_notification_patch(MainWindow)
 
+    # Give Windows taskbar entries a stable identity in addition to the EXE icon.
+    if sys.platform == "win32":
+        try:
+            windll = getattr(ctypes, "windll", None)
+            shell32 = getattr(windll, "shell32", None)
+            set_app_id = getattr(shell32, "SetCurrentProcessExplicitAppUserModelID", None)
+            if callable(set_app_id):
+                set_app_id("Axral.VO-SE.Pro")
+        except (AttributeError, OSError):
+            pass
+
     QApplication = QtWidgets.QApplication
     QMessageBox = QtWidgets.QMessageBox
     QIcon = QtGui.QIcon
@@ -497,13 +508,17 @@ def main():
     app.setApplicationName("VO-SE Pro")
     app.setStyle("Fusion")  # OSネイティブスタイルとQSSの混在による崩れを防ぐ
 
-    # CI Smoke Test でも通常起動と同じ C++ エンジン / MainWindow 初期化を実行する。
-    # 「importできた」だけではなく、実バイナリがGUI起動処理まで到達できることを検証する。
-    for icon_rel in ("assets/icon.png", "assets/icon.icns", "assets/icon.ico"):
+    # Use the normalized square PNG at runtime. Platform-specific ICO/ICNS
+    # files are embedded separately by the Windows/macOS application builders.
+    desktop_icon = QIcon()
+    for icon_rel in ("assets/generated/icon.png", "assets/icon.png"):
         icon_path = get_resource_path(icon_rel)
-        if os.path.exists(icon_path):
-            app.setWindowIcon(QIcon(icon_path))
-            break
+        if os.path.isfile(icon_path):
+            candidate_icon = QIcon(icon_path)
+            if not candidate_icon.isNull():
+                desktop_icon = candidate_icon
+                app.setWindowIcon(desktop_icon)
+                break
 
     configured_core = os.environ.get("VOSE_CORE_LIBRARY")
     dll_path = (
@@ -538,6 +553,8 @@ def main():
         from modules.audio.vo_se_engine import VO_SE_Engine
         engine = VO_SE_Engine()
         window = MainWindow(engine=engine)
+        if not desktop_icon.isNull():
+            window.setWindowIcon(desktop_icon)
 
         # Apply compatibility patches only after the actual desktop engine
         # has been injected into MainWindow.
