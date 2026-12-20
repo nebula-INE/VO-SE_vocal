@@ -16,6 +16,7 @@ on:
       - "tests/**"
       - "scripts/audit_linux_runtime_bundle.py"
       - "scripts/package_linux_deb.sh"
+      - "scripts/prepare_app_icons.py"
       - "build/**"
       - "packaging/pyinstaller-hooks/**"
       - "bin/**"
@@ -256,6 +257,14 @@ jobs:
           print("No QtWebEngine or QtDesigner references found.")
           print("Qt Multimedia remains enabled and is not an exclusion candidate.")
           PY
+
+      - name: Prepare desktop icon assets
+        run: |
+          set -euo pipefail
+          python scripts/prepare_app_icons.py
+          test -s assets/generated/icon.png
+          test -s assets/generated/icon.ico
+          test -s assets/generated/icon.icns
 
       - name: Build PyInstaller desktop bundle
         run: |
