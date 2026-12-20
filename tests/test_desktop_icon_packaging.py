@@ -11,7 +11,6 @@ from scripts.prepare_app_icons import prepare_icon_assets
 def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None:
     source = tmp_path / "legacy-artwork.png"
     artwork = Image.new("RGBA", (120, 80), (0, 0, 0, 0))
-    artwork.rectangle if False else None
     # An opaque mark with transparent margins makes aspect preservation testable.
     for x in range(20, 100):
         for y in range(20, 60):
