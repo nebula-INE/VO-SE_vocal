@@ -38,27 +38,31 @@ def _post_probe(
     urlopen: Callable[..., Any],
     sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[str, str]:
-    form = {
-        "client_id": client_id,
-        "code": _INVALID_CODE,
-        "code_verifier": _CODE_VERIFIER,
-        "redirect_uri": "http://127.0.0.1:8765",
-        "grant_type": "authorization_code",
-    }
-    if client_secret:
-        # urlencode percent-encodes UTF-8 to ASCII-safe form data; OAuth secrets
-        # must be treated as opaque strings and may contain non-ASCII characters.
-        form["client_secret"] = client_secret
-    request = urllib.request.Request(
-        TOKEN_ENDPOINT,
-        data=urllib.parse.urlencode(form).encode("ascii"),
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
+    def build_request() -> urllib.request.Request:
+        form = {
+            "client_id": client_id,
+            "code": _INVALID_CODE,
+            "code_verifier": _CODE_VERIFIER,
+            "redirect_uri": "http://127.0.0.1:8765",
+            "grant_type": "authorization_code",
+        }
+        if client_secret:
+            # urlencode percent-encodes UTF-8 to ASCII-safe form data; OAuth secrets
+            # must be treated as opaque strings and may contain non-ASCII characters.
+            form["client_secret"] = client_secret
+        return urllib.request.Request(
+            TOKEN_ENDPOINT,
+            data=urllib.parse.urlencode(form).encode("ascii"),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
 
     total_attempts = len(_NETWORK_RETRY_DELAYS_SECONDS) + 1
     for attempt in range(total_attempts):
         try:
+            # urllib may mutate Request while establishing an HTTPS proxy tunnel.
+            # Rebuild it for each attempt so retries use an unmodified request target.
+            request = build_request()
             with urlopen(request, timeout=20) as response:
                 raw_response = response.read()
             try:
