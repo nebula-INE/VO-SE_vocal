@@ -490,7 +490,11 @@ def main():
     # Give Windows taskbar entries a stable identity in addition to the EXE icon.
     if sys.platform == "win32":
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Axral.VO-SE.Pro")
+            windll = getattr(ctypes, "windll", None)
+            shell32 = getattr(windll, "shell32", None)
+            set_app_id = getattr(shell32, "SetCurrentProcessExplicitAppUserModelID", None)
+            if callable(set_app_id):
+                set_app_id("Axral.VO-SE.Pro")
         except (AttributeError, OSError):
             pass
 
