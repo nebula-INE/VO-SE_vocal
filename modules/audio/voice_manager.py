@@ -164,6 +164,24 @@ class VoiceManager:
                 )
                 if any(name.casefold() == "oto.ini" for name in files):
                     voice_name = os.path.basename(current)
+                    try:
+                        managed_root = os.path.realpath(self.user_voice_dir)
+                        current_real = os.path.realpath(current)
+                        if os.path.commonpath([managed_root, current_real]) == managed_root:
+                            bank_root = current_real
+                            while os.path.dirname(bank_root) != managed_root:
+                                parent = os.path.dirname(bank_root)
+                                if parent == bank_root:
+                                    break
+                                bank_root = parent
+                            if os.path.dirname(bank_root) == managed_root:
+                                detected_root = self._find_zip_voice_root(bank_root, current_real)
+                                voice_name = os.path.basename(detected_root)
+                                relative_layer = os.path.relpath(current_real, detected_root)
+                                if relative_layer != "." and voice_name in self.voices:
+                                    voice_name = f"{voice_name} ({relative_layer.replace(os.sep, '/')})"
+                    except (OSError, ValueError):
+                        logging.debug("音源ルート名の判定をスキップ: %s", current, exc_info=True)
                     self.voices[voice_name] = current
 
                 if progress_callback is not None and scanned_directories % 128 == 0:
