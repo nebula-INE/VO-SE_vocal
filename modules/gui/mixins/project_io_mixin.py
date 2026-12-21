@@ -54,6 +54,32 @@ def _clone_track_collection(tracks: List[Any]) -> List[Any]:
     return snapshots
 
 
+def _resolve_project_mixdown_current_index(window: Any, track_count: int) -> int:
+    """Resolve the timeline owner from the visible track selection.
+
+    The selected list row is the UI source of truth. current_track_idx is
+    retained as a compatibility fallback for windows without a track list.
+    """
+    if track_count <= 0:
+        return 0
+
+    track_list = getattr(window, "track_list_widget", None)
+    current_row = getattr(track_list, "currentRow", None)
+    if callable(current_row):
+        try:
+            selected_value = current_row()
+            if isinstance(selected_value, int) and 0 <= selected_value < track_count:
+                return selected_value
+        except (TypeError, ValueError, RuntimeError):
+            pass
+
+    try:
+        fallback = int(getattr(window, "current_track_idx", 0))
+    except (TypeError, ValueError, OverflowError):
+        fallback = 0
+    return min(max(fallback, 0), track_count - 1)
+
+
 def _get_master_effect_chain(window: Any) -> list[dict[str, Any]]:
     """Return the project master chain, never the selected track's chain."""
     mixer = getattr(window, "audio_mixer", None)
@@ -465,6 +491,19 @@ class _ProjectMixdownWorker(QThread):
                 and bool(getattr(track, "notes", []) or [])
             ]
             total_vocals = max(1, len(vocal_jobs))
+            solo_tracks = [
+                str(getattr(track, "name", f"Track {index + 1}"))
+                for index, track in enumerate(self.tracks)
+                if bool(getattr(track, "is_solo", False))
+            ]
+            if solo_tracks:
+                # Solo is intentionally shared with live mixer behavior. Make
+                # this visible so a one-track mix is not mistaken for a failed
+                # multi-track export.
+                self.progress.emit(
+                    0,
+                    "Solo有効: " + ", ".join(solo_tracks) + " のみを書き出します",
+                )
 
             with tempfile.TemporaryDirectory(prefix="vose_project_mixdown_") as temp_dir:
                 for job_index, (track_index, track) in enumerate(vocal_jobs):
@@ -3331,8 +3370,16 @@ class ProjectIOMixin:
             QMessageBox.warning(self, "ミックスダウン", "プロジェクトにトラックがありません。")
             return False
 
-        current_index = int(getattr(self, "current_track_idx", 0))
         current_notes = list(getattr(timeline, "notes_list", []) or [])
+        current_index = _resolve_project_mixdown_current_index(self, len(tracks))
+        # Keep the model and the active editor in sync before snapshotting.
+        # The timeline is authoritative while a track is being edited; other
+        # tracks retain the note lists saved when they were last deselected.
+        if 0 <= current_index < len(tracks):
+            active_track = tracks[current_index]
+            if str(getattr(active_track, "track_type", "vocal")).lower() == "vocal":
+                active_track.notes = list(current_notes)
+
         track_snapshots = []
         has_renderable_content = False
         for index, track in enumerate(tracks):
@@ -3422,6 +3469,36 @@ class ProjectIOMixin:
             tempo = 120.0
 
         effect_chain = _get_master_effect_chain(self)
+
+        vocal_track_names = [
+            str(getattr(track, "name", f"Vocal {index + 1}"))
+            for index, track in enumerate(track_snapshots)
+            if str(getattr(track, "track_type", "vocal")).lower() == "vocal"
+            and bool(getattr(track, "notes", []) or [])
+        ]
+        audio_track_names = [
+            str(getattr(track, "name", f"Audio {index + 1}"))
+            for index, track in enumerate(track_snapshots)
+            if str(getattr(track, "track_type", "vocal")).lower() != "vocal"
+            and bool(getattr(track, "audio_path", "") or "")
+        ]
+        solo_track_names = [
+            str(getattr(track, "name", f"Track {index + 1}"))
+            for index, track in enumerate(track_snapshots)
+            if bool(getattr(track, "is_solo", False))
+        ]
+        logger.info(
+            "Project mixdown snapshot: current=%s vocals=%s audio=%s muted=%s solo=%s",
+            current_index,
+            vocal_track_names,
+            audio_track_names,
+            [
+                str(getattr(track, "name", f"Track {index + 1}"))
+                for index, track in enumerate(track_snapshots)
+                if bool(getattr(track, "is_muted", False))
+            ],
+            solo_track_names,
+        )
 
         worker = _ProjectMixdownWorker(
             getattr(self, "vo_se_engine", None),

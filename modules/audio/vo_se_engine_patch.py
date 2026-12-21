@@ -105,9 +105,13 @@ def voice_library_transaction(engine: Any, voice_path: Optional[str] = None) -> 
         )
         if voice_path and (
             not os.path.isdir(target_path)
-            or not os.path.isfile(os.path.join(target_path, "oto.ini"))
+            or not OtoParser._has_oto_layer(target_path)
         ):
-            raise FileNotFoundError(f"指定されたUTAU音源が見つかりません: {target_path}")
+            raise FileNotFoundError(
+                "指定されたUTAU音源に oto.ini が見つかりません "
+                "(ルートまたはサブフォルダを確認してください): "
+                + target_path
+            )
 
         had_ust_voice_dir = "_ust_voice_dir" in getattr(engine, "__dict__", {})
         previous_ust_voice_dir = getattr(engine, "_ust_voice_dir", None)
