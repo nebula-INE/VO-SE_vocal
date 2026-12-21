@@ -6413,7 +6413,7 @@ class MainWindow(
             )
             return
 
-        if not target_dir or not os.path.isdir(target_dir):
+        if not isinstance(target_dir, str) or not target_dir or not os.path.isdir(target_dir):
             QMessageBox.warning(
                 self,
                 "Performance Error",
