@@ -1017,12 +1017,12 @@ test('pitch-aware formant tracking stays subtle and works with neutral Gender', 
   const fn = coreSrc.slice(start, end);
 
   // The default Gender value must not bypass the independent pitch-follow term.
-  assert.doesNotMatch(fn, /if \\(std::abs\\(gender - 0\\.5\\)[\\s\\S]*?return;/);
-  assert.match(fn, /std::isfinite\\(f0_ratio\\)/);
-  assert.match(fn, /clamp\\(f0_ratio, 0\\.5, 2\\.0\\)/);
-  assert.match(fn, /constexpr double kPitchFormantFollow = 0\\.10;/);
-  assert.match(fn, /std::exp2\\(pitch_octaves \\* kPitchFormantFollow\\)/);
-  assert.match(fn, /const double shift_ratio = gender_shift_ratio \\* pitch_shift_ratio/);
+  assert.ok(!fn.includes('if (std::abs(gender - 0.5) < 1e-3) return;'));
+  assert.ok(fn.includes('std::isfinite(f0_ratio)'));
+  assert.ok(fn.includes('clamp(f0_ratio, 0.5, 2.0)'));
+  assert.ok(fn.includes('constexpr double kPitchFormantFollow = 0.10;'));
+  assert.ok(fn.includes('std::exp2(pitch_octaves * kPitchFormantFollow)'));
+  assert.ok(fn.includes('const double shift_ratio = gender_shift_ratio * pitch_shift_ratio'));
 
   const pitchScale = (ratio) =>
     Math.pow(2, Math.max(-1, Math.min(1, Math.log2(ratio))) * 0.10);
