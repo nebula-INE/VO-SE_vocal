@@ -282,11 +282,11 @@ class VoiceManager:
                     filename = line.split("=", 1)[0].strip()
                     if (
                         not filename
-                        or filename.startswith(("/", "\\\\"))
+                        or filename.startswith(("/", chr(92)))
                         or (len(filename) > 1 and filename[1] == ":")
                     ):
                         continue
-                    relative_name = filename.replace("\\\\", os.sep).replace("/", os.sep)
+                    relative_name = filename.replace(chr(92), os.sep).replace("/", os.sep)
                     sample_path = os.path.realpath(os.path.join(voice_dir, relative_name))
                     try:
                         inside = os.path.commonpath([root, sample_path]) == root
