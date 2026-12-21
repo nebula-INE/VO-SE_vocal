@@ -3072,11 +3072,70 @@ class ProjectIOMixin:
             QMessageBox.critical(self, "保存エラー", f"プロジェクトの保存に失敗しました:\n{exc}")
             return False
 
+    def _resolve_selected_voicebank_path(self: Any) -> Optional[str]:
+        """Resolve the selected local voicebank across current and legacy managers."""
+        manager = getattr(self, "voice_manager", None)
+        if manager is None:
+            return None
+
+        # New VoiceManager versions expose this convenience method. Older
+        # desktop packages may still load a manager without it, so do not
+        # make project I/O depend on that method being present.
+        getter = getattr(manager, "get_current_voice_path", None)
+        if callable(getter):
+            try:
+                current_path = getter()
+            except Exception:
+                logger.debug("Current voice path lookup failed; using compatibility lookup", exc_info=True)
+                current_path = None
+            if isinstance(current_path, (str, os.PathLike)):
+                raw_current_path = os.fspath(current_path).strip()
+                # An empty legacy/fallback value must not resolve to the
+                # process working directory via abspath("").
+                if raw_current_path and not raw_current_path.startswith("__INTERNAL__"):
+                    resolved_current_path = os.path.abspath(os.path.expanduser(raw_current_path))
+                    if os.path.isdir(resolved_current_path):
+                        return resolved_current_path
+
+        # Resolve by the MainWindow selection and the manager's existing
+        # voice lookup API. Both legacy dict records and current string paths
+        # are supported.
+        voice_name = str(getattr(self, "current_voice", "") or "").strip()
+        if not voice_name or voice_name in {"未選択", "NONE", "None"}:
+            return None
+
+        voice_record = None
+        voice_path_getter = getattr(manager, "get_voice_path", None)
+        if callable(voice_path_getter):
+            try:
+                voice_record = voice_path_getter(voice_name)
+            except Exception:
+                logger.debug("Legacy voice path lookup failed; using voice index", exc_info=True)
+
+        if voice_record is None:
+            voices = getattr(manager, "voices", None)
+            if isinstance(voices, dict):
+                voice_record = voices.get(voice_name)
+
+        if isinstance(voice_record, dict):
+            voice_record = voice_record.get("path")
+        if isinstance(voice_record, os.PathLike):
+            voice_record = os.fspath(voice_record)
+        if not isinstance(voice_record, str):
+            return None
+
+        voice_record = voice_record.strip()
+        if not voice_record or voice_record.startswith("__INTERNAL__"):
+            return None
+
+        resolved_path = os.path.abspath(os.path.expanduser(voice_record))
+        return resolved_path if os.path.isdir(resolved_path) else None
+
     def export_analysis_to_oto_ini(self: Any):
         """[LIVE] 解析結果 → oto.ini"""
         import shutil
-        target_dir = self.voice_manager.get_current_voice_path()
-        if not target_dir: 
+        target_dir = self._resolve_selected_voicebank_path()
+        if not target_dir:
             return
         
         file_path = os.path.join(target_dir, "oto.ini")
