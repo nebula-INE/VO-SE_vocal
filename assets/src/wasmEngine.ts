@@ -618,7 +618,7 @@ export async function renderStudioOffline(
             const curveFn = bendPoints && bendPoints.length > 0
               ? makeSemitoneCurve(bendPoints, startTimeSec - actualStartTime)
               : undefined;
-            finalBuffer = psolaPitchShiftBuffer(
+            finalBuffer = await psolaPitchShiftBuffer(
               offlineCtx,
               rawSegmentBuffer,
               safePitchRatio,
