@@ -17,7 +17,7 @@ import hashlib
 import pickle
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, asdict, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 import multiprocessing
 
 import numpy as np
@@ -1027,9 +1027,23 @@ class BatchVoiceOptimizer:
         # メモリが極端に少ない環境や、デバッグ時のスタックトレース確認に有用。
         self.use_multiprocessing = use_multiprocessing
 
-    def optimize_voice_bank(self, voice_dir: str, force_redo: bool = False) -> Dict[str, OtoParams]:
+    def optimize_voice_bank(
+        self,
+        voice_dir: str,
+        force_redo: bool = False,
+        progress_callback: Optional[Callable[[int, str], None]] = None,
+    ) -> Dict[str, OtoParams]:
+        def report_progress(percent: int, filename: str) -> None:
+            if progress_callback is None:
+                return
+            try:
+                progress_callback(max(0, min(100, int(percent))), str(filename))
+            except Exception:
+                logger.debug("音源解析の進捗通知をスキップ", exc_info=True)
+
         wav_files = self._collect_wavs(voice_dir)
         if not wav_files:
+            report_progress(100, "WAVファイルがありません")
             return {}
 
         tasks = []
@@ -1041,8 +1055,15 @@ class BatchVoiceOptimizer:
                     continue
             tasks.append(wav_path)
 
+        processed_files = len(wav_files) - len(tasks)
+        if processed_files:
+            report_progress(
+                int(processed_files * 100 / len(wav_files)),
+                "キャッシュ済みファイルを確認しました",
+            )
         if not tasks:
             print(f"[BatchOptimizer] 全 {len(wav_files)} ファイルキャッシュ済み")
+            report_progress(100, "キャッシュ済み")
             return self._load_all_caches(wav_files)
 
         print(f"[BatchOptimizer] {len(tasks)} / {len(wav_files)} ファイルを解析中...")
@@ -1071,6 +1092,12 @@ class BatchVoiceOptimizer:
                             self.training_labels.append(params)
                     except Exception as e:
                         print(f"[ERROR] {path}: {e}")
+                    finally:
+                        processed_files += 1
+                        report_progress(
+                            int(processed_files * 100 / len(wav_files)),
+                            os.path.basename(path),
+                        )
         else:
             # 【シリアルモード】マルチプロセスを使わずメインプロセス内で順次処理。
             # CNNモデルの複製が発生せず、self.recognizer/self.predictorを使い回すため
@@ -1086,6 +1113,12 @@ class BatchVoiceOptimizer:
                         self.training_labels.append(params)
                 except Exception as e:
                     print(f"[ERROR] {path}: {e}")
+                finally:
+                    processed_files += 1
+                    report_progress(
+                        int(processed_files * 100 / len(wav_files)),
+                        os.path.basename(path),
+                    )
 
         # モデル更新（蓄積データが十分あれば）
         if len(self.training_features) >= 20:
@@ -1098,6 +1131,7 @@ class BatchVoiceOptimizer:
 
         cached_results = self._load_all_caches(wav_files)
         results.update(cached_results)
+        report_progress(100, "完了")
         return results
 
     @staticmethod
