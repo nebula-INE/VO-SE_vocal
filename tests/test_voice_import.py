@@ -128,7 +128,7 @@ def test_zip_import_uses_referenced_parent_wavs_without_root_markers(vm, tmp_pat
         zf.writestr("package/Voice/samples/a.wav", b"RIFF")
         zf.writestr(
             "package/Voice/oto/config/oto.ini",
-            "../samples/a.wav=あ,0,100,0,50,20\n",
+            "../../samples/a.wav=あ,0,100,0,50,20\n",
         )
 
     installed_name = vm.install_voice_from_zip(str(archive))
