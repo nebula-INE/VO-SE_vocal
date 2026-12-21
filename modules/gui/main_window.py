@@ -2912,7 +2912,10 @@ class MainWindow(
         # --- 1. MainWindowの状態保持 ---
         self.current_voice = display_name
         self.current_voice_id = internal_id
-        
+        set_current_voice = getattr(self.voice_manager, "set_current_voice", None)
+        if callable(set_current_voice):
+            set_current_voice(display_name)
+
         # --- 2. C++エンジンへのキャラクター適用 ---
         # VoSeEngine側で __INTERNAL__ (公式) か フォルダパス (UTAU) かを判別
         if hasattr(self, 'vo_se_engine') and self.vo_se_engine:
@@ -6398,10 +6401,24 @@ class MainWindow(
         海外勢を凌駕する解析速度と精度を実現します。
         """
         # 1. ターゲットディレクトリの取得とバリデーション
-        target_dir = self.voice_manager.get_current_voice_path()
-        
-        if not target_dir or not os.path.exists(target_dir):
-            QMessageBox.warning(self, "Performance Error", "有効な音源ライブラリがロードされていません。")
+        manager = getattr(self, "voice_manager", None)
+        get_current_voice_path = getattr(manager, "get_current_voice_path", None)
+        try:
+            target_dir = get_current_voice_path() if callable(get_current_voice_path) else None
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Performance Error",
+                f"選択中の音源フォルダを取得できませんでした。\\n{exc}",
+            )
+            return
+
+        if not target_dir or not os.path.isdir(target_dir):
+            QMessageBox.warning(
+                self,
+                "Performance Error",
+                "AI Auto Setup はローカルのUTAU音源を選択した状態で実行してください。",
+            )
             return
 
         # 2. スレッド競合を防止する。終了済みスレッドの参照も安全に破棄する。
