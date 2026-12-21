@@ -3013,7 +3013,7 @@ class MainWindow(
             # ツールバーの主要アイコンも塗り直す
             for attr, name in (
                 ("play_btn", "play"), ("stop_btn", "stop"), ("loop_btn", "loop"),
-                ("talk_button", "talk"), ("open_wav_btn", "open_folder"),
+                ("open_wav_btn", "open_folder"),
                 ("render_btn", "render_export"),
             ):
                 btn = getattr(self, attr, None)
@@ -3185,11 +3185,6 @@ class MainWindow(
         self.toolbar.addWidget(self.time_display_label)
 
         self.toolbar.addSeparator()
-
-        # 読み上げ
-        self.talk_button = QPushButton(icon("talk"), " 読み上げ")
-        self.talk_button.clicked.connect(self.on_talk)
-        self.toolbar.addWidget(self.talk_button)
 
         # 2. テンポ設定
         self.toolbar.addWidget(QLabel(" Tempo: "))
