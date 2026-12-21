@@ -3148,7 +3148,7 @@ class MainWindow(
         from PySide6.QtGui import QAction
         from modules.gui.icons import icon
 
-        ICON_SIZE = QSize(16, 16)
+        ICON_SIZE = QSize(24, 24)
 
         self.toolbar = QToolBar("Main Toolbar")
         self.addToolBar(self.toolbar)
@@ -3248,6 +3248,18 @@ class MainWindow(
         self.theme_btn.setObjectName("SecondaryButton")
         self.theme_btn.clicked.connect(self.toggle_theme)
         self.toolbar.addWidget(self.theme_btn)
+
+        # Embedded toolbar buttons do not inherit QToolBar.setIconSize().
+        for button in (
+            self.play_btn,
+            self.stop_btn,
+            self.loop_btn,
+            self.talk_button,
+            self.open_wav_btn,
+            self.render_btn,
+            self.theme_btn,
+        ):
+            button.setIconSize(ICON_SIZE)
 
     def setup_main_editor_area(self):
         """メインエディタエリア（トラックリスト + タイムライン）"""
@@ -3387,14 +3399,14 @@ class MainWindow(
         from PySide6.QtCore import QSize
         self.lyrics_button = QPushButton(" 歌詞一括入力")
         self.lyrics_button.setIcon(icon("pen"))
-        self.lyrics_button.setIconSize(QSize(18, 18))
+        self.lyrics_button.setIconSize(QSize(22, 22))
         self.lyrics_button.setObjectName("PrimaryButton")
         self.lyrics_button.setFixedHeight(36)
         self.lyrics_button.clicked.connect(self.on_click_apply_lyrics_bulk)
         cp = getattr(self, "_control_panel_layout", None)
         if cp is not None:
             # 専用の1行を使わず、コントロールバーの末尾（stretchの手前）に入れる
-            self.lyrics_button.setFixedHeight(30)
+            self.lyrics_button.setFixedHeight(38)
             cp.addWidget(self.lyrics_button)
         else:
             bottom_box.addWidget(self.lyrics_button)
@@ -3409,6 +3421,9 @@ class MainWindow(
         """
         from modules.gui.icons import icon
         from modules.gui.flow_layout import FlowLayout
+        from PySide6.QtCore import QSize
+
+        ICON_SIZE = QSize(22, 22)
         # 幅が足りないときは重ならずに次の行へ折り返す（QHBoxLayout だと
         # 最小幅を下回ったとき、ボタン同士が重なって見えていた）
         panel_layout = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
@@ -3470,6 +3485,15 @@ class MainWindow(
         self.auto_lyrics_button.setObjectName("SecondaryButton")
         self.auto_lyrics_button.clicked.connect(self.on_click_auto_lyrics)
         panel_layout.addWidget(self.auto_lyrics_button)
+
+        for button in (
+            self.record_button,
+            self.open_button,
+            self.rescan_voices_button,
+            self.ai_analyze_button,
+            self.auto_lyrics_button,
+        ):
+            button.setIconSize(ICON_SIZE)
 
         # --- パラメーター切り替えボタン ---
         param_row = QHBoxLayout()
