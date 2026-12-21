@@ -6409,7 +6409,7 @@ class MainWindow(
             QMessageBox.warning(
                 self,
                 "Performance Error",
-                f"選択中の音源フォルダを取得できませんでした。\\n{exc}",
+                f"選択中の音源フォルダを取得できませんでした。\n{exc}",
             )
             return
 
