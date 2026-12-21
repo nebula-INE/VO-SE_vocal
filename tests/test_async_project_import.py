@@ -871,3 +871,41 @@ def test_voicebank_import_completion_uses_status_bar_without_modal_success_popup
     assert gallery.updated is True
     assert window._voice_bank_import_worker is None
 
+def test_vos_file_drop_routes_to_project_loader():
+    from modules.gui.mixins.project_io_mixin import ProjectIOMixin
+
+    loaded = []
+    imported_voicebanks = []
+
+    class FakeUrl:
+        def toLocalFile(self):
+            return "/tmp/portable-project.vos"
+
+        def toString(self):
+            return "file:///tmp/portable-project.vos"
+
+    class FakeMimeData:
+        def hasUrls(self):
+            return True
+
+        def urls(self):
+            return [FakeUrl()]
+
+    class FakeEvent:
+        def mimeData(self):
+            return FakeMimeData()
+
+    class FakeStatusBar:
+        def showMessage(self, *_args, **_kwargs):
+            pass
+
+    window = type("FakeWindow", (), {})()
+    window.load_file_from_path = lambda path: loaded.append(path) or True
+    window.import_voice_bank = lambda *args, **kwargs: imported_voicebanks.append(args)
+    window.statusBar = lambda: FakeStatusBar()
+
+    ProjectIOMixin.dropEvent(window, FakeEvent())
+
+    assert loaded == ["/tmp/portable-project.vos"]
+    assert imported_voicebanks == []
+
