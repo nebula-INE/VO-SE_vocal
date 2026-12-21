@@ -231,6 +231,80 @@ class VoiceManager:
             
         return config
 
+    @staticmethod
+    def _find_zip_voice_root(extract_root, oto_dir):
+        """Find the bank root around a deeply nested oto.ini without losing WAV siblings.
+
+        Prefer the nearest UTAU root marker. If no marker exists, include enclosing
+        directories needed by real sample paths referenced from oto.ini.
+        """
+        root = os.path.realpath(extract_root)
+        voice_dir = os.path.realpath(oto_dir)
+        try:
+            if os.path.commonpath([root, voice_dir]) != root:
+                return voice_dir
+        except ValueError:
+            return voice_dir
+
+        current = voice_dir
+        while True:
+            try:
+                names = {
+                    entry.name.casefold()
+                    for entry in os.scandir(current)
+                }
+            except OSError:
+                names = set()
+            if "character.txt" in names or "readme.txt" in names:
+                return current
+            if current == root:
+                break
+            parent = os.path.dirname(current)
+            if parent == current:
+                break
+            current = parent
+
+        dependency_directories = [voice_dir]
+        try:
+            oto_name = next(
+                name for name in os.listdir(voice_dir)
+                if name.casefold() == "oto.ini"
+            )
+            with open(
+                os.path.join(voice_dir, oto_name),
+                "r",
+                encoding="cp932",
+                errors="ignore",
+            ) as oto_file:
+                for line in oto_file:
+                    if "=" not in line:
+                        continue
+                    filename = line.split("=", 1)[0].strip()
+                    if (
+                        not filename
+                        or filename.startswith(("/", "\\\\"))
+                        or (len(filename) > 1 and filename[1] == ":")
+                    ):
+                        continue
+                    relative_name = filename.replace("\\\\", os.sep).replace("/", os.sep)
+                    sample_path = os.path.realpath(os.path.join(voice_dir, relative_name))
+                    try:
+                        inside = os.path.commonpath([root, sample_path]) == root
+                    except ValueError:
+                        inside = False
+                    if inside and os.path.isfile(sample_path):
+                        dependency_directories.append(os.path.dirname(sample_path))
+        except (OSError, StopIteration):
+            pass
+
+        try:
+            common_root = os.path.commonpath(dependency_directories)
+            if os.path.commonpath([root, common_root]) == root:
+                return common_root
+        except ValueError:
+            pass
+        return voice_dir
+
     def install_voice_from_zip(self, zip_path):
         """Import a ZIP voicebank using same-volume staging and an atomic directory move."""
         import zipfile
@@ -251,16 +325,27 @@ class VoiceManager:
                 prefix=".vose-import-",
                 dir=voice_root,
             ) as tmp_dir:
+                extract_root = os.path.join(tmp_dir, "extracted")
+                os.makedirs(extract_root, exist_ok=True)
                 with zipfile.ZipFile(zip_path, "r") as zf:
                     # No fixed archive-size/member-count ceiling: safe_extract_zip
                     # checks real destination free space and validates every path.
-                    safe_extract_zip(zf, tmp_dir, collect_paths=False)
+                    safe_extract_zip(zf, extract_root, collect_paths=False)
 
-                candidates = self.find_oto_dirs(tmp_dir)
+                candidates = self.find_oto_dirs(extract_root)
                 if not candidates:
                     raise ValueError("oto.ini が見つからないため、UTAU音源として認識できません。")
 
-                dest_dir = self._move_voice_dir(candidates[0])
+                # A bank may keep oto.ini several folders below its actual root.
+                # Move the enclosing bank so root metadata and ../ WAV references
+                # are retained instead of importing only the oto.ini directory.
+                bank_root = self._find_zip_voice_root(extract_root, candidates[0])
+                preferred_name = (
+                    os.path.splitext(os.path.basename(zip_path))[0]
+                    if os.path.realpath(bank_root) == os.path.realpath(extract_root)
+                    else None
+                )
+                dest_dir = self._move_voice_dir(bank_root, preferred_name=preferred_name)
         except Exception:
             if not root_existed:
                 try:
@@ -333,8 +418,8 @@ class VoiceManager:
                 installed_name = next(iter(added_names))
         return installed_name
 
-    def _unique_voice_destination(self, src_dir):
-        voice_name = os.path.basename(src_dir.rstrip(os.sep)) or "ImportedVoice"
+    def _unique_voice_destination(self, src_dir, preferred_name=None):
+        voice_name = preferred_name or os.path.basename(src_dir.rstrip(os.sep)) or "ImportedVoice"
         safe_name = "".join(
             ch for ch in voice_name if ch not in '<>:"/\\\\|?*'
         ).strip() or "ImportedVoice"
@@ -348,11 +433,11 @@ class VoiceManager:
             idx += 1
         return dest_dir
 
-    def _move_voice_dir(self, src_dir):
+    def _move_voice_dir(self, src_dir, preferred_name=None):
         """Move a staged same-volume voicebank into place without duplicating its data."""
         import shutil
 
-        dest_dir = self._unique_voice_destination(src_dir)
+        dest_dir = self._unique_voice_destination(src_dir, preferred_name=preferred_name)
         try:
             os.replace(src_dir, dest_dir)
             self._register_managed_voice(dest_dir)
