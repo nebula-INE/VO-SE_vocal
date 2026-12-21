@@ -6,6 +6,7 @@ import sys
 import logging
 import json
 import tempfile
+from typing import Optional
 
 
 def get_resource_path(relative_path: str) -> str:
