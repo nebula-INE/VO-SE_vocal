@@ -65,10 +65,7 @@ def prepare_icon_assets(source_path: Path, output_dir: Path) -> tuple[Path, Path
     # scale the full image bounds, so those margins make the actual logo look
     # smaller than neighboring app icons. Crop only transparent padding while
     # preserving the artwork's original aspect ratio and rounded silhouette.
-    visible_alpha = artwork.getchannel("A").point(
-        lambda alpha: 255 if alpha > 8 else 0
-    )
-    artwork_bounds = visible_alpha.getbbox()
+    artwork_bounds = artwork.getchannel("A").getbbox()
     if artwork_bounds is None:
         raise ValueError(f"Desktop icon artwork is fully transparent: {source_path}")
     artwork = artwork.crop(artwork_bounds)
