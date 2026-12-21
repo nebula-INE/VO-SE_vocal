@@ -82,3 +82,31 @@ test('Web pitch bends use PSOLA semitone curves and keep playback-rate fallback 
   assert.match(block, /bendBaseRate \* Math\.max\(0\.5, Math\.min\(2\.0, Math\.pow\(2, st \/ 12\)\)\)/);
 });
 
+
+
+test('PSOLA pitch analysis yields between bounded frame batches', () => {
+  const psola = fs.readFileSync('assets/src/psolaPitchShift.ts', 'utf8');
+  assert.match(psola, /async function estimatePeriods\\(/);
+  assert.match(psola, /if \\(f > 0 && f % 8 === 0\\) await yieldToEventLoop\\(\\)/);
+  assert.match(psola, /async function buildPitchMarks\\(/);
+  assert.match(psola, /await estimatePeriods\\(mono, sr, o\\)/);
+});
+
+test('TD-PSOLA synthesis and loudness matching yield during long buffers', () => {
+  const psola = fs.readFileSync('assets/src/psolaPitchShift.ts', 'utf8');
+  assert.match(psola, /async function tdPsolaSynthesize\\(/);
+  assert.match(psola, /guard % 128 === 0\\) await yieldToEventLoop\\(\\)/);
+  assert.match(psola, /async function matchLoudness\\(/);
+  assert.match(psola, /await yieldToEventLoop\\(\\);\\n      const fp = i \\/ block/);
+});
+
+test('all PSOLA renderer call sites await the asynchronous DSP path', () => {
+  const psola = fs.readFileSync('assets/src/psolaPitchShift.ts', 'utf8');
+  const webEngine = fs.readFileSync('assets/src/wasmEngine.ts', 'utf8');
+  const psolaEngine = fs.readFileSync('assets/src/psolaEngine.ts', 'utf8');
+  assert.match(psola, /export async function psolaPitchAndTimeShiftBuffer\\(/);
+  assert.match(psola, /await tdPsolaSynthesize\\(/);
+  assert.match(psola, /await matchLoudness\\(/);
+  assert.match(webEngine, /finalBuffer = await psolaPitchShiftBuffer\\(/);
+  assert.match(psolaEngine, /finalBuffer = await psolaPitchAndTimeShiftBuffer\\(/);
+});
