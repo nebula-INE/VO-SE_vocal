@@ -499,7 +499,7 @@ export async function renderPsolaOffline(
             const curveFn = bendPoints && bendPoints.length > 0
               ? makeSemitoneCurve(bendPoints, startTimeSec - actualStartTime)
               : undefined;
-            finalBuffer = psolaPitchAndTimeShiftBuffer(
+            finalBuffer = await psolaPitchAndTimeShiftBuffer(
               offlineCtx,
               sourceBuffer,
               safePitchRatio,
