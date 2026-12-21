@@ -51,6 +51,12 @@ const DEFAULT_OPTS: Required<PsolaOptions> = {
   onPitchCurveApplied: undefined as unknown as (applied: boolean) => void,
 };
 
+// Yield to the browser between bounded DSP batches so long notes do not
+// monopolize the UI thread. The synthesis math and output samples are unchanged.
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 // ------------------------------------------------------------
 // 4点 3次エルミート（Catmull-Rom）補間:
 // 滑らかな $C^1$ 連続性を持ち、高調波歪みやプチノイズを発生させない
@@ -370,11 +376,11 @@ interface PsolaMark {
 }
 
 /** 区間ごとのF0(周期)推定: 1/D ダウンサンプルした信号上のNSDF(McLeod) */
-function estimatePeriods(
+async function estimatePeriods(
   mono: Float32Array,
   sr: number,
   o: Required<PsolaOptions>
-): { hop: number; period: number[]; voiced: boolean[] } {
+): Promise<{ hop: number; period: number[]; voiced: boolean[] }> {
   const D = Math.max(1, Math.round(sr / 11025));
   const fsd = sr / D;
   const nd = Math.floor(mono.length / D);
@@ -383,6 +389,7 @@ function estimatePeriods(
     let a = 0;
     for (let k = 0; k < D; k++) a += mono[i * D + k];
     x[i] = a / D;
+    if (i > 0 && (i & 0x3fff) === 0) await yieldToEventLoop();
   }
 
   const minLag = Math.max(2, Math.floor(fsd / o.maxF0Hz));
@@ -392,7 +399,10 @@ function estimatePeriods(
   const nFrames = Math.max(1, Math.floor(nd / hopD) + 1);
 
   let gMax = 0;
-  for (let i = 0; i < nd; i++) gMax = Math.max(gMax, Math.abs(x[i]));
+  for (let i = 0; i < nd; i++) {
+    gMax = Math.max(gMax, Math.abs(x[i]));
+    if (i > 0 && (i & 0x3fff) === 0) await yieldToEventLoop();
+  }
   const energyGate = Math.max(1e-4, gMax * 0.02);
 
   const period = new Array<number>(nFrames).fill(0);
@@ -400,6 +410,7 @@ function estimatePeriods(
   const nsdf = new Float32Array(maxLag + 2);
 
   for (let f = 0; f < nFrames; f++) {
+    if (f > 0 && f % 8 === 0) await yieldToEventLoop();
     const start = f * hopD - (W >> 1);
     let e0 = 0;
     for (let j = 0; j < W; j++) {
@@ -456,13 +467,13 @@ function estimatePeriods(
   return { hop: hopD * D, period: sm, voiced };
 }
 
-function buildPitchMarks(
+async function buildPitchMarks(
   mono: Float32Array,
   sr: number,
   o: Required<PsolaOptions>
-): { marks: PsolaMark[]; voicedRatio: number } {
+): Promise<{ marks: PsolaMark[]; voicedRatio: number }> {
   const n = mono.length;
-  const { hop, period, voiced } = estimatePeriods(mono, sr, o);
+  const { hop, period, voiced } = await estimatePeriods(mono, sr, o);
   const nF = period.length;
 
   const frameAt = (pos: number) => Math.max(0, Math.min(nF - 1, Math.round(pos / hop)));
@@ -492,7 +503,10 @@ function buildPitchMarks(
   const marks: PsolaMark[] = [];
   let pos = 0;
   let voicedCount = 0;
+  let markIterations = 0;
   while (pos < n) {
+    if (markIterations > 0 && markIterations % 256 === 0) await yieldToEventLoop();
+    markIterations++;
     const v = voiced[frameAt(pos)];
     if (v) {
       const P = periodAt(pos);
@@ -515,14 +529,14 @@ function buildPitchMarks(
 }
 
 /** TD-PSOLA 本体。analysisTime = outputTime * (srcLen/outLen) でピッチと時間を独立制御 */
-function tdPsolaSynthesize(
+async function tdPsolaSynthesize(
   chans: Float32Array[],
   marks: PsolaMark[],
   sr: number,
   baseRatio: number,
   outLen: number,
   curve?: (tOutSec: number) => number
-): Float32Array[] {
+): Promise<Float32Array[]> {
   const srcLen = chans[0].length;
   const timeScale = srcLen / outLen;
   const outs = chans.map(() => new Float32Array(outLen));
@@ -542,6 +556,7 @@ function tdPsolaSynthesize(
   let guard = 0;
   const maxIter = outLen * 2 + 1000;
   while (tOut < outLen && guard++ < maxIter) {
+    if (guard > 1 && guard % 128 === 0) await yieldToEventLoop();
     const tIn = tOut * timeScale;
     while (mi + 1 < marks.length && Math.abs(marks[mi + 1].pos - tIn) <= Math.abs(marks[mi].pos - tIn)) mi++;
     const m = marks[mi];
@@ -577,7 +592,7 @@ function tdPsolaSynthesize(
  * 声質(スペクトル包絡)を保ったままピッチを変えると、F1が基本周波数付近にある母音(う/ゆ/ぶ 等)では
  * 新しいF0位置の包絡値が下がり、音量が落ちる。元素材の短時間RMSに合わせてゆるやかに補正する。
  */
-function matchLoudness(srcMono: Float32Array, outs: Float32Array[], sr: number): void {
+async function matchLoudness(srcMono: Float32Array, outs: Float32Array[], sr: number): Promise<void> {
   const outLen = outs[0].length;
   const block = Math.max(64, Math.round(sr * 0.02));
   const nB = Math.max(1, Math.ceil(outLen / block));
@@ -603,6 +618,7 @@ function matchLoudness(srcMono: Float32Array, outs: Float32Array[], sr: number):
   for (let ch = 0; ch < outs.length; ch++) {
     const d = outs[ch];
     for (let i = 0; i < outLen; i++) {
+      if (i > 0 && (i & 0xffff) === 0) await yieldToEventLoop();
       const fp = i / block - 0.5;
       const b0 = Math.max(0, Math.min(nB - 1, Math.floor(fp)));
       const b1 = Math.min(nB - 1, b0 + 1);
@@ -647,13 +663,13 @@ function legacyResampleShiftBuffer(
 // ------------------------------------------------------------
 // 公開 API: ピッチ & タイムシフト
 // ------------------------------------------------------------
-export function psolaPitchAndTimeShiftBuffer(
+export async function psolaPitchAndTimeShiftBuffer(
   ctx: BaseAudioContext,
   srcBuffer: AudioBuffer,
   pitchRatio: number,
   targetLengthSamples?: number,
   opts: PsolaOptions = {}
-): AudioBuffer {
+): Promise<AudioBuffer> {
   const o = { ...DEFAULT_OPTS, ...opts } as Required<PsolaOptions>;
   const sampleRate = srcBuffer.sampleRate;
   const numCh = srcBuffer.numberOfChannels;
@@ -676,7 +692,7 @@ export function psolaPitchAndTimeShiftBuffer(
   let marks: PsolaMark[] = [];
   let voicedRatio = 0;
   try {
-    ({ marks, voicedRatio } = buildPitchMarks(mono, sampleRate, o));
+    ({ marks, voicedRatio } = await buildPitchMarks(mono, sampleRate, o));
   } catch {
     marks = [];
   }
@@ -691,7 +707,7 @@ export function psolaPitchAndTimeShiftBuffer(
   const residual = pitchRatio / psolaRatio;
   const interLen = residual === 1 ? outLen : Math.max(1, Math.round(outLen * residual));
 
-  let result = tdPsolaSynthesize(chans, marks, sampleRate, psolaRatio, interLen, curve);
+  let result = await tdPsolaSynthesize(chans, marks, sampleRate, psolaRatio, interLen, curve);
   if (residual !== 1) {
     result = result.map((d) => {
       const out = new Float32Array(outLen);
@@ -700,7 +716,7 @@ export function psolaPitchAndTimeShiftBuffer(
     });
   }
 
-  matchLoudness(mono, result, sampleRate);
+  await matchLoudness(mono, result, sampleRate);
 
   const outBuffer = ctx.createBuffer(numCh, outLen, sampleRate);
   for (let ch = 0; ch < numCh; ch++) {
@@ -714,11 +730,11 @@ export function psolaPitchAndTimeShiftBuffer(
 // ------------------------------------------------------------
 // 公開 API: ピッチシフトのみ（長さは維持）
 // ------------------------------------------------------------
-export function psolaPitchShiftBuffer(
+export async function psolaPitchShiftBuffer(
   ctx: BaseAudioContext,
   srcBuffer: AudioBuffer,
   pitchRatio: number,
   opts: PsolaOptions = {}
-): AudioBuffer {
+): Promise<AudioBuffer> {
   return psolaPitchAndTimeShiftBuffer(ctx, srcBuffer, pitchRatio, srcBuffer.length, opts);
 }
