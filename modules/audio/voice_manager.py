@@ -6,6 +6,7 @@ import sys
 import logging
 import json
 import tempfile
+from typing import Optional
 
 
 def get_resource_path(relative_path: str) -> str:
@@ -49,6 +50,7 @@ class VoiceManager:
         self.voices_dir = os.path.join(self.base_path, "assets", "voices")
         self.internal_voice_dir = os.path.join(self.base_path, "voice_banks")
         self.voices = {}  # { "キャラ名": "絶対パス" }
+        self.current_voice_name = None
 
     def _repair_garbled_names(self, cancel_event=None) -> None:
         """アプリの保存先(voice_banks 等)内の、文字化けしたフォルダ名・ファイル名を直す。"""
@@ -555,3 +557,65 @@ class VoiceManager:
 
     def get_voice_path(self, name):
         return self.voices.get(name)
+
+    def set_current_voice(self, voice_name) -> None:
+        """現在選択されている音源名を保持する。"""
+        normalized = str(voice_name).strip() if voice_name is not None else ""
+        self.current_voice_name = normalized or None
+
+    def get_current_voice_path(self) -> Optional[str]:
+        """選択中のローカル音源フォルダを返す。内蔵音源は対象外。"""
+        if not self.current_voice_name:
+            return None
+        voice_path = self.get_voice_path(self.current_voice_name)
+        if isinstance(voice_path, dict):
+            voice_path = voice_path.get("path")
+        if not isinstance(voice_path, str) or not voice_path or voice_path == "__INTERNAL__":
+            return None
+        voice_path = os.path.abspath(os.path.expanduser(voice_path))
+        return voice_path if os.path.isdir(voice_path) else None
+
+    def run_batch_voice_analysis(self, target_voice_dir, progress_callback=None):
+        """Run oto analysis in-process and return aliases mapped to note parameters.
+
+        The desktop UI runs this method from a QThread.  Starting a process pool
+        from that thread is unsafe in frozen desktop builds, so this path always
+        uses the optimizer's bounded serial mode.
+        """
+        voice_dir = os.path.abspath(os.path.expanduser(os.fspath(target_voice_dir)))
+        if not os.path.isdir(voice_dir):
+            raise FileNotFoundError(f"音源フォルダが見つかりません: {voice_dir}")
+
+        from modules.tools.batch_voice_optimizer import BatchVoiceOptimizer
+
+        cache_dir = os.path.join(os.path.dirname(self.user_voice_dir), "cache", "oto_cache")
+        optimizer = BatchVoiceOptimizer(
+            target_sr=16000,
+            cache_dir=cache_dir,
+            max_workers=1,
+            use_multiprocessing=False,
+        )
+        optimized = optimizer.optimize_voice_bank(
+            voice_dir,
+            progress_callback=progress_callback,
+        )
+
+        results = {}
+        for wav_path, params in optimized.items():
+            alias = os.path.splitext(os.path.basename(wav_path))[0]
+            if not alias or params is None:
+                continue
+
+            def _number(field):
+                try:
+                    value = float(getattr(params, field, 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    return 0.0
+                return value if value == value and abs(value) != float("inf") else 0.0
+
+            results[alias] = [
+                _number("offset"),
+                _number("overlap"),
+                _number("preutter"),
+            ]
+        return results
