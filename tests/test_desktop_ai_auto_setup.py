@@ -63,7 +63,9 @@ def test_batch_voice_analysis_uses_serial_optimizer_and_maps_oto_parameters(
     fake_module = SimpleNamespace(BatchVoiceOptimizer=FakeOptimizer)
     monkeypatch.setitem(sys.modules, "modules.tools.batch_voice_optimizer", fake_module)
 
-    results = manager.run_batch_voice_analysis(str(voice_dir), progress.append)
+    results = manager.run_batch_voice_analysis(
+        str(voice_dir), lambda percent, filename: progress.append((percent, filename))
+    )
 
     assert captured["use_multiprocessing"] is False
     assert captured["max_workers"] == 1
