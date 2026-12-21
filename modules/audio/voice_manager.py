@@ -356,7 +356,18 @@ class VoiceManager:
             raise
 
         self.scan_voices()
-        return os.path.basename(dest_dir)
+        relative_voice_dir = os.path.relpath(candidates[0], bank_root)
+        installed_voice_dir = (
+            dest_dir
+            if relative_voice_dir == "."
+            else os.path.join(dest_dir, relative_voice_dir)
+        )
+        installed_name = os.path.basename(dest_dir)
+        # Keep the friendly bank name while pointing the entry at the actual
+        # directory containing oto.ini, which may be nested inside the bank.
+        if os.path.isdir(installed_voice_dir):
+            self.voices[installed_name] = installed_voice_dir
+        return installed_name
 
     # ------------------------------------------------------------------
     # フォルダからの取り込み
@@ -606,28 +617,66 @@ class VoiceManager:
         except (OSError, TypeError, ValueError):
             return False
 
-    def delete_user_voice(self, voice_path):
-        """Delete one voicebank folder stored directly in VO-SE's writable voice directory.
+    def _managed_voice_root_for_nested_path(self, voice_path):
+        """Resolve an imported nested oto.ini directory to its registered bank root."""
+        target = os.path.realpath(os.path.abspath(os.path.expanduser(voice_path)))
+        root = os.path.realpath(self.user_voice_dir)
+        try:
+            if os.path.commonpath([root, target]) != root:
+                return None
+        except ValueError:
+            return None
 
-        This supports both registry-managed imports and local voicebanks installed by
-        older releases. Only the selected directory inside user_voice_dir is removed;
-        folders elsewhere (including OpenUTAU/system voice directories) are untouched.
+        current = target
+        while os.path.dirname(current) != root:
+            parent = os.path.dirname(current)
+            if parent == current:
+                return None
+            current = parent
+
+        name = os.path.basename(current)
+        if (
+            name not in self._read_managed_voice_registry()
+            or os.path.islink(current)
+            or not os.path.isdir(current)
+        ):
+            return None
+        try:
+            return current if os.path.commonpath([current, target]) == current else None
+        except ValueError:
+            return None
+
+    def delete_user_voice(self, voice_path):
+        """Delete a registered bank, including imports whose oto.ini is nested.
+
+        Legacy folders directly inside user_voice_dir remain supported. Nested
+        external paths and unregistered directories are never treated as local.
         """
         self.scan_voices()
-        if not isinstance(voice_path, str) or not self.is_local_voice(voice_path):
+        if not isinstance(voice_path, str):
             raise ValueError(
-                "削除できるのはVO-SEの音源保存先直下にあるUTAU音源だけです。"
+                "削除できるのはVO-SEの音源保存先に登録されたUTAU音源だけです。"
             )
 
-        target = os.path.realpath(os.path.abspath(os.path.expanduser(voice_path)))
+        requested_target = os.path.realpath(os.path.abspath(os.path.expanduser(voice_path)))
         registered_paths = set()
         for registered in self.voices.values():
             if isinstance(registered, (str, os.PathLike)):
                 value = str(registered)
                 if value and not value.startswith("__INTERNAL__"):
                     registered_paths.add(os.path.realpath(os.path.abspath(os.path.expanduser(value))))
-        if target not in registered_paths:
+        if requested_target not in registered_paths:
             raise ValueError("音源一覧に登録されていない音源は削除できません。")
+
+        target = (
+            requested_target
+            if self.is_local_voice(requested_target)
+            else self._managed_voice_root_for_nested_path(requested_target)
+        )
+        if target is None:
+            raise ValueError(
+                "削除できるのはVO-SEの音源保存先直下にある登録済み音源だけです。"
+            )
 
         import shutil
 
