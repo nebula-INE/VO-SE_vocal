@@ -117,8 +117,11 @@ def test_zip_import_finds_deep_bank_root_and_keeps_parent_samples(vm, tmp_path):
     installed_root = os.path.join(vm.user_voice_dir, installed_name)
 
     assert installed_name == "VoiceBank"
+    assert vm.voices[installed_name] == os.path.join(installed_root, "voice", "config")
     assert os.path.isfile(os.path.join(installed_root, "voice", "config", "oto.ini"))
     assert os.path.isfile(os.path.join(installed_root, "samples", "a.wav"))
+    assert vm.delete_user_voice(vm.voices[installed_name]) == "VoiceBank"
+    assert not os.path.exists(installed_root)
 
 
 @pytest.mark.unit
