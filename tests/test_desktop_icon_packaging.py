@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from scripts.prepare_app_icons import prepare_icon_assets
+from scripts.prepare_app_icons import ARTWORK_MAX_SIZE, prepare_icon_assets
 
 
 def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None:
@@ -30,6 +30,9 @@ def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None
         visible_height = visible_bounds[3] - visible_bounds[1]
         # Lanczos resampling leaves a faint alpha fringe around the mark.
         assert abs((visible_width / visible_height) - 2.0) < 0.12
+        # Transparent source padding must be cropped before scaling; otherwise
+        # desktop launchers display the logo noticeably smaller than other apps.
+        assert visible_width >= ARTWORK_MAX_SIZE - 4
 
     with Image.open(ico_path) as ico:
         assert ico.format == "ICO"

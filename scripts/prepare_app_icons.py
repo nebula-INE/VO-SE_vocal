@@ -61,8 +61,16 @@ def prepare_icon_assets(source_path: Path, output_dir: Path) -> tuple[Path, Path
             raise ValueError(f"Invalid desktop icon dimensions: {source.size}")
         artwork = source.convert("RGBA")
 
-    # Fit the complete artwork inside a square canvas. This preserves the
-    # original aspect ratio instead of stretching a landscape logo vertically.
+    # Source artwork may be embedded in a wide transparent canvas. OS launchers
+    # scale the full image bounds, so those margins make the actual logo look
+    # smaller than neighboring app icons. Crop only transparent padding while
+    # preserving the artwork's original aspect ratio and rounded silhouette.
+    artwork_bounds = artwork.getchannel("A").getbbox()
+    if artwork_bounds is None:
+        raise ValueError(f"Desktop icon artwork is fully transparent: {source_path}")
+    artwork = artwork.crop(artwork_bounds)
+
+    # Leave a consistent, modest safety margin around the visible mark.
     fitted = ImageOps.contain(
         artwork,
         (ARTWORK_MAX_SIZE, ARTWORK_MAX_SIZE),
@@ -114,7 +122,7 @@ def prepare_icon_assets(source_path: Path, output_dir: Path) -> tuple[Path, Path
 
     print(
         "Prepared desktop icons from "
-        f"{source_path} ({artwork.width}x{artwork.height}) -> "
+        f"{source_path} (trimmed artwork {artwork.width}x{artwork.height}) -> "
         f"{png_path}, {ico_path}, {icns_path}"
     )
     return png_path, ico_path, icns_path
