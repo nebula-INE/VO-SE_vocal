@@ -3089,9 +3089,13 @@ class ProjectIOMixin:
                 logger.debug("Current voice path lookup failed; using compatibility lookup", exc_info=True)
                 current_path = None
             if isinstance(current_path, (str, os.PathLike)):
-                current_path = os.path.abspath(os.path.expanduser(os.fspath(current_path)))
-                if os.path.isdir(current_path):
-                    return current_path
+                raw_current_path = os.fspath(current_path).strip()
+                # An empty legacy/fallback value must not resolve to the
+                # process working directory via abspath("").
+                if raw_current_path and not raw_current_path.startswith("__INTERNAL__"):
+                    resolved_current_path = os.path.abspath(os.path.expanduser(raw_current_path))
+                    if os.path.isdir(resolved_current_path):
+                        return resolved_current_path
 
         # Resolve by the MainWindow selection and the manager's existing
         # voice lookup API. Both legacy dict records and current string paths
