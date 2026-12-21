@@ -45,3 +45,17 @@ def test_selected_voicebank_path_rejects_embedded_and_missing_paths(tmp_path):
 
     assert ProjectIOMixin._resolve_selected_voicebank_path(embedded_window) is None
     assert ProjectIOMixin._resolve_selected_voicebank_path(missing_window) is None
+
+
+def test_selected_voicebank_path_rejects_empty_current_path_instead_of_using_working_directory(tmp_path, monkeypatch):
+    manager = SimpleNamespace(
+        get_current_voice_path=lambda: "",
+        voices={"Voice": ""},
+    )
+    window = SimpleNamespace(
+        voice_manager=manager,
+        current_voice="Voice",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert ProjectIOMixin._resolve_selected_voicebank_path(window) is None
