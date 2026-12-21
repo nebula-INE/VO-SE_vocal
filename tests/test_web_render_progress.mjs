@@ -86,27 +86,27 @@ test('Web pitch bends use PSOLA semitone curves and keep playback-rate fallback 
 
 test('PSOLA pitch analysis yields between bounded frame batches', () => {
   const psola = fs.readFileSync('assets/src/psolaPitchShift.ts', 'utf8');
-  assert.match(psola, /async function estimatePeriods\\(/);
-  assert.match(psola, /if \\(f > 0 && f % 8 === 0\\) await yieldToEventLoop\\(\\)/);
-  assert.match(psola, /async function buildPitchMarks\\(/);
-  assert.match(psola, /await estimatePeriods\\(mono, sr, o\\)/);
+  assert.ok(psola.includes('async function estimatePeriods('));
+  assert.ok(psola.includes('if (f > 0 && f % 8 === 0) await yieldToEventLoop();'));
+  assert.ok(psola.includes('async function buildPitchMarks('));
+  assert.ok(psola.includes('await estimatePeriods(mono, sr, o)'));
 });
 
 test('TD-PSOLA synthesis and loudness matching yield during long buffers', () => {
   const psola = fs.readFileSync('assets/src/psolaPitchShift.ts', 'utf8');
-  assert.match(psola, /async function tdPsolaSynthesize\\(/);
-  assert.match(psola, /guard % 128 === 0\\) await yieldToEventLoop\\(\\)/);
-  assert.match(psola, /async function matchLoudness\\(/);
-  assert.match(psola, /await yieldToEventLoop\\(\\);\\n      const fp = i \\/ block/);
+  assert.ok(psola.includes('async function tdPsolaSynthesize('));
+  assert.ok(psola.includes('guard % 128 === 0) await yieldToEventLoop();'));
+  assert.ok(psola.includes('async function matchLoudness('));
+  assert.ok(psola.includes('await yieldToEventLoop();\n      const fp = i / block'));
 });
 
 test('all PSOLA renderer call sites await the asynchronous DSP path', () => {
   const psola = fs.readFileSync('assets/src/psolaPitchShift.ts', 'utf8');
   const webEngine = fs.readFileSync('assets/src/wasmEngine.ts', 'utf8');
   const psolaEngine = fs.readFileSync('assets/src/psolaEngine.ts', 'utf8');
-  assert.match(psola, /export async function psolaPitchAndTimeShiftBuffer\\(/);
-  assert.match(psola, /await tdPsolaSynthesize\\(/);
-  assert.match(psola, /await matchLoudness\\(/);
-  assert.match(webEngine, /finalBuffer = await psolaPitchShiftBuffer\\(/);
-  assert.match(psolaEngine, /finalBuffer = await psolaPitchAndTimeShiftBuffer\\(/);
+  assert.ok(psola.includes('export async function psolaPitchAndTimeShiftBuffer('));
+  assert.ok(psola.includes('await tdPsolaSynthesize('));
+  assert.ok(psola.includes('await matchLoudness('));
+  assert.ok(webEngine.includes('finalBuffer = await psolaPitchShiftBuffer('));
+  assert.ok(psolaEngine.includes('finalBuffer = await psolaPitchAndTimeShiftBuffer('));
 });
