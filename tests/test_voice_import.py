@@ -103,6 +103,43 @@ def test_install_from_zip_still_works(vm, tmp_path):
 
 
 @pytest.mark.unit
+def test_zip_import_finds_deep_bank_root_and_keeps_parent_samples(vm, tmp_path):
+    archive = tmp_path / "deep-layout.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("download/release/VoiceBank/character.txt", "name=VoiceBank")
+        zf.writestr("download/release/VoiceBank/samples/a.wav", b"RIFF")
+        zf.writestr(
+            "download/release/VoiceBank/voice/config/oto.ini",
+            "../../samples/a.wav=あ,0,100,0,50,20\n",
+        )
+
+    installed_name = vm.install_voice_from_zip(str(archive))
+    installed_root = os.path.join(vm.user_voice_dir, installed_name)
+
+    assert installed_name == "VoiceBank"
+    assert os.path.isfile(os.path.join(installed_root, "voice", "config", "oto.ini"))
+    assert os.path.isfile(os.path.join(installed_root, "samples", "a.wav"))
+
+
+@pytest.mark.unit
+def test_zip_import_uses_referenced_parent_wavs_without_root_markers(vm, tmp_path):
+    archive = tmp_path / "relative-samples.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("package/Voice/samples/a.wav", b"RIFF")
+        zf.writestr(
+            "package/Voice/oto/config/oto.ini",
+            "../samples/a.wav=あ,0,100,0,50,20\n",
+        )
+
+    installed_name = vm.install_voice_from_zip(str(archive))
+    installed_root = os.path.join(vm.user_voice_dir, installed_name)
+
+    assert installed_name == "Voice"
+    assert os.path.isfile(os.path.join(installed_root, "oto", "config", "oto.ini"))
+    assert os.path.isfile(os.path.join(installed_root, "samples", "a.wav"))
+
+
+@pytest.mark.unit
 def test_zip_path_traversal_is_rejected(vm, tmp_path):
     archive = tmp_path / "evil.zip"
     with zipfile.ZipFile(archive, "w") as zf:
