@@ -338,7 +338,8 @@ class MidiInputManager:
 
     def midi_callback(self, message: Any) -> None:
         """外部MIDIメッセージ受信時の処理（型安全版・省略なし）"""
-        timestamp = time.time()
+        # Share the monotonic clock used by the desktop recording transport.
+        timestamp = time.monotonic()
         
         # messageオブジェクトから属性を安全に取得し、型を確定させる
         m_type = str(getattr(message, 'type', 'unknown'))
