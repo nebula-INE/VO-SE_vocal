@@ -81,8 +81,12 @@ class GraphEditorWidget(QWidget):
     # =========================================================================
     @Slot(bool)
     def set_pen_mode(self, enabled: bool) -> None:
-        self.pen_mode = enabled
-        self.setCursor(Qt.CursorShape.CrossCursor if enabled else Qt.CursorShape.ArrowCursor)
+        self.pen_mode = bool(enabled)
+        self.setCursor(
+            Qt.CursorShape.CrossCursor if self.pen_mode else Qt.CursorShape.ArrowCursor
+        )
+        self.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.update()
 
     def set_horizontal_offset(self, offset: int) -> None:
         try:
@@ -202,17 +206,24 @@ class GraphEditorWidget(QWidget):
             self.update()
             return
 
-        # 左クリック: ポイントを掴んだ時だけスナップショットを取る
+        # 左クリック: 既存点をつかむ。空白なら点を作り、そのままドラッグ編集できる。
         if event.button() == Qt.MouseButton.LeftButton:
+            self._edit_snapshot_before = self._snapshot_parameters()
             idx = self._get_point_at_pos(pos, events)
-            if idx is not None:
-                self._edit_snapshot_before = self._snapshot_parameters()
-                self.editing_point_index = idx
-            else:
-                # クリックが外れた場合はスナップショットをクリア
-                self._edit_snapshot_before = None
-                self.editing_point_index = None
+            if idx is None:
+                time_val = max(0.0, float(self.x_to_time(pos.x())))
+                param_val = float(self.y_to_value(pos.y()))
+                self._add_pen_point(time_val, param_val)
+                events.sort(key=lambda item: item.time)
+                idx = min(
+                    range(len(events)),
+                    key=lambda item: abs(float(events[item].time) - time_val),
+                ) if events else None
+                self.parameters_changed.emit(self.all_parameters)
+            self.editing_point_index = idx
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
             self.update()
+            event.accept()
             return
 
         # 右クリック: ポイント削除
