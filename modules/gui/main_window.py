@@ -29,6 +29,15 @@ from modules.ffi import CNoteEvent, as_c_double_array
 mido = importlib.import_module("mido") if importlib.util.find_spec("mido") else None
 ort = importlib.import_module("onnxruntime") if importlib.util.find_spec("onnxruntime") else None
 
+
+def _recording_elapsed_seconds(started_at: float, finished_at: float) -> float:
+    """Return a non-negative duration between two monotonic-clock timestamps."""
+    start = float(started_at)
+    finish = float(finished_at)
+    if not math.isfinite(start) or not math.isfinite(finish):
+        return 0.0
+    return max(0.0, finish - start)
+
 # ==========================================================================
 # 3. GUIライブラリ (PySide6 )
 # ==========================================================================
@@ -2456,6 +2465,11 @@ class MainWindow(
         self.is_playing_state = False
         self.is_playing = False
         self.is_recording = False
+        self._recording_started_monotonic = 0.0
+        self._recording_start_position_seconds = 0.0
+        self._recording_active_notes: Dict[int, List[Tuple[float, int, float]]] = {}
+        self._midi_event_record_signal = None
+        self._midi_event_record_connected = False
         self.is_looping = False
         self.is_looping_selection = False
         
@@ -3148,7 +3162,7 @@ class MainWindow(
         from PySide6.QtGui import QAction
         from modules.gui.icons import icon
 
-        ICON_SIZE = QSize(16, 16)
+        ICON_SIZE = QSize(24, 24)
 
         self.toolbar = QToolBar("Main Toolbar")
         self.addToolBar(self.toolbar)
@@ -3243,6 +3257,16 @@ class MainWindow(
         self.theme_btn.setObjectName("SecondaryButton")
         self.theme_btn.clicked.connect(self.toggle_theme)
         self.toolbar.addWidget(self.theme_btn)
+
+        for button in (
+            self.play_btn,
+            self.stop_btn,
+            self.loop_btn,
+            self.open_wav_btn,
+            self.render_btn,
+            self.theme_btn,
+        ):
+            button.setIconSize(ICON_SIZE)
 
     def setup_main_editor_area(self):
         """メインエディタエリア（トラックリスト + タイムライン）"""
@@ -3382,7 +3406,7 @@ class MainWindow(
         from PySide6.QtCore import QSize
         self.lyrics_button = QPushButton(" 歌詞一括入力")
         self.lyrics_button.setIcon(icon("pen"))
-        self.lyrics_button.setIconSize(QSize(18, 18))
+        self.lyrics_button.setIconSize(QSize(22, 22))
         self.lyrics_button.setObjectName("PrimaryButton")
         self.lyrics_button.setFixedHeight(36)
         self.lyrics_button.clicked.connect(self.on_click_apply_lyrics_bulk)
@@ -3404,6 +3428,7 @@ class MainWindow(
         """
         from modules.gui.icons import icon
         from modules.gui.flow_layout import FlowLayout
+        from PySide6.QtCore import QSize
         # 幅が足りないときは重ならずに次の行へ折り返す（QHBoxLayout だと
         # 最小幅を下回ったとき、ボタン同士が重なって見えていた）
         panel_layout = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
@@ -3470,6 +3495,15 @@ class MainWindow(
         self.auto_lyrics_button.setObjectName("SecondaryButton")
         self.auto_lyrics_button.clicked.connect(self.on_click_auto_lyrics)
         panel_layout.addWidget(self.auto_lyrics_button)
+
+        for button in (
+            self.record_button,
+            self.open_button,
+            self.rescan_voices_button,
+            self.auto_tune_button,
+            self.auto_lyrics_button,
+        ):
+            button.setIconSize(QSize(22, 22))
 
         # --- パラメーター切り替えボタン ---
         param_row = QHBoxLayout()
@@ -3740,6 +3774,18 @@ class MainWindow(
                 lambda note: self.handle_midi_realtime(note, 0, "off")
             )
 
+        # External MIDI callbacks emit timestamped note-on/off events.
+        # A Qt slot moves those callbacks safely onto the GUI thread.
+        if not getattr(self, "_midi_event_record_connected", False):
+            try:
+                from modules.data.midi_manager import midi_signals
+
+                self._midi_event_record_signal = midi_signals.midi_event_record_signal
+                self._midi_event_record_signal.connect(self.handle_midi_realtime)
+                self._midi_event_record_connected = True
+            except Exception as exc:
+                print(f"MIDI録音イベントを接続できません: {exc}")
+
         # --- 2. スクロール同期（水平：ノートとピッチグラフ領域） ---
         if self.h_scrollbar and self.timeline_widget and self.graph_editor_widget:
             
@@ -3984,13 +4030,16 @@ class MainWindow(
 
     @Slot(bool)
     def on_pen_mode_toggled(self, checked: bool) -> None:
-        """ペンモードのオン/オフ切り替え"""
-        self.pen_mode_enabled = checked
-        if hasattr(self, 'timeline_widget') and hasattr(self.timeline_widget, 'set_pen_mode'):
-            self.timeline_widget.set_pen_mode(checked)
-        if hasattr(self, 'statusBar'):
+        """グラフエディタのペン描画を切り替える。"""
+        self.pen_mode_enabled = bool(checked)
+        graph_editor = getattr(self, "graph_editor_widget", None)
+        set_pen_mode = getattr(graph_editor, "set_pen_mode", None)
+        if callable(set_pen_mode):
+            set_pen_mode(self.pen_mode_enabled)
+        if hasattr(self, "statusBar"):
             self.statusBar().showMessage(
-                "ペンモード: ON" if checked else "ペンモード: OFF", 3000
+                "ペンモード: ON" if self.pen_mode_enabled else "ペンモード: OFF",
+                3000,
             )
 
     def setup_performance_monitoring(self) -> None:
@@ -6303,32 +6352,119 @@ class MainWindow(
                 status_lbl.setText(f"再生エラー: {exc}")
             self._refresh_transport_button_states()
             self.statusBar().showMessage(f"再生エラー: {exc}", 5000)
+    def _finish_recording_midi_note(self, note_number: int, timestamp: float) -> None:
+        """Close the oldest active note of this pitch and add it to the piano roll."""
+        active_notes = getattr(self, "_recording_active_notes", {})
+        pending = active_notes.get(int(note_number))
+        if not pending:
+            return
+
+        start_seconds, velocity, started_at_monotonic = pending.pop(0)
+        if not pending:
+            active_notes.pop(int(note_number), None)
+
+        timeline = getattr(self, "timeline_widget", None)
+        if timeline is None:
+            return
+
+        try:
+            # start_seconds belongs to the project timeline; duration must be
+            # measured against the matching monotonic timestamp captured on note-on.
+            duration_seconds = _recording_elapsed_seconds(
+                started_at_monotonic,
+                timestamp,
+            )
+            minimum_beats = max(
+                0.0625,
+                float(getattr(timeline, "quantize_resolution", 0.25) or 0.25),
+            )
+            duration_seconds = max(
+                duration_seconds,
+                float(timeline.beats_to_seconds(minimum_beats)),
+            )
+            start_beat = max(0.0, float(timeline.seconds_to_beats(start_seconds)))
+            duration_beat = float(timeline.seconds_to_beats(duration_seconds))
+            timeline.add_note_from_midi(
+                int(note_number), start_beat, duration_beat, int(velocity)
+            )
+        except Exception as exc:
+            status_label = getattr(self, "status_label", None)
+            if status_label is not None:
+                status_label.setText(f"MIDIノートを追加できません: {exc}")
+            self.statusBar().showMessage(f"MIDI録音エラー: {exc}", 6000)
+
+    def _finish_all_recording_midi_notes(self, timestamp: float) -> None:
+        """Finish sustained keys when the user stops recording."""
+        active_notes = getattr(self, "_recording_active_notes", {})
+        for note_number in list(active_notes):
+            while active_notes.get(note_number):
+                self._finish_recording_midi_note(note_number, timestamp)
+
     @Slot()
     def on_record_toggled(self):
-        """録音開始/停止"""
-        self.is_recording = not self.is_recording
+        """MIDIキーボード／画面内鍵盤のノートオン・オフを録音する。"""
+        timeline = getattr(self, "timeline_widget", None)
+        record_button = getattr(self, "record_button", None)
+        if timeline is None:
+            self.is_recording = False
+            if record_button is not None:
+                record_button.setChecked(False)
+            self.statusBar().showMessage("録音を開始できません: タイムラインがありません", 5000)
+            return
 
-        if self.is_recording:
-            if getattr(self, 'is_playing', False):
+        if not bool(getattr(self, "is_recording", False)):
+            if getattr(self, "is_playing", False):
                 self.on_play_pause_toggled()
 
-            if hasattr(self, 'record_button'):
-                self.record_button.setText("■ 録音中")
+            try:
+                start_position = float(
+                    getattr(
+                        self,
+                        "current_playback_time",
+                        getattr(timeline, "_current_playback_time", 0.0),
+                    ) or 0.0
+                )
+                if not math.isfinite(start_position) or start_position < 0.0:
+                    start_position = 0.0
+            except (TypeError, ValueError, OverflowError):
+                start_position = 0.0
 
-            if hasattr(self, 'status_label'):
-                self.status_label.setText("録音開始 - MIDI入力待機中...")
+            started_at = time.monotonic()
+            self._recording_start_position_seconds = start_position
+            self._recording_started_monotonic = started_at
+            self._recording_active_notes = {}
+            self.is_recording = True
+            try:
+                timeline.set_recording_state(True, started_at)
+            except Exception as exc:
+                self.is_recording = False
+                self._recording_active_notes = {}
+                if record_button is not None:
+                    record_button.setChecked(False)
+                self.statusBar().showMessage(f"録音を開始できません: {exc}", 6000)
+                return
 
-            if hasattr(self, 'timeline_widget'):
-                self.timeline_widget.set_recording_state(True, time.time())
-        else:
-            if hasattr(self, 'record_button'):
-                self.record_button.setText("● 録音")
+            if record_button is not None:
+                record_button.setChecked(True)
+                record_button.setText("■ 録音中")
+            status_label = getattr(self, "status_label", None)
+            if status_label is not None:
+                status_label.setText("録音中 - MIDI入力待機中（画面左の鍵盤も使用できます）")
+            self.statusBar().showMessage("録音を開始しました", 3000)
+            return
 
-            if hasattr(self, 'status_label'):
-                self.status_label.setText("録音停止")
-
-            if hasattr(self, 'timeline_widget'):
-                self.timeline_widget.set_recording_state(False, 0.0)
+        stopped_at = time.monotonic()
+        self._finish_all_recording_midi_notes(stopped_at)
+        self.is_recording = False
+        self._recording_active_notes = {}
+        timeline.set_recording_state(False, 0.0)
+        if record_button is not None:
+            record_button.setChecked(False)
+            record_button.setText("● 録音")
+        status_label = getattr(self, "status_label", None)
+        if status_label is not None:
+            status_label.setText("録音停止")
+        self.statusBar().showMessage("録音を停止しました", 3000)
 
     @Slot()
     def on_loop_button_toggled(self):
@@ -6845,7 +6981,10 @@ class MainWindow(
             return
         notes = list(getattr(timeline, "notes_list", []) or [])
         if not notes:
-            self.statusBar().showMessage("自動調声: ノートがありません")
+            self.statusBar().showMessage(
+                "自動調声するノートがありません。ピアノロールをダブルクリックしてノートを追加するか、UST/MIDIを読み込んでください。",
+                8000,
+            )
             return
 
         from modules.data.auto_tune import apply_p2p3_autotune
@@ -7265,17 +7404,67 @@ class MainWindow(
         elif event_type == 'off':
             self.status_label.setText(f"ノートオフ: {note_number}")
 
-    def handle_midi_realtime(self, note_number: int, velocity: int, event_type: str):
-        if not hasattr(self, 'vo_se_engine') or not self.vo_se_engine:
+    @Slot(int, int, str, float)
+    def handle_midi_realtime(
+        self,
+        note_number: int,
+        velocity: int,
+        event_type: str,
+        timestamp: Optional[float] = None,
+    ) -> None:
+        """Preview MIDI notes when possible and record their real start/end times."""
+        try:
+            event_timestamp = float(timestamp) if timestamp is not None else time.monotonic()
+            if not math.isfinite(event_timestamp):
+                event_timestamp = time.monotonic()
+        except (TypeError, ValueError, OverflowError):
+            event_timestamp = time.monotonic()
+
+        note_number = max(0, min(127, int(note_number)))
+        velocity = max(0, min(127, int(velocity)))
+        engine = getattr(self, "vo_se_engine", None)
+        status_label = getattr(self, "status_label", None)
+
+        if event_type == "on" and velocity > 0:
+            if engine is not None:
+                play_note = getattr(engine, "play_realtime_note", None)
+                if callable(play_note):
+                    try:
+                        play_note(note_number)
+                    except Exception as exc:
+                        self.statusBar().showMessage(f"リアルタイム再生エラー: {exc}", 5000)
+
+            if getattr(self, "is_recording", False):
+                elapsed = max(
+                    0.0,
+                    event_timestamp - float(
+                        getattr(self, "_recording_started_monotonic", event_timestamp)
+                    ),
+                )
+                start_seconds = (
+                    float(getattr(self, "_recording_start_position_seconds", 0.0))
+                    + elapsed
+                )
+                self._recording_active_notes.setdefault(note_number, []).append(
+                    (start_seconds, max(1, velocity), event_timestamp)
+                )
+            if status_label is not None:
+                status_label.setText(f"ノートオン: {note_number} (Velocity: {velocity})")
             return
-        if event_type == 'on':
-            if hasattr(self.vo_se_engine, 'play_realtime_note'):
-                self.vo_se_engine.play_realtime_note(note_number)
-            if getattr(self, 'is_recording', False):
-                self.timeline_widget.add_note_from_midi(note_number, velocity)
-        elif event_type == 'off':
-            if hasattr(self.vo_se_engine, 'stop_realtime_note'):
-                self.vo_se_engine.stop_realtime_note(note_number)
+
+        if event_type == "off":
+            if engine is not None:
+                stop_note = getattr(engine, "stop_realtime_note", None)
+                if callable(stop_note):
+                    try:
+                        stop_note(note_number)
+                    except Exception as exc:
+                        self.statusBar().showMessage(f"リアルタイム停止エラー: {exc}", 5000)
+
+            if getattr(self, "is_recording", False):
+                self._finish_recording_midi_note(note_number, event_timestamp)
+            if status_label is not None:
+                status_label.setText(f"ノートオフ: {note_number}")
 
     @Slot()
     def update_scrollbar_v_range(self):
@@ -7649,6 +7838,14 @@ class MainWindow(
                     )
                     event.ignore()
                     return
+
+        midi_record_signal = getattr(self, "_midi_event_record_signal", None)
+        if midi_record_signal is not None:
+            try:
+                midi_record_signal.disconnect(self.handle_midi_realtime)
+            except (RuntimeError, TypeError):
+                pass
+            self._midi_event_record_connected = False
 
         engine = getattr(self, "vo_se_engine", None)
         stop_engine = getattr(engine, "stop", None)
