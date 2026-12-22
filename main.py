@@ -506,6 +506,10 @@ def main():
 
     app = QApplication(sys.argv)
     app.setApplicationName("VO-SE Pro")
+    # Match the installed Linux .desktop filename so GNOME/KDE attach the
+    # application icon to the correct taskbar entry.
+    if sys.platform.startswith("linux") and hasattr(app, "setDesktopFileName"):
+        app.setDesktopFileName("vo-se-vocal")
     app.setStyle("Fusion")  # OSネイティブスタイルとQSSの混在による崩れを防ぐ
 
     # Use the normalized square PNG at runtime. Platform-specific ICO/ICNS
