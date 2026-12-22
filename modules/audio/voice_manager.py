@@ -566,18 +566,35 @@ class VoiceManager:
         target = os.path.realpath(os.path.abspath(raw_path))
         if not root or target == root:
             return None
-        if os.path.dirname(target) != root:
-            return None
         try:
             if os.path.commonpath([root, target]) != root:
                 return None
         except ValueError:
             return None
-        if not os.path.isdir(target) or os.path.islink(target):
+
+        # Resolve either the managed bank root or its nested oto.ini directory.
+        bank_root = target
+        while os.path.dirname(bank_root) != root:
+            parent = os.path.dirname(bank_root)
+            if parent == bank_root:
+                return None
+            bank_root = parent
+        if (
+            os.path.islink(bank_root)
+            or not os.path.isdir(bank_root)
+            or os.path.islink(target)
+            or not os.path.isdir(target)
+        ):
             return None
-        if not os.path.isfile(os.path.join(target, "oto.ini")):
-            return None
-        return os.path.basename(target)
+
+        # A bank's oto.ini may live in a nested subdirectory.
+        for current, dirs, files in os.walk(bank_root, followlinks=False):
+            dirs[:] = [name for name in dirs if not os.path.islink(os.path.join(current, name))]
+            if any(name.casefold() == "oto.ini" for name in files):
+                oto_dir = os.path.realpath(current)
+                if target == bank_root or target == oto_dir:
+                    return os.path.basename(bank_root)
+        return None
 
     def _register_managed_voice(self, voice_path):
         name = self._managed_voice_directory_name(voice_path)
@@ -684,7 +701,7 @@ class VoiceManager:
                 if value and not value.startswith("__INTERNAL__"):
                     registered_paths.add(os.path.realpath(os.path.abspath(os.path.expanduser(value))))
         if requested_target not in registered_paths:
-            raise ValueError("音源一覧に登録されていない音源は削除できません。")
+            raise ValueError("削除できるのはVO-SEの音源保存先直下にあるUTAU音源だけです。")
 
         target = (
             requested_target
