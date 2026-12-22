@@ -587,13 +587,18 @@ class VoiceManager:
         ):
             return None
 
-        # A bank's oto.ini may live in a nested subdirectory.
+        # A bank's oto.ini may live in a nested subdirectory. Only accept
+        # nested targets when the enclosing top-level bank is app-registered;
+        # arbitrary nested folders discovered by scan_voices are not deletable.
+        bank_name = os.path.basename(bank_root)
+        if target != bank_root and bank_name not in self._read_managed_voice_registry():
+            return None
         for current, dirs, files in os.walk(bank_root, followlinks=False):
             dirs[:] = [name for name in dirs if not os.path.islink(os.path.join(current, name))]
             if any(name.casefold() == "oto.ini" for name in files):
                 oto_dir = os.path.realpath(current)
                 if target == bank_root or target == oto_dir:
-                    return os.path.basename(bank_root)
+                    return bank_name
         return None
 
     def _register_managed_voice(self, voice_path):
@@ -703,11 +708,11 @@ class VoiceManager:
         if requested_target not in registered_paths:
             raise ValueError("削除できるのはVO-SEの音源保存先直下にあるUTAU音源だけです。")
 
-        target = (
-            requested_target
-            if self.is_local_voice(requested_target)
-            else self._managed_voice_root_for_nested_path(requested_target)
-        )
+        # Nested oto.ini paths from registered ZIP imports must delete the
+        # enclosing bank root, never just the config subdirectory.
+        target = self._managed_voice_root_for_nested_path(requested_target)
+        if target is None and self.is_local_voice(requested_target):
+            target = requested_target
         if target is None:
             raise ValueError(
                 "削除できるのはVO-SEの音源保存先直下にある登録済み音源だけです。"
