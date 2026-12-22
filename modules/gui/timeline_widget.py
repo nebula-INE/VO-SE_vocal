@@ -712,10 +712,10 @@ class TimelineWidget(QWidget):
             note_number=max(0, min(127, int(pitch))),
             start_time=max(0.0, self.beats_to_seconds(float(start_beat))),
             duration=max(0.0, self.beats_to_seconds(float(duration_beat))),
-            lyric="la",
+            lyric="あ",
+            phonemes=["a"],
             velocity=max(1, min(127, int(velocity))),
         )
-        new_note.phoneme = "la"
         self.notes_list.append(new_note)
         self._invalidate_note_rects()
         self.notes_changed_signal.emit()
