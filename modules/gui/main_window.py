@@ -1616,10 +1616,9 @@ class VoiceCardGallery(QWidget):
     def _on_import_done(self, name: str, dlg, voices=None):
         dlg.close()
         self.setup_gallery(voices=voices)
-        # Keep the installed voice available in the gallery without selecting it
-        # or switching the active singer automatically. The user can choose it
-        # explicitly when ready.
-        self._select_category("utau")
+        # Refresh the existing gallery in place. Preserve its current category
+        # and dock/tab selection so importing a bank never opens or foregrounds
+        # a separate icon window or changes the active singer.
         self.voice_imported.emit(name)
 
     def _on_import_failed(self, message: str, dlg):
