@@ -1,4 +1,4 @@
-from modules.data.auto_tune import apply_p2p3_autotune
+from modules.data.auto_tune import _round, _serialize, apply_p2p3_autotune
 from modules.data.data_models import NoteEvent
 
 
@@ -62,3 +62,20 @@ def test_p2p3_autotune_preserves_explicit_ust_portamento():
     assert explicit_note._ust_pby == "12"
     assert placeholder_next._ust_pbw != "50"
     assert placeholder_next._ust_pbs.startswith("-")
+
+
+
+def test_auto_tune_rounding_matches_web_javascript_math_round():
+    assert _round(1.25, 1) == 1.3
+    assert _round(-1.25, 1) == -1.2
+
+
+def test_auto_tune_serialization_matches_web_number_format_and_point_order():
+    pbs, pbw, pby = _serialize([
+        (0.0, -0.25),
+        (0.0, 0.25),
+        (1.5, -0.1),
+    ])
+    assert pbs == "0;-2.5"
+    assert pbw == "1,2"
+    assert pby == "2.5,-1"
