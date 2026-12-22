@@ -333,6 +333,60 @@ def test_managed_voice_registry_tracks_repaired_top_level_name(vm, tmp_path, mon
 
 
 @pytest.mark.unit
+def test_auto_scan_hides_only_name_linked_extra_banks_and_keeps_manual_import(vm, tmp_path, monkeypatch):
+    data_home = tmp_path / "xdg"
+    voices_root = data_home / "OpenUTAU" / "Content" / "Voices"
+    main = _make_voice(str(voices_root), "VoiceA")
+    extra = _make_voice(str(voices_root), "VoiceA_Extra")
+    standalone = _make_voice(str(voices_root), "Standalone_Extra")
+
+    vm.system = "Linux"
+    vm.internal_voice_dir = str(tmp_path / "vose-managed")
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
+
+    discovered = vm.scan_voices()
+    assert "VoiceA" in discovered
+    assert "VoiceA_Extra" not in discovered
+    # A suffix without an exact main-bank sibling is not enough to hide a bank.
+    assert "Standalone_Extra" in discovered
+
+    # Explicit import is not treated as automatic discovery and remains selectable.
+    imported_name = vm.install_voice_from_folder(extra)
+    assert imported_name == "VoiceA_Extra"
+    assert vm.voices[imported_name] == os.path.join(vm.user_voice_dir, imported_name)
+    assert os.path.isfile(os.path.join(vm.voices[imported_name], "oto.ini"))
+
+
+@pytest.mark.unit
+def test_auto_scan_hides_explicit_extra_manifest_without_name_suffix(vm, tmp_path, monkeypatch):
+    import json
+
+    data_home = tmp_path / "xdg"
+    voices_root = data_home / "OpenUTAU" / "Content" / "Voices"
+    extra = _make_voice(str(voices_root), "AdditionalTone")
+    with open(os.path.join(extra, ".vose-bank.json"), "w", encoding="utf-8") as manifest:
+        json.dump({"type": "extra", "parent": "MainTone"}, manifest)
+
+    vm.system = "Linux"
+    vm.internal_voice_dir = str(tmp_path / "vose-managed")
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
+
+    assert "AdditionalTone" not in vm.scan_voices()
+
+
+@pytest.mark.unit
+def test_auto_scan_does_not_hide_suffix_named_bank_without_pair(vm, tmp_path, monkeypatch):
+    data_home = tmp_path / "xdg"
+    voices_root = data_home / "OpenUTAU" / "Content" / "Voices"
+    _make_voice(str(voices_root), "Extra")
+    vm.system = "Linux"
+    vm.internal_voice_dir = str(tmp_path / "vose-managed")
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
+
+    assert "Extra" in vm.scan_voices()
+
+
+@pytest.mark.unit
 def test_scan_voices_supports_cancellation(vm, tmp_path):
     import threading
 
