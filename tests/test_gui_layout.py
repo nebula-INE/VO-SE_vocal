@@ -67,6 +67,13 @@ def window(app):
     return w
 
 
+@pytest.mark.smoke
+def test_desktop_primary_auto_setup_button_runs_web_auto_tune(window):
+    assert window.auto_tune_button.text().strip() == "自動調声"
+    assert window.ai_analyze_button is window.auto_tune_button
+    assert "Web版と同じ自動調声" in window.auto_tune_button.toolTip()
+
+
 def _rect(w, wd):
     p = wd.mapTo(w, wd.rect().topLeft())
     return QRect(p.x(), p.y(), wd.width(), wd.height())

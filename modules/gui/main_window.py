@@ -3454,11 +3454,16 @@ class MainWindow(
         self.rescan_voices_button.clicked.connect(self.refresh_voice_list)
         panel_layout.addWidget(self.rescan_voices_button)
 
-        # AI解析ボタン（インライン直書き廃止 → PrimaryButton）
-        self.ai_analyze_button = QPushButton(icon("ai_wand"), " AI Auto Setup")
-        self.ai_analyze_button.setObjectName("PrimaryButton")
-        self.ai_analyze_button.clicked.connect(self.start_batch_analysis)
-        panel_layout.addWidget(self.ai_analyze_button)
+        # Web版と同じUTAU P2/P3ポルタメント + ビブラートの自動調声
+        self.auto_tune_button = QPushButton(icon("auto_tune"), " 自動調声")
+        self.auto_tune_button.setObjectName("PrimaryButton")
+        self.auto_tune_button.setToolTip(
+            "Web版と同じ自動調声を適用します（P2/P3ポルタメント + 自然なビブラート）"
+        )
+        self.auto_tune_button.clicked.connect(self.auto_tune_selected)
+        panel_layout.addWidget(self.auto_tune_button)
+        # 既存の外部拡張・レイアウトテスト向けに旧属性名を互換維持する。
+        self.ai_analyze_button = self.auto_tune_button
         
         # AI歌詞配置ボタン
         self.auto_lyrics_button = QPushButton(icon("lyrics"), " 自動歌詞配置")
