@@ -158,6 +158,8 @@ class TimelineWidget(QWidget):
         self.scroll_x_offset: float = 0.0
         self.scroll_y_offset: float = 0.0
         self._current_playback_time: float = 0.0
+        self.is_recording: bool = False
+        self.recording_started_at: Optional[float] = None
 
         self.notes_list: List[Any] = []
         # An already queued Qt paint event may be dispatched after QWidget
@@ -235,7 +237,13 @@ class TimelineWidget(QWidget):
     def set_show_parameter_overlay(self, enabled: bool) -> None:
         self.show_parameter_overlay = bool(enabled)
         self.update()
-      
+
+    def set_recording_state(self, state: bool, timestamp: float = 0.0) -> None:
+        """Track recording state without requiring an unrelated legacy stub."""
+        self.is_recording = bool(state)
+        self.recording_started_at = float(timestamp) if self.is_recording else None
+        self.update()
+
     def copy_selected_notes_to_clipboard(self) -> None:
         """MainWindow互換: 選択ノートをJSONでクリップボードへ。"""
         try:
@@ -690,14 +698,21 @@ class TimelineWidget(QWidget):
     def set_current_time(self, t: float) -> None:
         self.set_playback_time(t)
 
-    def add_note_from_midi(self, pitch: int, start_beat: float, duration_beat: float) -> None:
-        """MIDI入力で追加したノートも通常の編集操作としてUndo対象にする。"""
+    def add_note_from_midi(
+        self,
+        pitch: int,
+        start_beat: float,
+        duration_beat: float,
+        velocity: int = 100,
+    ) -> None:
+        """Add a timestamped MIDI recording note as a regular undoable edit."""
         before_snapshot = self._snapshot_notes()
         new_note = NoteEventClass(
-            note_number=pitch,
-            start_time=self.beats_to_seconds(start_beat),
-            duration=self.beats_to_seconds(duration_beat),
-            lyric="la"
+            note_number=max(0, min(127, int(pitch))),
+            start_time=max(0.0, self.beats_to_seconds(float(start_beat))),
+            duration=max(0.0, self.beats_to_seconds(float(duration_beat))),
+            lyric="la",
+            velocity=max(1, min(127, int(velocity))),
         )
         new_note.phoneme = "la"
         self.notes_list.append(new_note)
