@@ -909,3 +909,22 @@ def test_vos_file_drop_routes_to_project_loader():
     assert loaded == ["/tmp/portable-project.vos"]
     assert imported_voicebanks == []
 
+
+def test_voicebank_import_refreshes_gallery_without_opening_or_navigating_to_it():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "modules" / "gui" / "main_window.py"
+    ).read_text(encoding="utf-8")
+    handler = source.split(
+        "def _on_import_done(self, name: str, dlg, voices=None):", 1
+    )[1].split("def _on_import_failed", 1)[0]
+
+    assert "dlg.close()" in handler
+    assert "self.setup_gallery(voices=voices)" in handler
+    assert "self.voice_imported.emit(name)" in handler
+    assert "self._select_category(" not in handler
+    assert ".show(" not in handler
+    assert ".raise_(" not in handler
+
