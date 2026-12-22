@@ -114,22 +114,30 @@ class VoiceManager:
         """Scan all configured voicebank roots incrementally with cancellation/progress."""
         self._repair_garbled_names(cancel_event=cancel_event)
 
-        search_paths = []
+        # Only OS-discovered UTAU/OpenUTAU folders are subject to automatic
+        # Extra filtering. VO-SE's own folders are explicit imports and remain
+        # visible even when their names match an Extra convention.
+        automatic_search_paths = []
         if self.system == "Darwin":
-            search_paths.append(os.path.expanduser("~/Library/Application Support/OpenUTAU/Content/Voices/"))
-            search_paths.append(os.path.expanduser("~/Library/Application Support/OpenUTAU/Singers"))
-            search_paths.append(os.path.expanduser("~/Library/Application Support/Vocaloid/Voices/"))
+            automatic_search_paths.append(os.path.expanduser("~/Library/Application Support/OpenUTAU/Content/Voices/"))
+            automatic_search_paths.append(os.path.expanduser("~/Library/Application Support/OpenUTAU/Singers"))
+            automatic_search_paths.append(os.path.expanduser("~/Library/Application Support/Vocaloid/Voices/"))
         elif self.system == "Windows":
-            search_paths.append(r"C:\Program Files (x86)\UTAU\voice")
+            automatic_search_paths.append(r"C:\Program Files (x86)\UTAU\voice")
             appdata_roaming = os.getenv("APPDATA")
             if appdata_roaming:
-                search_paths.append(os.path.join(appdata_roaming, "OpenUTAU", "Content", "Voices"))
-                search_paths.append(os.path.join(appdata_roaming, "OpenUTAU", "Singers"))
+                automatic_search_paths.append(os.path.join(appdata_roaming, "OpenUTAU", "Content", "Voices"))
+                automatic_search_paths.append(os.path.join(appdata_roaming, "OpenUTAU", "Singers"))
         else:
             data_home = os.getenv("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-            search_paths.append(os.path.join(data_home, "OpenUTAU", "Singers"))
-            search_paths.append(os.path.join(data_home, "OpenUTAU", "Content", "Voices"))
+            automatic_search_paths.append(os.path.join(data_home, "OpenUTAU", "Singers"))
+            automatic_search_paths.append(os.path.join(data_home, "OpenUTAU", "Content", "Voices"))
 
+        automatic_roots = {
+            os.path.normcase(os.path.realpath(path))
+            for path in automatic_search_paths
+        }
+        search_paths = list(automatic_search_paths)
         search_paths.append(self.internal_voice_dir)
         if os.path.normpath(self.user_voice_dir) != os.path.normpath(self.internal_voice_dir):
             search_paths.append(self.user_voice_dir)
@@ -144,6 +152,9 @@ class VoiceManager:
                 break
             if not os.path.isdir(search_root) or os.path.islink(search_root):
                 continue
+            is_automatic_root = (
+                os.path.normcase(os.path.realpath(search_root)) in automatic_roots
+            )
 
             def _walk_error(error):
                 logging.warning("音源フォルダを走査できません (%s): %s", search_root, error)
@@ -163,6 +174,10 @@ class VoiceManager:
                     if not os.path.islink(os.path.join(current, name))
                 )
                 if any(name.casefold() == "oto.ini" for name in files):
+                    if is_automatic_root:
+                        bank_root = self._top_level_voicebank_root(search_root, current)
+                        if bank_root and self._is_extra_voicebank(bank_root, search_root):
+                            continue
                     voice_name = os.path.basename(current)
                     try:
                         managed_root = os.path.realpath(self.user_voice_dir)
@@ -209,6 +224,108 @@ class VoiceManager:
     def is_internal(self, voice_name):
         """選択された音源が内蔵（公式）かどうかを判定"""
         return self.voices.get(voice_name) == "__INTERNAL__"
+
+    @staticmethod
+    def _strip_extra_suffix(name):
+        """Return the base voicebank name for a conventional Extra/Append suffix."""
+        import re
+        import unicodedata
+
+        normalized = unicodedata.normalize("NFKC", str(name)).strip()
+        return re.sub(
+            r"[ ._-]*(?:エクストラ|extra|append)$",
+            "",
+            normalized,
+            flags=re.IGNORECASE,
+        ).strip() or normalized
+
+    @staticmethod
+    def _top_level_voicebank_root(search_root, oto_dir):
+        """Resolve an oto.ini directory to its direct-child bank under search_root."""
+        root = os.path.realpath(search_root)
+        current = os.path.realpath(oto_dir)
+        try:
+            if os.path.commonpath([root, current]) != root or current == root:
+                return None
+        except ValueError:
+            return None
+
+        relative = os.path.relpath(current, root)
+        first_component = relative.split(os.sep, 1)[0]
+        if first_component in ("", ".", os.pardir):
+            return None
+        candidate = os.path.join(root, first_component)
+        return candidate if os.path.isdir(candidate) and not os.path.islink(candidate) else None
+
+    @staticmethod
+    def _contains_oto_ini(directory):
+        """Check for oto.ini below a sibling without following symlinks."""
+        for current, dirs, files in os.walk(directory, topdown=True, followlinks=False):
+            dirs[:] = [
+                name for name in dirs
+                if not os.path.islink(os.path.join(current, name))
+            ]
+            if any(name.casefold() == "oto.ini" for name in files):
+                return True
+        return False
+
+    @classmethod
+    def _is_extra_voicebank(cls, bank_root, search_root):
+        """Identify only explicit Extras or name-linked Extra siblings.
+
+        UTAU has no standard Extra flag. A suffix by itself is deliberately not
+        enough: legacy folders are filtered only when an exact base-name sibling
+        also contains an oto.ini. A VO-SE manifest can mark an Extra explicitly.
+        """
+        root = os.path.realpath(search_root)
+        bank = os.path.realpath(bank_root)
+        try:
+            if os.path.commonpath([root, bank]) != root or bank == root:
+                return False
+        except ValueError:
+            return False
+
+        manifest_path = os.path.join(bank, ".vose-bank.json")
+        try:
+            if (
+                not os.path.islink(manifest_path)
+                and os.path.isfile(manifest_path)
+                and os.path.getsize(manifest_path) <= 16 * 1024
+            ):
+                with open(manifest_path, "r", encoding="utf-8-sig") as manifest_file:
+                    manifest = json.load(manifest_file)
+                if isinstance(manifest, dict):
+                    bank_type = str(manifest.get("type", "")).strip().casefold()
+                    if bank_type in {"extra", "supplement"}:
+                        return True
+        except (OSError, UnicodeError, ValueError, TypeError):
+            logging.debug("音源メタデータを読み取れません: %s", manifest_path)
+
+        import unicodedata
+
+        bank_name = os.path.basename(bank)
+        base_name = cls._strip_extra_suffix(bank_name)
+        normalize = lambda value: unicodedata.normalize("NFKC", value).casefold()
+        if normalize(base_name) == normalize(bank_name):
+            return False
+
+        parent = os.path.dirname(bank)
+        try:
+            siblings = os.scandir(parent)
+        except OSError:
+            return False
+        with siblings:
+            for sibling in siblings:
+                try:
+                    if (
+                        sibling.is_dir(follow_symlinks=False)
+                        and normalize(sibling.name) == normalize(base_name)
+                        and cls._contains_oto_ini(sibling.path)
+                    ):
+                        return True
+                except OSError:
+                    continue
+        return False
 
     
     def parse_oto_ini(self, voice_dir):
