@@ -305,7 +305,9 @@ class VoiceManager:
 
         bank_name = os.path.basename(bank)
         base_name = cls._strip_extra_suffix(bank_name)
-        normalize = lambda value: unicodedata.normalize("NFKC", value).casefold()
+        def normalize(value):
+            return unicodedata.normalize("NFKC", value).casefold()
+
         if normalize(base_name) == normalize(bank_name):
             return False
 
