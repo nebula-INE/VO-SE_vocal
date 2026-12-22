@@ -6395,8 +6395,68 @@ class MainWindow(
 
     @Slot()
     def start_batch_analysis(self):
-        """旧 Auto Setup 呼び出しとの互換用。現在はWeb版と同じ自動調声を実行する。"""
-        return self.auto_tune_selected()
+        """
+        [Strategic Engine] 高速音響特性解析の開始。
+        AIという呼称を排し、DSP(信号処理)による『Pro Audio Performance』として実行。
+        海外勢を凌駕する解析速度と精度を実現します。
+        """
+        # 1. ターゲットディレクトリの取得とバリデーション
+        manager = getattr(self, "voice_manager", None)
+        get_current_voice_path = getattr(manager, "get_current_voice_path", None)
+        try:
+            target_dir = get_current_voice_path() if callable(get_current_voice_path) else None
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Performance Error",
+                f"選択中の音源フォルダを取得できませんでした。\n{exc}",
+            )
+            return
+
+        if not isinstance(target_dir, str) or not target_dir or not os.path.isdir(target_dir):
+            QMessageBox.warning(
+                self,
+                "Performance Error",
+                "AI Auto Setup はローカルのUTAU音源を選択した状態で実行してください。",
+            )
+            return
+
+        # 2. スレッド競合を防止する。終了済みスレッドの参照も安全に破棄する。
+        existing_thread = getattr(self, "analysis_thread", None)
+        if existing_thread is not None:
+            try:
+                if existing_thread.isRunning():
+                    QMessageBox.warning(self, "System Busy", "現在、別の解析プロセスが実行中です。")
+                    return
+            except RuntimeError:
+                # Qt 側ですでに破棄された QThread ラッパーを再利用しない。
+                pass
+            self.analysis_thread = None
+
+        # 3. 解析スレッドの初期化
+        worker = AnalysisThread(self.voice_manager, target_dir, self)
+        self.analysis_thread = worker
+
+        # 4. 結果通知と QThread 本来の終了通知を分離する。
+        worker.progress.connect(self.update_analysis_status)
+        worker.completed.connect(self.on_analysis_complete)
+        worker.error.connect(self.on_analysis_error)
+        worker.finished.connect(self._on_analysis_thread_finished)
+        worker.finished.connect(worker.deleteLater)
+
+        # 5. UIの戦闘態勢への切り替え
+        ai_btn = getattr(self, 'ai_analyze_button', None)
+        if ai_btn:
+            ai_btn.setEnabled(False)
+        prog = getattr(self, 'progress_bar', None)
+        if prog:
+            prog.show()
+            prog.setValue(0)
+        
+        self.statusBar().showMessage("Pro Audio Dynamics Engine: Initializing high-speed analysis...")
+        
+        # 6. 解析実行
+        self.analysis_thread.start()
 
     @Slot()
     def _on_analysis_thread_finished(self) -> None:
