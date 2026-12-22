@@ -110,7 +110,7 @@ def _generate_points(
             ))
         points.append((_js_round(duration_ms), 0.0))
     elif duration_ms > points[-1][0] + 10:
-        points.append((round(duration_ms), 0.0))
+        points.append((_js_round(duration_ms), 0.0))
 
     return points
 
