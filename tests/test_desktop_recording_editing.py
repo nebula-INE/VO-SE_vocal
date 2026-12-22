@@ -99,6 +99,9 @@ def test_timeline_recording_state_and_midi_velocity(qapp):
     assert note.start_time == pytest.approx(0.5)
     assert note.duration == pytest.approx(0.25)
     assert note.velocity == 92
+    assert note.lyric == "あ"
+    assert note.phonemes == ["a"]
+    assert note.to_dict()["phonemes"] == ["a"]
 
     widget.set_recording_state(False)
     assert widget.is_recording is False
