@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import struct
+
+import pytest
+
+pytestmark = pytest.mark.smoke
 from pathlib import Path
 
 from PIL import Image
