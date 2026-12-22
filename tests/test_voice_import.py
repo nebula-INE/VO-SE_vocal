@@ -336,9 +336,9 @@ def test_managed_voice_registry_tracks_repaired_top_level_name(vm, tmp_path, mon
 def test_auto_scan_hides_only_name_linked_extra_banks_and_keeps_manual_import(vm, tmp_path, monkeypatch):
     data_home = tmp_path / "xdg"
     voices_root = data_home / "OpenUTAU" / "Content" / "Voices"
-    main = _make_voice(str(voices_root), "VoiceA")
+    _make_voice(str(voices_root), "VoiceA")
     extra = _make_voice(str(voices_root), "VoiceA_Extra")
-    standalone = _make_voice(str(voices_root), "Standalone_Extra")
+    _make_voice(str(voices_root), "Standalone_Extra")
 
     vm.system = "Linux"
     vm.internal_voice_dir = str(tmp_path / "vose-managed")
