@@ -2522,6 +2522,10 @@ class MainWindow(
         # ロック
         import threading
         self._playback_lock = threading.Lock()
+        self._engine_cache_lock = threading.Lock()
+        self._engine_cache_pending_notes = None
+        self._engine_cache_worker_active = False
+        self._engine_cache_deferred = False
         self._playback_prepare_thread = None
         self._pending_playback_tracks = None
         self._pending_playback_start_time = 0.0
@@ -3236,7 +3240,16 @@ class MainWindow(
             if self.timeline_widget else None
         )
         self.toolbar.addAction(self.pitch_overlay_action)
-    
+
+        self.pitch_curve_editor_action = QAction(
+            icon("pitch_curve"), " ノートのピッチカーブ編集", self
+        )
+        self.pitch_curve_editor_action.setToolTip(
+            "ピアノロールでノートを1つ選択して、そのノートのピッチカーブを編集します"
+        )
+        self.pitch_curve_editor_action.triggered.connect(self.on_edit_selected_pitch_curve)
+        self.toolbar.addAction(self.pitch_curve_editor_action)
+
         # オートチューン
         auto_tune_action = QAction(icon("auto_tune"), " UTAU P2P3 自動調声", self)
         auto_tune_action.triggered.connect(self.auto_tune_selected)
@@ -3526,6 +3539,11 @@ class MainWindow(
             btn.setCheckable(True)
             btn.setProperty("role", "paramToggle")
             btn.setProperty("paramColor", color_key)
+            btn.setToolTip(
+                f"{name}カーブを編集します。空白をクリックして点を追加、"
+                "点をドラッグして移動、右クリックで削除できます。"
+                "ペンモードではドラッグで連続描画できます。"
+            )
 
             # 動的プロパティを使ったQSSセレクタはtoggle時に自動で再評価されない場合が
             # あるため、チェック状態が変わるたびに明示的に再ポリッシュする
@@ -3920,13 +3938,22 @@ class MainWindow(
         ge = getattr(self, 'graph_editor_widget', None)
         if ge and hasattr(ge, 'set_mode'):
             ge.set_mode(mode)
-            
+            ge.setFocus(Qt.FocusReason.OtherFocusReason)
+
         status_bar = self.statusBar()
         if status_bar:
             status_bar.showMessage(f"編集モード: {mode}")
 
         if self.timeline_widget is not None:
             self.timeline_widget.update()
+
+    @Slot()
+    def on_edit_selected_pitch_curve(self) -> None:
+        timeline = getattr(self, "timeline_widget", None)
+        if timeline is None:
+            self.statusBar().showMessage("ピアノロールが初期化されていません。", 5000)
+            return
+        timeline._edit_selected_pitch_curve()
 
     def toggle_playback(self, event=None):
         """Legacy Space-key entry point; delegate to the unified asynchronous transport."""
@@ -6464,6 +6491,9 @@ class MainWindow(
         if status_label is not None:
             status_label.setText("録音停止")
         self.statusBar().showMessage("録音を停止しました", 3000)
+        if getattr(self, "_engine_cache_deferred", False):
+            self._engine_cache_deferred = False
+            self.on_timeline_updated()
 
     @Slot()
     def on_loop_button_toggled(self):
@@ -7272,17 +7302,60 @@ class MainWindow(
 
         # 2. Cエンジンへの先行キャッシュ指示
         # ※UIスレッドをブロックしないよう、重い処理（波形生成の準備）は別スレッドで実行
-        if hasattr(self, 'vo_se_engine') and self.vo_se_engine:
+        if getattr(self, "is_recording", False):
+            self._engine_cache_deferred = True
+            return
+        self._queue_engine_cache(updated_notes)
+
+    def _queue_engine_cache(self, notes) -> None:
+        """Coalesce timeline edits into one serialized native cache worker."""
+        if not getattr(self, "vo_se_engine", None):
+            return
+        if getattr(self, "is_recording", False):
+            self._engine_cache_deferred = True
+            return
+        try:
+            snapshot = deepcopy(list(notes or []))
+        except Exception as exc:
+            print(f"Engine cache snapshot failed: {exc}")
+            return
+        lock = getattr(self, "_engine_cache_lock", None)
+        if lock is None:
+            import threading
+            lock = threading.Lock()
+            self._engine_cache_lock = lock
+        with lock:
+            self._engine_cache_pending_notes = snapshot
+            if self._engine_cache_worker_active:
+                return
+            self._engine_cache_worker_active = True
+        import threading
+        try:
+            worker = threading.Thread(
+                target=self._drain_engine_cache_queue,
+                daemon=True,
+                name="VOSE-EngineCache",
+            )
+            worker.start()
+        except Exception as exc:
+            with lock:
+                self._engine_cache_worker_active = False
+            print(f"Engine cache worker failed to start: {exc}")
+
+    def _drain_engine_cache_queue(self) -> None:
+        """Prepare native caches sequentially, keeping only the latest pending edit."""
+        lock = self._engine_cache_lock
+        while True:
+            with lock:
+                snapshot = self._engine_cache_pending_notes
+                self._engine_cache_pending_notes = None
+                if snapshot is None:
+                    self._engine_cache_worker_active = False
+                    return
             try:
-                # 既存のスレッドと衝突しないよう、デーモンスレッドとして開始
-                cache_thread = threading.Thread(
-                    target=self._run_engine_cache,
-                    args=(updated_notes,),
-                    daemon=True
-                )
-                cache_thread.start()
-            except Exception as e:
-                print(f"❌ Cache thread failed to start: {e}")
+                self._run_engine_cache(snapshot)
+            except Exception as exc:
+                print(f"Engine cache worker failed: {exc}")
 
     def _run_engine_cache(self, notes):
         """エンジン側のキャッシュ生成を安全に実行するサブメソッド"""
