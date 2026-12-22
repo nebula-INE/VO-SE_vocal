@@ -70,6 +70,7 @@ Exec=/opt/vo-se-vocal/VO-SE_vocal_Linux
 Terminal=false
 Categories=AudioVideo;Audio;Music;
 StartupNotify=true
+StartupWMClass=VO-SE_vocal_Linux
 DESKTOP
 
 if [[ -f "$package_root/usr/share/pixmaps/vo-se-vocal.png" ]]; then
