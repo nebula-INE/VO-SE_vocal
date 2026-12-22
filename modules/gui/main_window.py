@@ -7270,7 +7270,6 @@ class MainWindow(
         タイムライン更新時の処理（省略なし完全版）。
         ノートデータを同期し、バックグラウンドでキャッシュを先行生成する。
         """
-        import threading
         
         if self.status_label:
             self.status_label.setText("エンジン同期中...")
