@@ -34,6 +34,16 @@ def test_external_midi_events_reach_the_timestamped_recording_handler():
     assert "timestamp = time.monotonic()" in midi_source
 
 
+def test_recording_note_duration_uses_monotonic_clock_domain():
+    from modules.gui.main_window import _recording_elapsed_seconds
+
+    # Project-relative start (e.g. 2 seconds) must never be subtracted from
+    # a large absolute monotonic timestamp. Both inputs here are monotonic.
+    assert _recording_elapsed_seconds(850000.25, 850001.75) == pytest.approx(1.5)
+    assert _recording_elapsed_seconds(850001.75, 850001.25) == 0.0
+    assert _recording_elapsed_seconds(float("nan"), 850001.75) == 0.0
+
+
 def test_empty_auto_tune_state_explains_how_to_create_or_import_notes():
     source = (ROOT / "modules/gui/main_window.py").read_text(encoding="utf-8")
     handler = source.split("def auto_tune_selected", 1)[1].split("def ", 1)[0]
