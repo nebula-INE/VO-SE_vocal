@@ -39,6 +39,91 @@ namespace VoiceScanner
         return roots;
     }
 
+    inline juce::File topLevelVoicebankRoot (const juce::File& root, juce::File voiceDir)
+    {
+        if (voiceDir == root)
+            return {};
+
+        while (voiceDir.exists() && voiceDir.getParentDirectory() != root)
+        {
+            const auto parent = voiceDir.getParentDirectory();
+            if (parent == voiceDir)
+                return {};
+            voiceDir = parent;
+        }
+        return voiceDir.getParentDirectory() == root ? voiceDir : juce::File {};
+    }
+
+    inline bool containsOtoIni (const juce::File& directory)
+    {
+        if (! directory.isDirectory())
+            return false;
+        for (const auto& entry : juce::RangedDirectoryIterator (
+                 directory, true, "oto.ini", juce::File::findFiles))
+            return entry.getFile().existsAsFile();
+        return false;
+    }
+
+    inline juce::String stripExtraSuffix (juce::String name)
+    {
+        const auto lowered = name.toLowerCase();
+        const juce::String suffixes[] = { "エクストラ", "extra", "append" };
+        for (const auto& suffix : suffixes)
+        {
+            if (! lowered.endsWith (suffix))
+                continue;
+
+            auto base = name.substring (0, name.length() - suffix.length()).trim();
+            while (base.endsWithChar (' ') || base.endsWithChar ('.')
+                   || base.endsWithChar ('_') || base.endsWithChar ('-'))
+                base = base.dropLastCharacters (1);
+            return base.isEmpty() ? name : base;
+        }
+        return name;
+    }
+
+    inline bool isExplicitExtraVoicebank (const juce::File& bankRoot)
+    {
+        const auto manifest = bankRoot.getChildFile (".vose-bank.json");
+        if (! manifest.existsAsFile() || manifest.getSize() > 16 * 1024)
+            return false;
+
+        const auto parsed = juce::JSON::parse (manifest.loadFileAsString());
+        if (auto* object = parsed.getDynamicObject())
+        {
+            const auto type = object->getProperty ("type").toString();
+            return type.equalsIgnoreCase ("extra") || type.equalsIgnoreCase ("supplement");
+        }
+        return false;
+    }
+
+    // Do not classify a suffix-only name as Extra. Match the same exact sibling
+    // relationship used by OtoParser, so ordinary banks named "Extra" survive.
+    inline bool isExtraCompanionDirectory (const juce::File& searchRoot,
+                                           const juce::File& otoDirectory)
+    {
+        const auto bankRoot = topLevelVoicebankRoot (searchRoot, otoDirectory);
+        if (bankRoot == juce::File {})
+            return false;
+        if (isExplicitExtraVoicebank (bankRoot))
+            return true;
+
+        const auto bankName = bankRoot.getFileName();
+        const auto baseName = stripExtraSuffix (bankName);
+        if (baseName.equalsIgnoreCase (bankName))
+            return false;
+
+        juce::Array<juce::File> siblings;
+        searchRoot.findChildFiles (siblings, juce::File::findDirectories, false);
+        for (const auto& sibling : siblings)
+        {
+            if (sibling.getFileName().equalsIgnoreCase (baseName)
+                && containsOtoIni (sibling))
+                return true;
+        }
+        return false;
+    }
+
     // 標準パス + 内蔵voice_banksフォルダを再帰的に検索し、oto.iniを持つフォルダを
     // すべて列挙する。最後に内蔵音源（Embedded）のエントリを1つ追加する。
     inline std::vector<VoiceInfo> scanInstalledVoices()
@@ -51,9 +136,14 @@ namespace VoiceScanner
             if (! root.isDirectory())
                 continue;
 
+            const bool isExternalAutoRoot = root != getInternalVoiceBanksDir();
+
             for (const auto& entry : juce::RangedDirectoryIterator (root, true, "oto.ini", juce::File::findFiles))
             {
                 auto voiceDir = entry.getFile().getParentDirectory();
+                if (isExternalAutoRoot && isExtraCompanionDirectory (root, voiceDir))
+                    continue;
+
                 auto name = voiceDir.getFileName();
 
                 const int existingIdx = seenNames.indexOf (name);
