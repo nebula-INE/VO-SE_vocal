@@ -29,6 +29,15 @@ from modules.ffi import CNoteEvent, as_c_double_array
 mido = importlib.import_module("mido") if importlib.util.find_spec("mido") else None
 ort = importlib.import_module("onnxruntime") if importlib.util.find_spec("onnxruntime") else None
 
+
+def _recording_elapsed_seconds(started_at: float, finished_at: float) -> float:
+    """Return a non-negative duration between two monotonic-clock timestamps."""
+    start = float(started_at)
+    finish = float(finished_at)
+    if not math.isfinite(start) or not math.isfinite(finish):
+        return 0.0
+    return max(0.0, finish - start)
+
 # ==========================================================================
 # 3. GUIライブラリ (PySide6 )
 # ==========================================================================
@@ -2458,7 +2467,7 @@ class MainWindow(
         self.is_recording = False
         self._recording_started_monotonic = 0.0
         self._recording_start_position_seconds = 0.0
-        self._recording_active_notes: Dict[int, List[Tuple[float, int]]] = {}
+        self._recording_active_notes: Dict[int, List[Tuple[float, int, float]]] = {}
         self._midi_event_record_signal = None
         self._midi_event_record_connected = False
         self.is_looping = False
@@ -6350,7 +6359,7 @@ class MainWindow(
         if not pending:
             return
 
-        start_seconds, velocity = pending.pop(0)
+        start_seconds, velocity, started_at_monotonic = pending.pop(0)
         if not pending:
             active_notes.pop(int(note_number), None)
 
@@ -6359,7 +6368,12 @@ class MainWindow(
             return
 
         try:
-            duration_seconds = max(0.0, float(timestamp) - float(start_seconds))
+            # start_seconds belongs to the project timeline; duration must be
+            # measured against the matching monotonic timestamp captured on note-on.
+            duration_seconds = _recording_elapsed_seconds(
+                started_at_monotonic,
+                timestamp,
+            )
             minimum_beats = max(
                 0.0625,
                 float(getattr(timeline, "quantize_resolution", 0.25) or 0.25),
@@ -7432,7 +7446,7 @@ class MainWindow(
                     + elapsed
                 )
                 self._recording_active_notes.setdefault(note_number, []).append(
-                    (start_seconds, max(1, velocity))
+                    (start_seconds, max(1, velocity), event_timestamp)
                 )
             if status_label is not None:
                 status_label.setText(f"ノートオン: {note_number} (Velocity: {velocity})")
