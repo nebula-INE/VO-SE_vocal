@@ -1,6 +1,7 @@
 """Regression coverage for desktop MIDI recording, pen editing and Linux identity."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -155,7 +156,7 @@ def test_recording_defers_native_cache_preparation_until_stopped():
     from types import SimpleNamespace
     from modules.gui.main_window import MainWindow
 
-    fake = SimpleNamespace(
+    fake: Any = SimpleNamespace(
         vo_se_engine=object(),
         is_recording=True,
         _engine_cache_deferred=False,
@@ -170,7 +171,7 @@ def test_native_cache_drain_is_serial_and_uses_latest_pending_snapshot():
     from modules.gui.main_window import MainWindow
 
     calls = []
-    fake = SimpleNamespace(
+    fake: Any = SimpleNamespace(
         _engine_cache_lock=threading.Lock(),
         _engine_cache_pending_notes=[{"note": "latest"}],
         _engine_cache_worker_active=True,
