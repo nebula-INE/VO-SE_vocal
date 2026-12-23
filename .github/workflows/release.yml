@@ -56,23 +56,35 @@ jobs:
           cache: 'pip'
 
       # 1. 依存関係を先にインストール（最重要）
-      - name: Install build tools (macOS / Linux)
-        if: startsWith(matrix.os, 'macos') || matrix.os == 'ubuntu-22.04'
+      - name: Install build tools (macOS)
+        if: startsWith(matrix.os, 'macos')
+        timeout-minutes: 20
         shell: bash
         run: |
-          if [[ "${{ matrix.os }}" == macos* ]]; then
-            # GitHub-hosted runners already ship with a usable Homebrew index.
-            # Avoid a full "brew update" on every matrix job; it can stall for
-            # many minutes and block publication of the latest release.
-            brew install cmake libsndfile portaudio open-jtalk || true
-          else
-            sudo apt-get update
-            # cmake と OpenJTalk/HTS 系の dev パッケージをインストール
-            sudo apt-get install -y cmake libsndfile1-dev portaudio19-dev libopenjtalk-dev || true
-          fi
+          set -euo pipefail
+          echo "Homebrew: $(brew --version | head -n 1)"
+          echo "Already installed:"
+          brew list --versions cmake libsndfile portaudio || true
+
+          # pyopenjtalk-prebuilt supplies the Python runtime; the Homebrew
+          # open-jtalk formula is not needed by this native build.
+          brew install cmake libsndfile portaudio
+
+          echo "Installed build tools:"
+          brew list --versions cmake libsndfile portaudio
+
+      - name: Install build tools (Linux)
+        if: matrix.os == 'ubuntu-22.04'
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y cmake libsndfile1-dev portaudio19-dev libopenjtalk-dev
 
       - name: Install dependencies
         if: startsWith(matrix.os, 'macos') || matrix.os == 'ubuntu-22.04' || matrix.os == 'windows-latest'
+        timeout-minutes: 45
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
@@ -138,7 +150,11 @@ jobs:
             # on Chocolatey's libsndfile package or its external GitHub URL.
             python -c "import soundfile as sf; print('SoundFile:', sf.__file__)"
           elif [ "${{ runner.os }}" == "macOS" ]; then
-            brew install portaudio libsndfile
+            echo "Verifying Homebrew packages installed in the build-tools step:"
+            brew list --versions cmake libsndfile portaudio
+            brew --prefix cmake
+            brew --prefix libsndfile
+            brew --prefix portaudio
           elif [ "${{ runner.os }}" == "Linux" ]; then
             sudo apt-get update
             sudo apt-get install -y \
