@@ -11,6 +11,7 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  HOMEBREW_NO_AUTO_UPDATE: '1'
 
 # [FIX] 同じブランチへの連続pushで新旧ワークフローが同じ "latest" リリースを
 # 同時に更新して競合するのを防ぐ。前の実行が残っていればキャンセルする。
@@ -22,6 +23,7 @@ jobs:
   build:
     name: "🛠️ Build & Pack on ${{ matrix.os }}"
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -60,9 +62,17 @@ jobs:
 
       - name: "🧩 [Step 3] Install OS Dependencies (macOS)"
         if: runner.os == 'macOS'
-        run: brew install portaudio libsndfile
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Homebrew: $(brew --version | head -n 1)"
+          brew list --versions portaudio libsndfile || true
+          brew install portaudio libsndfile
+          brew list --versions portaudio libsndfile
 
       - name: "📦 [Step 4] Install Python Dependencies"
+        timeout-minutes: 45
         shell: bash
         run: |
           set -euo pipefail
@@ -112,6 +122,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: "🏗️ [Step 7] Compile Engine"
+        timeout-minutes: 45
         shell: bash
         run: |
           # PR #35 moved the native engine sources from src/ to assets/src/.
