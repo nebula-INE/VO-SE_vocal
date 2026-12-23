@@ -56,24 +56,8 @@ jobs:
           cache: 'pip'
 
       # 1. 依存関係を先にインストール（最重要）
-      - name: Install build tools (macOS)
-        if: startsWith(matrix.os, 'macos')
-        timeout-minutes: 20
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Homebrew: $(brew --version | head -n 1)"
-          echo "Already installed:"
-          brew list --versions portaudio || true
-
-          # The GitHub macOS image already provides CMake, and the Python
-          # SoundFile wheel carries its own libsndfile library. Only
-          # PortAudio needs the Homebrew runtime package for sounddevice.
-          brew install portaudio
-
-          echo "Installed build tools:"
-          brew list --versions portaudio
-
+      # macOS audio runtimes are supplied by the platform-specific pip wheels
+      # for sounddevice and soundfile; no Homebrew build step is needed.
       - name: Install build tools (Linux)
         if: matrix.os == 'ubuntu-22.04'
         timeout-minutes: 20
@@ -150,11 +134,12 @@ jobs:
             # on Chocolatey's libsndfile package or its external GitHub URL.
             python -c "import soundfile as sf; print('SoundFile:', sf.__file__)"
           elif [ "${{ runner.os }}" == "macOS" ]; then
-            echo "Verifying the Homebrew PortAudio runtime:"
-            brew list --versions portaudio
-            brew --prefix portaudio
+            echo "Verifying the audio libraries supplied by the macOS Python wheels:"
             python - <<'PY'
+          import sounddevice as sd
           import soundfile as sf
+
+          print("PortAudio:", sd.get_portaudio_version())
           print("SoundFile:", sf.__file__)
           print("Bundled libsndfile version:", sf.__libsndfile_version__)
           PY
