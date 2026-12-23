@@ -459,8 +459,8 @@ class VO_SE_Engine:
                     float(getattr(note, "duration", 0.5))
                 )
 
-                p_curve = self._get_sampled_curve(
-                    parameters.get("Pitch", []), note, res, is_pitch=True
+                p_curve = self._get_render_pitch_curve(
+                    parameters.get("Pitch", []), note, res
                 ).astype(np.float64)
                 g_curve = self._get_sampled_curve(
                     parameters.get("Gender", []), note, res
@@ -576,6 +576,58 @@ class VO_SE_Engine:
             return None
         finally:
             self._temp_refs = []
+    def _get_render_pitch_curve(self, events, note, res):
+        """Combine graph pitch bend and the note's UTAU Mode 2 pitch curve in Hz."""
+        curve = self._get_sampled_curve(
+            events, note, res, is_pitch=True
+        ).astype(np.float64)
+        local_offsets = self._get_note_ust_pitch_offset_curve(note, res)
+        if local_offsets.shape == curve.shape:
+            # UST PBY values are semitones. Apply them multiplicatively in Hz
+            # after the global graph curve and optional AI pitch baking.
+            curve *= np.exp2(local_offsets / 12.0)
+        return curve
+
+    def _get_note_ust_pitch_offset_curve(self, note, res):
+        """Sample UTAU Mode 2 PBS/PBW/PBY/PBM as per-note semitone offsets."""
+        baseline = np.zeros(int(res), dtype=np.float64)
+        if res <= 0:
+            return baseline
+        try:
+            from modules.data.ust_parser import (
+                UstConverter,
+                _interp_shape,
+                has_explicit_ust_portamento,
+            )
+            if not has_explicit_ust_portamento(note):
+                return baseline
+
+            duration_ms = max(
+                1.0,
+                float(getattr(note, "duration", 0.0) or 0.0) * 1000.0,
+            )
+            controls, shapes, _pbs_offset = UstConverter._build_ust_control_points(
+                str(getattr(note, "_ust_pbs", "") or ""),
+                str(getattr(note, "_ust_pbw", "") or ""),
+                str(getattr(note, "_ust_pby", "") or ""),
+                str(getattr(note, "_ust_pbm", "") or ""),
+                duration_ms,
+            )
+            if len(controls) < 2:
+                return baseline
+            sample_times = np.linspace(0.0, duration_ms, int(res), dtype=np.float64)
+            return np.fromiter(
+                (
+                    float(_interp_shape(float(time_ms), controls, shapes))
+                    for time_ms in sample_times
+                ),
+                dtype=np.float64,
+                count=int(res),
+            )
+        except Exception:
+            # Malformed optional UST curve metadata must not break WAV export.
+            return baseline
+
     def _get_sampled_curve(self, events, note, res, is_pitch=False, default=None):
         """ノート区間におけるパラメータカーブを res 点でサンプリングする。
 
@@ -605,8 +657,10 @@ class VO_SE_Engine:
         curve = np.interp(times, event_times, event_values).astype(np.float32)
 
         if is_pitch:
-            # curve は「ノート基準ピッチからの半音偏差」として扱う。
-            # ノート基準ピッチ (note_number) を加算してから Hz に変換する。
+            # GraphEditorWidget stores MIDI-style pitch-bend values (-8192..8191).
+            # The piano-roll overlay maps the same range to +/-2 semitones.
+            # Convert to semitones before adding the note's MIDI pitch.
+            curve = curve * (2.0 / 8191.0)
             curve = curve + float(getattr(note, "note_number", 60))
             curve = 440.0 * (2.0 ** ((curve - 69.0) / 12.0))
             if self.aural_ai is not None:
