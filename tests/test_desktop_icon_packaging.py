@@ -1,15 +1,14 @@
 from __future__ import annotations
 
 import struct
-
-import pytest
-
-pytestmark = pytest.mark.smoke
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from scripts.prepare_app_icons import ARTWORK_MAX_SIZE, prepare_icon_assets
+
+pytestmark = pytest.mark.smoke
 
 
 def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None:
