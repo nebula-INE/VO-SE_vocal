@@ -17,6 +17,7 @@ jobs:
   build:
     name: Build Plugin on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -116,6 +117,7 @@ jobs:
 
       # --- CMake 設定 ---
       - name: Configure CMake
+        timeout-minutes: 40
         shell: bash
         run: |
           set -euo pipefail
@@ -136,6 +138,7 @@ jobs:
 
       # --- ビルド ---
       - name: Build Plugin
+        timeout-minutes: 60
         shell: bash
         run: |
           set -euo pipefail
