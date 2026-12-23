@@ -64,14 +64,15 @@ jobs:
           set -euo pipefail
           echo "Homebrew: $(brew --version | head -n 1)"
           echo "Already installed:"
-          brew list --versions cmake libsndfile portaudio || true
+          brew list --versions portaudio || true
 
-          # pyopenjtalk-prebuilt supplies the Python runtime; the Homebrew
-          # open-jtalk formula is not needed by this native build.
-          brew install cmake libsndfile portaudio
+          # Avoid upgrading/building CMake and libsndfile from source on Intel
+          # macOS. Keep the prebuilt PortAudio bottle for the PyInstaller audio
+          # runtime; SoundFile's macOS wheel supplies its own libsndfile.
+          brew install portaudio
 
           echo "Installed build tools:"
-          brew list --versions cmake libsndfile portaudio
+          brew list --versions portaudio
 
       - name: Install build tools (Linux)
         if: matrix.os == 'ubuntu-22.04'
@@ -149,11 +150,17 @@ jobs:
             # on Chocolatey's libsndfile package or its external GitHub URL.
             python -c "import soundfile as sf; print('SoundFile:', sf.__file__)"
           elif [ "${{ runner.os }}" == "macOS" ]; then
-            echo "Verifying Homebrew packages installed in the build-tools step:"
-            brew list --versions cmake libsndfile portaudio
-            brew --prefix cmake
-            brew --prefix libsndfile
+            echo "Verifying the Homebrew PortAudio runtime and pip SoundFile wheel:"
+            brew list --versions portaudio
             brew --prefix portaudio
+            python - <<'PY'
+          import sounddevice as sd
+          import soundfile as sf
+
+          print("PortAudio:", sd.get_portaudio_version())
+          print("SoundFile:", sf.__file__)
+          print("Bundled libsndfile version:", sf.__libsndfile_version__)
+          PY
           elif [ "${{ runner.os }}" == "Linux" ]; then
             sudo apt-get update
             sudo apt-get install -y \
