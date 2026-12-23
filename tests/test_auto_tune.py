@@ -1,5 +1,9 @@
+import pytest
+
 from modules.data.auto_tune import _round, _serialize, apply_p2p3_autotune
 from modules.data.data_models import NoteEvent
+
+pytestmark = pytest.mark.smoke
 
 
 def test_p2p3_autotune_adds_continuous_transition_and_vibrato_fields():

@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 
 
 ICON_CANVAS_SIZE = 1024
-ARTWORK_MAX_SIZE = 900
+ARTWORK_MAX_SIZE = 1000
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 ICNS_ENTRIES = (
     ("icp4", 16),

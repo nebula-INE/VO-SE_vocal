@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import struct
+
+import pytest
+
+pytestmark = pytest.mark.smoke
 from pathlib import Path
 
 from PIL import Image
@@ -33,6 +37,9 @@ def test_prepare_app_icons_creates_square_native_formats(tmp_path: Path) -> None
         # Transparent source padding must be cropped before scaling; otherwise
         # desktop launchers display the logo noticeably smaller than other apps.
         assert visible_width >= ARTWORK_MAX_SIZE - 4
+        # The packaged icon now fills 1000px of the 1024px canvas so launchers
+        # do not display the VO-SE mark noticeably smaller than neighboring apps.
+        assert ARTWORK_MAX_SIZE == 1000
 
     with Image.open(ico_path) as ico:
         assert ico.format == "ICO"

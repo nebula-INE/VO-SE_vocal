@@ -1,6 +1,7 @@
 """Regression coverage for desktop MIDI recording, pen editing and Linux identity."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -99,8 +100,84 @@ def test_timeline_recording_state_and_midi_velocity(qapp):
     assert note.start_time == pytest.approx(0.5)
     assert note.duration == pytest.approx(0.25)
     assert note.velocity == 92
+    assert note.lyric == "あ"
+    assert note.phonemes == ["a"]
+    assert note.to_dict()["phonemes"] == ["a"]
 
     widget.set_recording_state(False)
     assert widget.is_recording is False
     assert widget.recording_started_at is None
     widget.close()
+
+
+def test_graph_blank_click_creates_points_in_each_edit_mode(qapp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+
+    widget = GraphEditorWidget()
+    widget.resize(360, 180)
+    widget.show()
+    qapp.processEvents()
+
+    for mode in ("Pitch", "Gender", "Tension", "Breath"):
+        widget.set_mode(mode)
+        QTest.mouseClick(
+            widget,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(70 + len(widget.all_parameters[mode]) * 35, 85),
+        )
+        assert len(widget.all_parameters[mode]) == 1
+        assert widget.all_parameters[mode][0].time >= 0.0
+
+    widget.close()
+
+
+def test_note_local_ust_pitch_curve_is_sampled_for_display(qapp):
+    from modules.data.data_models import NoteEvent
+    from modules.gui.timeline_widget import TimelineWidget
+
+    widget = TimelineWidget()
+    note = NoteEvent(note_number=60, start_time=1.0, duration=0.5, lyric="a")
+    note._ust_pbs = "0;0"
+    note._ust_pbw = "250"
+    note._ust_pby = "20"
+    note._ust_pbm = "s"
+
+    points = widget._note_pitch_curve_points(note)
+    assert len(points) >= 16
+    assert points[0][0] == pytest.approx(1.0)
+    assert max(pitch for _time, pitch in points) > 61.5
+    assert points[-1][0] == pytest.approx(1.5)
+    widget.close()
+
+
+def test_recording_defers_native_cache_preparation_until_stopped():
+    from types import SimpleNamespace
+    from modules.gui.main_window import MainWindow
+
+    fake: Any = SimpleNamespace(
+        vo_se_engine=object(),
+        is_recording=True,
+        _engine_cache_deferred=False,
+    )
+    MainWindow._queue_engine_cache(fake, [])
+    assert fake._engine_cache_deferred is True
+
+
+def test_native_cache_drain_is_serial_and_uses_latest_pending_snapshot():
+    import threading
+    from types import SimpleNamespace
+    from modules.gui.main_window import MainWindow
+
+    calls = []
+    fake: Any = SimpleNamespace(
+        _engine_cache_lock=threading.Lock(),
+        _engine_cache_pending_notes=[{"note": "latest"}],
+        _engine_cache_worker_active=True,
+        _run_engine_cache=lambda notes: calls.append(notes),
+    )
+    MainWindow._drain_engine_cache_queue(fake)
+    assert calls == [[{"note": "latest"}]]
+    assert fake._engine_cache_worker_active is False
+

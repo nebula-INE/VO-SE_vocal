@@ -1,4 +1,5 @@
 import json
+import math
 import logging
 import os
 import ctypes
@@ -711,10 +712,10 @@ class TimelineWidget(QWidget):
             note_number=max(0, min(127, int(pitch))),
             start_time=max(0.0, self.beats_to_seconds(float(start_beat))),
             duration=max(0.0, self.beats_to_seconds(float(duration_beat))),
-            lyric="la",
+            lyric="あ",
+            phonemes=["a"],
             velocity=max(1, min(127, int(velocity))),
         )
-        new_note.phoneme = "la"
         self.notes_list.append(new_note)
         self._invalidate_note_rects()
         self.notes_changed_signal.emit()
@@ -892,6 +893,7 @@ class TimelineWidget(QWidget):
                 self._draw_ghost_tracks(p)
 
             self._draw_notes(p)
+            self._draw_note_pitch_curves(p)
             self._draw_parameter_curves(p)
             self._draw_transient_flashes(p)
 
@@ -1137,6 +1139,84 @@ class TimelineWidget(QWidget):
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(QColor(255, 255, 255, 100), 2))
                 painter.drawRoundedRect(rect.adjusted(-1, -1, 1, 1), 4, 4)
+
+    def _note_pitch_curve_points(self, note: Any) -> List[tuple[float, float]]:
+        """Return sampled (project-seconds, absolute-semitone) points for one note."""
+        try:
+            from modules.data.ust_parser import (
+                UstConverter,
+                _interp_shape,
+                has_explicit_ust_portamento,
+            )
+            start_seconds = float(getattr(note, "start_time", 0.0) or 0.0)
+            duration_ms = max(1.0, float(getattr(note, "duration", 0.0) or 0.0) * 1000.0)
+            base_pitch = float(getattr(note, "note_number", 60))
+            if not math.isfinite(start_seconds) or not math.isfinite(duration_ms):
+                return []
+            if has_explicit_ust_portamento(note):
+                controls, shapes, _pbs_offset = UstConverter._build_ust_control_points(
+                    str(getattr(note, "_ust_pbs", "") or ""),
+                    str(getattr(note, "_ust_pbw", "") or ""),
+                    str(getattr(note, "_ust_pby", "") or ""),
+                    str(getattr(note, "_ust_pbm", "") or ""),
+                    duration_ms,
+                )
+            else:
+                controls = [(0.0, 0.0), (duration_ms, 0.0)]
+                shapes = ["s"]
+            if len(controls) < 2:
+                return []
+            first_ms = min(0.0, float(controls[0][0]))
+            last_ms = max(duration_ms, float(controls[-1][0]))
+            if last_ms <= first_ms:
+                return []
+            sample_count = max(16, min(128, int((last_ms - first_ms) / 24.0) + 1))
+            sampled: List[tuple[float, float]] = []
+            for index in range(sample_count + 1):
+                time_ms = first_ms + (last_ms - first_ms) * index / sample_count
+                offset = float(_interp_shape(time_ms, controls, shapes))
+                sampled.append((start_seconds + time_ms / 1000.0, base_pitch + offset))
+            return sampled
+        except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+            return []
+
+    def _draw_note_pitch_curves(self, painter: QPainter) -> None:
+        """Draw note-local UST Mode 2 bends and neutral baselines over piano-roll notes."""
+        if not self.show_parameter_overlay:
+            return
+        glow = QColor(100, 210, 255, 70)
+        core = QColor(120, 225, 255, 235)
+        painter.save()
+        try:
+            for note in self.notes_list:
+                points = self._note_pitch_curve_points(note)
+                if len(points) < 2:
+                    continue
+                previous: Optional[QPointF] = None
+                for time_seconds, absolute_pitch in points:
+                    x = (
+                        self.seconds_to_beats(time_seconds) * self.pixels_per_beat
+                        - self.scroll_x_offset
+                    )
+                    if x < -24 or x > self.width() + 24:
+                        previous = None
+                        continue
+                    y = (127.0 - absolute_pitch) * self.key_height_pixels - self.scroll_y_offset
+                    current = QPointF(float(x), float(y))
+                    if previous is not None:
+                        painter.setPen(QPen(
+                            glow, 5, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
+                        ))
+                        painter.drawLine(previous, current)
+                        painter.setPen(QPen(
+                            core, 1.8, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
+                        ))
+                        painter.drawLine(previous, current)
+                    previous = current
+        finally:
+            painter.restore()
 
     def _draw_parameter_curves(self, p: QPainter) -> None:
         if not self.show_parameter_overlay or self._param_source is None:
@@ -1598,6 +1678,13 @@ class TimelineWidget(QWidget):
     def _edit_selected_pitch_curve(self) -> None:
         selected = [note for note in self.notes_list if getattr(note, "is_selected", False)]
         if len(selected) != 1:
+            try:
+                self.window().statusBar().showMessage(
+                    "ピッチカーブを編集するノートを1つ選択してください。",
+                    5000,
+                )
+            except (AttributeError, RuntimeError):
+                pass
             return
         note = selected[0]
         before = self._snapshot_notes()
