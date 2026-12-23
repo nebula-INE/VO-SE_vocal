@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y cmake libsndfile1-dev portaudio19-dev libopenjtalk-dev
+          sudo apt-get install -y cmake libsndfile1-dev portaudio19-dev
 
       - name: Install dependencies
         if: startsWith(matrix.os, 'macos') || matrix.os == 'ubuntu-22.04' || matrix.os == 'windows-latest'
@@ -98,8 +98,7 @@ jobs:
           # --- Linux runner では最新の cmake / build tools を入れておく（任意保険） ---
           if [[ "${{ matrix.os }}" == "ubuntu-22.04" ]]; then
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake pkg-config git \
-              libsndfile1-dev portaudio19-dev libopenjtalk-dev swig || true
+            sudo apt-get install -y build-essential pkg-config git swig
           fi
 
           # --- 事前ビルド済パッケージを先に入れて pyopenjtalk のソースビルドを回避 ---
