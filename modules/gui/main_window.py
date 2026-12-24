@@ -8183,6 +8183,14 @@ class MainWindow(
                     set_enabled(bool(was_enabled))
             self._render_control_enabled_states = []
 
+        # History can change while rendering (for example, an edit committed
+        # just before the render lock). Recompute from the live stacks instead
+        # of restoring the stale enabled state captured at render start.
+        if not rendering:
+            refresh_history = getattr(self, "_refresh_history_controls", None)
+            if callable(refresh_history):
+                refresh_history()
+
     def _start_native_render_progress_polling(self, engine: Any) -> None:
         """Poll plain native progress state from the GUI thread every 100 ms."""
         self._stop_native_render_progress_polling()
