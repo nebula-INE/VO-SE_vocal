@@ -174,6 +174,10 @@ class TimelineWidget(QWidget):
 
         # GraphEditorWidgetの実データを直接参照する（ピアノロールのオーバーレイ描画専用）
         self._param_source: Any = None
+        self.pitch_curve_edit_enabled: bool = False
+        self._pitch_curve_drag_point: Any = None
+        self._pitch_curve_edit_snapshot: Optional[Dict[str, Any]] = None
+        self._pitch_curve_pen_last_pos: Optional[QPointF] = None
         self.show_parameter_overlay: bool = True
         self.PITCH_AUTOMATION_SEMITONE_RANGE: float = 2.0
 
@@ -234,6 +238,130 @@ class TimelineWidget(QWidget):
         """GraphEditorWidgetの参照を登録する。以後、ピアノロール上のカーブオーバーレイは
         このウィジェットが持つ実データ(all_parameters / current_mode)を直接読みに行く。"""
         self._param_source = graph_editor_widget
+
+    def set_pitch_curve_edit_mode(self, enabled: bool) -> None:
+        """Enable direct editing of the shared Pitch automation on the piano roll."""
+        self.pitch_curve_edit_enabled = bool(enabled)
+        if self.pitch_curve_edit_enabled:
+            source = self._param_source
+            set_mode = getattr(source, "set_mode", None)
+            if callable(set_mode):
+                set_mode("Pitch")
+            elif source is not None:
+                source.current_mode = "Pitch"
+            self.set_show_parameter_overlay(True)
+        else:
+            self._pitch_curve_drag_point = None
+            self._pitch_curve_pen_last_pos = None
+            if self.edit_mode in ("pitch_curve_drag", "pitch_curve_pen"):
+                self.edit_mode = None
+                self.drag_start_pos = None
+                self._pitch_curve_edit_snapshot = None
+        self.setMouseTracking(True)
+        self.setCursor(
+            Qt.CursorShape.CrossCursor if self.pitch_curve_edit_enabled
+            else Qt.CursorShape.ArrowCursor
+        )
+        self.update()
+
+    def _pitch_curve_events(self) -> Optional[list]:
+        source = self._param_source
+        parameters = getattr(source, "all_parameters", None)
+        if not isinstance(parameters, dict):
+            return None
+        events = parameters.get("Pitch")
+        return events if isinstance(events, list) else None
+
+    def _pitch_curve_snapshot(self) -> Optional[Dict[str, Any]]:
+        source = self._param_source
+        snapshot = getattr(source, "_snapshot_parameters", None)
+        if callable(snapshot):
+            return snapshot()
+        parameters = getattr(source, "all_parameters", None)
+        if not isinstance(parameters, dict):
+            return None
+        from copy import deepcopy
+        return deepcopy(parameters)
+
+    def _notify_pitch_curve_changed(self) -> None:
+        source = self._param_source
+        signal = getattr(source, "parameters_changed", None)
+        parameters = getattr(source, "all_parameters", None)
+        if signal is not None and hasattr(signal, "emit") and isinstance(parameters, dict):
+            signal.emit(parameters)
+        update = getattr(source, "update", None)
+        if callable(update):
+            update()
+        self.update()
+
+    def _commit_pitch_curve_edit(self, description: str) -> None:
+        source = self._param_source
+        before = self._pitch_curve_edit_snapshot
+        commit = getattr(source, "_commit_edit", None)
+        if callable(commit):
+            commit(before, description)
+        self._pitch_curve_edit_snapshot = None
+
+    def _pitch_curve_note_starts(self) -> List[float]:
+        return sorted(float(getattr(note, "start_time", 0.0)) for note in self.notes_list)
+
+    def _pitch_curve_value_at_position(self, pos: QPointF) -> tuple[float, float]:
+        time_sec = max(0.0, float(self.x_to_time(pos.x())))
+        note_starts = self._pitch_curve_note_starts()
+        base_note = self._get_note_pitch_at_time(time_sec, note_starts)
+        key_height = max(1.0, float(self.key_height_pixels))
+        absolute_pitch = 127.0 - (
+            (float(pos.y()) + float(self.scroll_y_offset)) / key_height
+        )
+        pitch_value = (
+            (absolute_pitch - base_note)
+            * 8191.0
+            / max(0.001, float(self.PITCH_AUTOMATION_SEMITONE_RANGE))
+        )
+        return time_sec, max(-8192.0, min(8191.0, pitch_value))
+
+    def _pitch_curve_point_position(self, point: Any) -> QPointF:
+        time_sec = float(getattr(point, "time", 0.0))
+        value = float(getattr(point, "value", 0.0))
+        return QPointF(
+            float(self.time_to_x(time_sec)),
+            float(self._param_value_to_y(
+                "Pitch", time_sec, value, self._pitch_curve_note_starts()
+            )),
+        )
+
+    def _hit_test_pitch_curve_point(self, pos: QPointF, radius: float = 12.0) -> Any:
+        events = self._pitch_curve_events()
+        if not events:
+            return None
+        radius_squared = float(radius) * float(radius)
+        nearest = None
+        nearest_distance = radius_squared
+        for point in events:
+            center = self._pitch_curve_point_position(point)
+            dx = center.x() - pos.x()
+            dy = center.y() - pos.y()
+            distance = dx * dx + dy * dy
+            if distance <= nearest_distance:
+                nearest = point
+                nearest_distance = distance
+        return nearest
+
+    def _add_pitch_curve_point(self, pos: QPointF) -> Any:
+        events = self._pitch_curve_events()
+        if events is None:
+            return None
+        from modules.data.data_models import PitchEvent
+        time_sec, value = self._pitch_curve_value_at_position(pos)
+        for point in events:
+            if abs(float(getattr(point, "time", 0.0)) - time_sec) <= 0.001:
+                point.value = value
+                events.sort(key=lambda item: float(item.time))
+                return point
+        point = PitchEvent(time=time_sec, value=value)
+        events.append(point)
+        events.sort(key=lambda item: float(item.time))
+        return point
 
     def set_show_parameter_overlay(self, enabled: bool) -> None:
         self.show_parameter_overlay = bool(enabled)
@@ -1231,7 +1359,7 @@ class TimelineWidget(QWidget):
         colors = getattr(source, "colors", self._PARAM_COLORS)
 
         # Pitchモードの描画がある場合だけ、ノート検索用の開始時刻リストを1回作る
-        note_starts = [n.start_time for n in self.notes_list] if self.notes_list else []
+        note_starts = sorted(float(n.start_time) for n in self.notes_list) if self.notes_list else []
 
         # 非アクティブなパラメーターは薄いゴースト表示
         for name, events in all_params.items():
@@ -1247,6 +1375,21 @@ class TimelineWidget(QWidget):
             self._draw_param_events(p, active_events, current_mode,
                                      colors.get(current_mode, QColor(255, 255, 255)),
                                      alpha=235, width=2, note_starts=note_starts)
+
+        if self.pitch_curve_edit_enabled and current_mode == "Pitch":
+            handle_colour = QColor(colors.get("Pitch", QColor(0, 255, 127)))
+            p.save()
+            try:
+                p.setBrush(handle_colour)
+                p.setPen(QPen(QColor(245, 250, 255, 230), 1.2))
+                for point in active_events:
+                    center = self._pitch_curve_point_position(point)
+                    if -12.0 <= center.x() <= self.width() + 12.0:
+                        p.drawEllipse(center, 5.0, 5.0)
+                p.setPen(QColor(170, 230, 205))
+                p.drawText(10, 18, "PITCH EDIT  ·  drag / double-click / right-click")
+            finally:
+                p.restore()
 
     def _draw_param_events(self, p: QPainter, events: list, mode: str, color: QColor,
                             alpha: int, width: int, note_starts: List[float]) -> None:
@@ -1311,10 +1454,16 @@ class TimelineWidget(QWidget):
         note_starts は self.notes_list と同じ並び順・昇順ソート済みであること。"""
         if not self.notes_list:
             return 69.0
-        idx = bisect.bisect_right(note_starts, time_sec) - 1
+        ordered_notes = sorted(
+            self.notes_list, key=lambda note: float(getattr(note, "start_time", 0.0))
+        )
+        ordered_starts = [
+            float(getattr(note, "start_time", 0.0)) for note in ordered_notes
+        ]
+        idx = bisect.bisect_right(ordered_starts, time_sec) - 1
         if idx < 0:
-            return float(self.notes_list[0].note_number)
-        return float(self.notes_list[idx].note_number)
+            return float(ordered_notes[0].note_number)
+        return float(ordered_notes[idx].note_number)
 
     def _draw_selection_rect(self, p: QPainter) -> None:
         if self.edit_mode == "select_box" and self.selection_rect.isValid():
@@ -1402,6 +1551,42 @@ class TimelineWidget(QWidget):
         pos_f = event.position()
         self.drag_start_pos = QPoint(int(pos_f.x()), int(pos_f.y()))
 
+        if self.pitch_curve_edit_enabled:
+            events = self._pitch_curve_events()
+            source = self._param_source
+            if events is None or source is None:
+                event.accept()
+                return
+            if event.button() == Qt.MouseButton.RightButton:
+                target = self._hit_test_pitch_curve_point(pos_f)
+                if target is not None:
+                    before = self._pitch_curve_snapshot()
+                    events.remove(target)
+                    self._pitch_curve_edit_snapshot = before
+                    self._notify_pitch_curve_changed()
+                    self._commit_pitch_curve_edit("ピッチカーブポイント削除")
+                self.drag_start_pos = None
+                event.accept()
+                return
+            if event.button() == Qt.MouseButton.LeftButton:
+                if bool(getattr(source, "pen_mode", False)):
+                    self._pitch_curve_edit_snapshot = self._pitch_curve_snapshot()
+                    self._pitch_curve_drag_point = self._add_pitch_curve_point(pos_f)
+                    self._pitch_curve_pen_last_pos = pos_f
+                    self.edit_mode = "pitch_curve_pen"
+                    self._notify_pitch_curve_changed()
+                    event.accept()
+                    return
+                target = self._hit_test_pitch_curve_point(pos_f)
+                if target is not None:
+                    self._pitch_curve_edit_snapshot = self._pitch_curve_snapshot()
+                    self._pitch_curve_drag_point = target
+                    self.edit_mode = "pitch_curve_drag"
+                else:
+                    self.drag_start_pos = None
+                event.accept()
+                return
+
         if event.button() == Qt.MouseButton.RightButton:
             return
 
@@ -1462,6 +1647,23 @@ class TimelineWidget(QWidget):
         self.selection_rect = QRect(self.drag_start_pos, QSize(0, 0))
         self.update()
 
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if (
+            self.pitch_curve_edit_enabled
+            and event.button() == Qt.MouseButton.LeftButton
+            and not bool(getattr(self._param_source, "pen_mode", False))
+        ):
+            before = self._pitch_curve_snapshot()
+            point = self._add_pitch_curve_point(event.position())
+            if point is not None:
+                self._pitch_curve_edit_snapshot = before
+                self._notify_pitch_curve_changed()
+                self._commit_pitch_curve_edit("ピッチカーブポイント追加")
+            self.drag_start_pos = None
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
     def _get_snapped_time(self, raw_time: float) -> float:
         """[UX: マグネット] 最も近いグリッドに吸い付かせる計算"""
         # grid_unit: 0.25 = 16分音符
@@ -1473,10 +1675,38 @@ class TimelineWidget(QWidget):
         return snapped
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        if event is None or self.drag_start_pos is None:
+        if event is None:
             return
-            
+
         pos_f = event.position()
+        if self.pitch_curve_edit_enabled and self.edit_mode == "pitch_curve_drag":
+            point = self._pitch_curve_drag_point
+            if point is not None:
+                time_sec, value = self._pitch_curve_value_at_position(pos_f)
+                point.time = time_sec
+                point.value = value
+                events = self._pitch_curve_events()
+                if events is not None:
+                    events.sort(key=lambda item: float(item.time))
+                self._notify_pitch_curve_changed()
+            event.accept()
+            return
+
+        if self.pitch_curve_edit_enabled and self.edit_mode == "pitch_curve_pen":
+            last_pos = self._pitch_curve_pen_last_pos
+            interval = max(
+                4.0, float(getattr(self._param_source, "pen_interval", 6) or 6)
+            )
+            if last_pos is None or (pos_f - last_pos).manhattanLength() >= interval:
+                self._pitch_curve_drag_point = self._add_pitch_curve_point(pos_f)
+                self._pitch_curve_pen_last_pos = pos_f
+                self._notify_pitch_curve_changed()
+            event.accept()
+            return
+
+        if self.drag_start_pos is None:
+            return
+
         curr_pos = QPoint(int(pos_f.x()), int(pos_f.y()))
 
         # --- [1. エッジ・オートスクロール処理] ---
@@ -1570,6 +1800,26 @@ class TimelineWidget(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self.pitch_curve_edit_enabled and self.edit_mode in (
+            "pitch_curve_drag", "pitch_curve_pen"
+        ):
+            events = self._pitch_curve_events()
+            if events is not None:
+                events.sort(key=lambda item: float(item.time))
+            self._notify_pitch_curve_changed()
+            description = (
+                "ピッチカーブペン描画"
+                if self.edit_mode == "pitch_curve_pen"
+                else "ピッチカーブポイント移動"
+            )
+            self._commit_pitch_curve_edit(description)
+            self._pitch_curve_drag_point = None
+            self._pitch_curve_pen_last_pos = None
+            self.edit_mode = None
+            self.drag_start_pos = None
+            event.accept()
+            return
+
         if self.edit_mode == "draw_parameter":
             self._smooth_param()
 
