@@ -3215,7 +3215,7 @@ class MainWindow(
         self.undo_button.setToolTip("直前の編集を取り消します (Ctrl+Z)")
         self.undo_button.setAccessibleName("元に戻す")
         self.undo_button.setEnabled(False)
-        self.undo_button.clicked.connect(self.undo_action.trigger)
+        self.undo_button.clicked.connect(self.undo)
         self.toolbar.addWidget(self.undo_button)
 
         self.redo_button = QPushButton("↷ やり直す")
@@ -3223,7 +3223,7 @@ class MainWindow(
         self.redo_button.setToolTip("取り消した編集をやり直します (Ctrl+Shift+Z / Ctrl+Y)")
         self.redo_button.setAccessibleName("やり直す")
         self.redo_button.setEnabled(False)
-        self.redo_button.clicked.connect(self.redo_action.trigger)
+        self.redo_button.clicked.connect(self.redo)
         self.toolbar.addWidget(self.redo_button)
 
         self._refresh_history_controls()
