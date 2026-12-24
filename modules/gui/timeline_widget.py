@@ -276,7 +276,9 @@ class TimelineWidget(QWidget):
         source = self._param_source
         snapshot = getattr(source, "_snapshot_parameters", None)
         if callable(snapshot):
-            return snapshot()
+            result = snapshot()
+            if isinstance(result, dict):
+                return result
         parameters = getattr(source, "all_parameters", None)
         if not isinstance(parameters, dict):
             return None
