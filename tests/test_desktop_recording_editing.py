@@ -153,7 +153,7 @@ def test_note_local_ust_pitch_curve_is_sampled_for_display(qapp):
 
 
 def test_recording_defers_native_cache_preparation_until_stopped():
-    from types import SimpleNamespace
+    from types import MethodType, SimpleNamespace
     from modules.gui.main_window import MainWindow
 
     fake: Any = SimpleNamespace(
@@ -301,7 +301,10 @@ def test_undo_redo_toolbar_controls_follow_history(qapp):
         undo_button=QPushButton("元に戻す"),
         redo_button=QPushButton("やり直す"),
     ))
-    history.set_change_callback(lambda: window._refresh_history_controls())
+    window._refresh_history_controls = MethodType(
+        MainWindow._refresh_history_controls, window
+    )
+    history.set_change_callback(window._refresh_history_controls)
 
     assert not window.undo_action.isEnabled()
     assert not window.redo_action.isEnabled()
