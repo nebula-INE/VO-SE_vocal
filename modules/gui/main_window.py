@@ -3772,6 +3772,7 @@ class MainWindow(
         history = getattr(self, "history", None)
         can_undo = bool(getattr(history, "undo_stack", []))
         can_redo = bool(getattr(history, "redo_stack", []))
+        render_locked = bool(getattr(self, "_render_controls_active", False))
 
         for name, enabled in (
             ("undo_action", can_undo),
@@ -3782,7 +3783,7 @@ class MainWindow(
             control = getattr(self, name, None)
             set_enabled = getattr(control, "setEnabled", None)
             if callable(set_enabled):
-                set_enabled(enabled)
+                set_enabled(enabled and not render_locked)
 
     def setup_menus(self):
         """メニューバーの構築"""
@@ -8155,6 +8156,8 @@ class MainWindow(
             "loop_btn",
             "undo_action",
             "redo_action",
+            "undo_button",
+            "redo_button",
         )
         if rendering:
             states = []
