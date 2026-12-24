@@ -320,25 +320,28 @@ class TimelineWidget(QWidget):
         )
         return time_sec, max(-8192.0, min(8191.0, pitch_value))
 
-    def _pitch_curve_point_position(self, point: Any) -> QPointF:
+    def _pitch_curve_point_position(
+        self, point: Any, note_starts: Optional[List[float]] = None
+    ) -> QPointF:
         time_sec = float(getattr(point, "time", 0.0))
         value = float(getattr(point, "value", 0.0))
+        if note_starts is None:
+            note_starts = self._pitch_curve_note_starts()
         return QPointF(
             float(self.time_to_x(time_sec)),
-            float(self._param_value_to_y(
-                "Pitch", time_sec, value, self._pitch_curve_note_starts()
-            )),
+            float(self._param_value_to_y("Pitch", time_sec, value, note_starts)),
         )
 
     def _hit_test_pitch_curve_point(self, pos: QPointF, radius: float = 12.0) -> Any:
         events = self._pitch_curve_events()
         if not events:
             return None
+        note_starts = self._pitch_curve_note_starts()
         radius_squared = float(radius) * float(radius)
         nearest = None
         nearest_distance = radius_squared
         for point in events:
-            center = self._pitch_curve_point_position(point)
+            center = self._pitch_curve_point_position(point, note_starts)
             dx = center.x() - pos.x()
             dy = center.y() - pos.y()
             distance = dx * dx + dy * dy
@@ -1383,7 +1386,7 @@ class TimelineWidget(QWidget):
                 p.setBrush(handle_colour)
                 p.setPen(QPen(QColor(245, 250, 255, 230), 1.2))
                 for point in active_events:
-                    center = self._pitch_curve_point_position(point)
+                    center = self._pitch_curve_point_position(point, note_starts)
                     if -12.0 <= center.x() <= self.width() + 12.0:
                         p.drawEllipse(center, 5.0, 5.0)
                 p.setPen(QColor(170, 230, 205))
@@ -1454,12 +1457,11 @@ class TimelineWidget(QWidget):
         note_starts は self.notes_list と同じ並び順・昇順ソート済みであること。"""
         if not self.notes_list:
             return 69.0
-        ordered_notes = sorted(
-            self.notes_list, key=lambda note: float(getattr(note, "start_time", 0.0))
-        )
-        ordered_starts = [
-            float(getattr(note, "start_time", 0.0)) for note in ordered_notes
-        ]
+        self._ensure_notes_index()
+        ordered_notes = self._sorted_notes_cache
+        ordered_starts = self._sorted_note_times
+        if not ordered_notes:
+            return 69.0
         idx = bisect.bisect_right(ordered_starts, time_sec) - 1
         if idx < 0:
             return float(ordered_notes[0].note_number)
