@@ -246,6 +246,81 @@ def test_piano_roll_pitch_curve_points_can_be_added_moved_and_deleted(qapp):
     graph.close()
 
 
+def test_piano_roll_pitch_curve_points_can_be_multi_selected_and_dragged_together(qapp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from modules.data.data_models import NoteEvent, PitchEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    timeline.resize(800, 320)
+    timeline.tempo = 120.0
+    timeline.pixels_per_beat = 100.0
+    timeline.key_height_pixels = 20.0
+    timeline.scroll_y_offset = 1250.0
+    timeline.notes_list = [
+        NoteEvent(note_number=60, start_time=0.0, duration=2.0, lyric="a")
+    ]
+
+    first = PitchEvent(time=0.5, value=0.0)
+    second = PitchEvent(time=1.0, value=0.0)
+    third = PitchEvent(time=1.5, value=0.0)
+    graph = GraphEditorWidget()
+    graph.all_parameters["Pitch"] = [first, second, third]
+    timeline.set_parameter_source(graph)
+    timeline.set_pitch_curve_edit_mode(True)
+
+    commits = []
+    graph.edit_committed_signal.connect(
+        lambda before, after, description: commits.append(description)
+    )
+    timeline.show()
+    qapp.processEvents()
+
+    first_pos = timeline._pitch_curve_point_position(first).toPoint()
+    second_pos = timeline._pitch_curve_point_position(second).toPoint()
+    QTest.mouseClick(timeline, Qt.MouseButton.LeftButton, pos=first_pos)
+    QTest.mouseClick(
+        timeline,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.ShiftModifier,
+        pos=second_pos,
+    )
+    assert timeline._pitch_curve_selected_points == [first, second]
+
+    third_before = (third.time, third.value)
+    first_before = (first.time, first.value)
+    second_before = (second.time, second.value)
+    drag_start = timeline._pitch_curve_point_position(first).toPoint()
+    drag_finish = drag_start + QPoint(20, -20)
+    QTest.mousePress(timeline, Qt.MouseButton.LeftButton, pos=drag_start)
+    QTest.mouseMove(timeline, drag_finish, delay=5)
+    QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, pos=drag_finish)
+    qapp.processEvents()
+
+    first_delta_time = first.time - first_before[0]
+    second_delta_time = second.time - second_before[0]
+    first_delta_value = first.value - first_before[1]
+    second_delta_value = second.value - second_before[1]
+    assert first_delta_time == pytest.approx(0.1)
+    assert second_delta_time == pytest.approx(first_delta_time)
+    assert second_delta_value == pytest.approx(first_delta_value)
+    assert (third.time, third.value) == pytest.approx(third_before)
+    assert commits[-1] == "ピッチカーブポイント一括移動"
+
+    selection_start = QPoint(100, 45)
+    selection_end = QPoint(245, 100)
+    QTest.mousePress(timeline, Qt.MouseButton.LeftButton, pos=selection_start)
+    QTest.mouseMove(timeline, selection_end, delay=5)
+    QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, pos=selection_end)
+    qapp.processEvents()
+    assert set(map(id, timeline._pitch_curve_selected_points)) == {id(first), id(second)}
+
+    timeline.close()
+    graph.close()
+
+
 def test_piano_roll_pitch_curve_pen_mode_draws_and_commits(qapp):
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
@@ -332,3 +407,166 @@ def test_undo_redo_toolbar_controls_follow_history(qapp):
     window.undo_button.close()
     window.redo_button.close()
 
+
+
+
+def test_pitch_group_drag_clamps_one_shared_pitch_delta(qapp):
+    from PySide6.QtCore import QPointF
+    from modules.data.data_models import PitchEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    timeline.tempo = 120.0
+    timeline.pixels_per_beat = 100.0
+    timeline.key_height_pixels = 20.0
+    first = PitchEvent(time=0.5, value=8000.0)
+    second = PitchEvent(time=1.0, value=-7000.0)
+    graph = GraphEditorWidget()
+    graph.all_parameters["Pitch"] = [first, second]
+    timeline.set_parameter_source(graph)
+    timeline._pitch_curve_drag_points = [
+        (first, first.time, first.value),
+        (second, second.time, second.value),
+    ]
+    timeline._pitch_curve_drag_origin = QPointF(0.0, 0.0)
+
+    timeline._move_pitch_curve_selection(QPointF(20.0, -20.0))
+
+    assert first.value == pytest.approx(8191.0)
+    assert second.value == pytest.approx(-6809.0)
+    assert first.value - second.value == pytest.approx(15000.0)
+
+    timeline.close()
+    graph.close()
+
+
+def test_pitch_curve_preview_uses_bounded_smooth_interpolation():
+    from modules.data.data_models import PitchEvent
+    from modules.gui.timeline_widget import TimelineWidget
+
+    events = [
+        PitchEvent(time=0.0, value=0.0),
+        PitchEvent(time=1.0, value=1000.0),
+        PitchEvent(time=2.0, value=0.0),
+    ]
+    samples = TimelineWidget._sample_parameter_curve(events, "Pitch", subdivisions=8)
+
+    assert len(samples) == 17
+    assert samples[0] == pytest.approx((0.0, 0.0))
+    assert samples[-1] == pytest.approx((2.0, 0.0))
+    assert all(0.0 <= value <= 1000.0 for _time, value in samples)
+    assert samples[4][1] > 0.0
+    assert samples[12][1] > 0.0
+
+
+def test_pitch_curve_range_copy_and_paste_preserve_relative_spacing_and_history(qapp):
+    import json
+    from modules.data.data_models import PitchEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+    from PySide6.QtWidgets import QApplication
+
+    timeline = TimelineWidget()
+    graph = GraphEditorWidget()
+    first = PitchEvent(time=1.0, value=1200.0)
+    second = PitchEvent(time=1.75, value=-600.0)
+    graph.all_parameters["Pitch"] = [first, second]
+    timeline.set_parameter_source(graph)
+    timeline.set_pitch_curve_edit_mode(True)
+    timeline._set_pitch_curve_selection([first, second])
+    timeline.copy_selected_notes_to_clipboard()
+
+    copied = json.loads(QApplication.clipboard().text())
+    assert copied["kind"] == "vose-pitch-automation"
+    assert [item["time"] for item in copied["points"]] == pytest.approx([0.0, 0.75])
+
+    graph.all_parameters["Pitch"] = []
+    timeline._current_playback_time = 4.0
+    commits = []
+    graph.edit_committed_signal.connect(
+        lambda before, after, description: commits.append(description)
+    )
+    timeline.paste_notes_from_clipboard()
+
+    pasted = graph.all_parameters["Pitch"]
+    assert [point.time for point in pasted] == pytest.approx([4.0, 4.75])
+    assert [point.value for point in pasted] == pytest.approx([1200.0, -600.0])
+    assert timeline._pitch_curve_selected_points == pasted
+    assert commits == ["ピッチカーブ範囲貼り付け"]
+
+    timeline.close()
+    graph.close()
+
+
+def test_project_payload_persists_pitch_automation_events():
+    from types import SimpleNamespace
+    from modules.data.data_models import PitchEvent
+    from modules.gui.mixins.project_io_mixin import ProjectIOMixin
+
+    pitch = [PitchEvent(time=0.25, value=640.0), PitchEvent(time=1.5, value=-320.0)]
+    window = SimpleNamespace(
+        tracks=[],
+        current_track_idx=0,
+        timeline_widget=SimpleNamespace(tempo=120.0, notes_list=[]),
+        graph_editor_widget=SimpleNamespace(all_parameters={"Pitch": pitch}),
+        current_voice_id="NONE",
+        current_voice="未選択",
+        current_playback_time=0.0,
+        _vos_project_uuid="pitch-automation-test",
+        _google_drive_base_snapshot_id="",
+        audio_mixer=None,
+        effects_panel=None,
+    )
+
+    payload = ProjectIOMixin._build_project_data(window, "/tmp/pitch-test.vose")
+
+    assert payload["parameters"]["Pitch"] == [
+        {"time": 0.25, "value": 640.0},
+        {"time": 1.5, "value": -320.0},
+    ]
+
+
+def test_render_unlock_refreshes_undo_redo_controls(qapp):
+    from types import MethodType, SimpleNamespace
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QPushButton
+    from modules.gui.main_window import MainWindow
+
+    window = SimpleNamespace(
+        timeline_widget=None,
+        _render_controls_active=False,
+        _native_render_active=False,
+        history=SimpleNamespace(undo_stack=[], redo_stack=[]),
+        undo_action=QAction("元に戻す"),
+        redo_action=QAction("やり直す"),
+        undo_button=QPushButton("元に戻す"),
+        redo_button=QPushButton("やり直す"),
+    )
+    window._refresh_history_controls = MethodType(
+        MainWindow._refresh_history_controls, window
+    )
+    window._set_render_controls_enabled = MethodType(
+        MainWindow._set_render_controls_enabled, window
+    )
+
+    window._set_render_controls_enabled(True)
+    window.history.undo_stack.append(object())
+    window._refresh_history_controls()
+    assert not window.undo_action.isEnabled()
+    assert not window.undo_button.isEnabled()
+
+    window._set_render_controls_enabled(False)
+    assert window.undo_action.isEnabled()
+    assert window.undo_button.isEnabled()
+    assert not window.redo_action.isEnabled()
+    assert not window.redo_button.isEnabled()
+
+    window.undo_button.close()
+    window.redo_button.close()
+
+
+def test_project_io_reloads_saved_pitch_automation_events():
+    source = (ROOT / "modules/gui/mixins/project_io_mixin.py").read_text(encoding="utf-8")
+    assert 'raw_parameters = data.get("parameters")' in source
+    assert "events.append(PitchEvent.from_dict(event))" in source
