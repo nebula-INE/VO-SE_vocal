@@ -181,3 +181,107 @@ def test_native_cache_drain_is_serial_and_uses_latest_pending_snapshot():
     assert calls == [[{"note": "latest"}]]
     assert fake._engine_cache_worker_active is False
 
+
+
+
+def test_piano_roll_pitch_curve_points_can_be_added_moved_and_deleted(qapp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from modules.data.data_models import NoteEvent, PitchEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    timeline.resize(800, 320)
+    timeline.tempo = 120.0
+    timeline.pixels_per_beat = 100.0
+    timeline.key_height_pixels = 20.0
+    timeline.scroll_y_offset = 1250.0
+    timeline.notes_list = [
+        NoteEvent(note_number=60, start_time=0.0, duration=2.0, lyric="a")
+    ]
+
+    graph = GraphEditorWidget()
+    graph.all_parameters["Pitch"] = [PitchEvent(time=0.5, value=0.0)]
+    timeline.set_parameter_source(graph)
+    timeline.set_pitch_curve_edit_mode(True)
+
+    commits = []
+    graph.edit_committed_signal.connect(
+        lambda before, after, description: commits.append(description)
+    )
+    timeline.show()
+    qapp.processEvents()
+
+    original = graph.all_parameters["Pitch"][0]
+    original_pos = timeline._pitch_curve_point_position(original).toPoint()
+    QTest.mousePress(timeline, Qt.MouseButton.LeftButton, pos=original_pos)
+    moved_pos = QPoint(original_pos.x() + 30, original_pos.y() - 20)
+    QTest.mouseMove(timeline, moved_pos, delay=5)
+    QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, pos=moved_pos)
+    qapp.processEvents()
+
+    moved = graph.all_parameters["Pitch"][0]
+    assert moved.time == pytest.approx(0.65)
+    assert moved.value > 3000.0
+    assert commits[-1] == "ピッチカーブポイント移動"
+
+    added_pos = QPoint(260, 70)
+    QTest.mouseDClick(timeline, Qt.MouseButton.LeftButton, pos=added_pos)
+    qapp.processEvents()
+    assert len(graph.all_parameters["Pitch"]) == 2
+    assert commits[-1] == "ピッチカーブポイント追加"
+
+    added = min(
+        graph.all_parameters["Pitch"],
+        key=lambda item: abs(float(item.time) - timeline.x_to_time(added_pos.x())),
+    )
+    delete_pos = timeline._pitch_curve_point_position(added).toPoint()
+    QTest.mouseClick(timeline, Qt.MouseButton.RightButton, pos=delete_pos)
+    qapp.processEvents()
+    assert len(graph.all_parameters["Pitch"]) == 1
+    assert commits[-1] == "ピッチカーブポイント削除"
+
+    timeline.close()
+    graph.close()
+
+
+def test_piano_roll_pitch_curve_pen_mode_draws_and_commits(qapp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from modules.data.data_models import NoteEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    timeline.resize(800, 320)
+    timeline.tempo = 120.0
+    timeline.pixels_per_beat = 100.0
+    timeline.scroll_y_offset = 1250.0
+    timeline.notes_list = [
+        NoteEvent(note_number=60, start_time=0.0, duration=2.0, lyric="a")
+    ]
+    graph = GraphEditorWidget()
+    graph.set_pen_mode(True)
+    timeline.set_parameter_source(graph)
+    timeline.set_pitch_curve_edit_mode(True)
+
+    commits = []
+    graph.edit_committed_signal.connect(
+        lambda before, after, description: commits.append(description)
+    )
+    timeline.show()
+    qapp.processEvents()
+
+    start = QPoint(100, 90)
+    finish = QPoint(160, 65)
+    QTest.mousePress(timeline, Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseMove(timeline, finish, delay=5)
+    QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, pos=finish)
+    qapp.processEvents()
+
+    assert len(graph.all_parameters["Pitch"]) >= 2
+    assert commits[-1] == "ピッチカーブペン描画"
+
+    timeline.close()
+    graph.close()

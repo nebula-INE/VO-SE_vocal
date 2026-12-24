@@ -3241,6 +3241,19 @@ class MainWindow(
         )
         self.toolbar.addAction(self.pitch_overlay_action)
 
+        self.piano_roll_pitch_edit_action = QAction(
+            icon("pitch_curve"), " ピアノロールでPitch編集", self
+        )
+        self.piano_roll_pitch_edit_action.setCheckable(True)
+        self.piano_roll_pitch_edit_action.setToolTip(
+            "ピアノロール上のPitchカーブを編集します。制御点をドラッグ、"
+            "ダブルクリックで追加、右クリックで削除。ペンモードでは連続描画します。"
+        )
+        self.piano_roll_pitch_edit_action.toggled.connect(
+            self.on_piano_roll_pitch_edit_toggled
+        )
+        self.toolbar.addAction(self.piano_roll_pitch_edit_action)
+
         self.pitch_curve_editor_action = QAction(
             icon("pitch_curve"), " ノートのピッチカーブ編集", self
         )
@@ -4053,6 +4066,24 @@ class MainWindow(
         self.setup_performance_monitoring()   
         # ★ バッファ調整スライダー（オプション）
         self.setup_performance_slider()
+
+    @Slot(bool)
+    def on_piano_roll_pitch_edit_toggled(self, checked: bool) -> None:
+        """Toggle direct Pitch automation editing inside the piano roll."""
+        timeline = getattr(self, "timeline_widget", None)
+        set_edit_mode = getattr(timeline, "set_pitch_curve_edit_mode", None)
+        if callable(set_edit_mode):
+            set_edit_mode(bool(checked))
+        graph_editor = getattr(self, "graph_editor_widget", None)
+        set_mode = getattr(graph_editor, "set_mode", None)
+        if checked and callable(set_mode):
+            set_mode("Pitch")
+        if hasattr(self, "statusBar"):
+            self.statusBar().showMessage(
+                "ピアノロールのPitch編集: ON" if checked
+                else "ピアノロールのPitch編集: OFF",
+                3000,
+            )
 
     @Slot(bool)
     def on_pen_mode_toggled(self, checked: bool) -> None:
