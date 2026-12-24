@@ -153,7 +153,7 @@ def test_note_local_ust_pitch_curve_is_sampled_for_display(qapp):
 
 
 def test_recording_defers_native_cache_preparation_until_stopped():
-    from types import MethodType, SimpleNamespace
+    from types import SimpleNamespace
     from modules.gui.main_window import MainWindow
 
     fake: Any = SimpleNamespace(
@@ -287,7 +287,7 @@ def test_piano_roll_pitch_curve_pen_mode_draws_and_commits(qapp):
     graph.close()
 
 def test_undo_redo_toolbar_controls_follow_history(qapp):
-    from types import SimpleNamespace
+    from types import MethodType, SimpleNamespace
     from typing import cast
     from PySide6.QtGui import QAction
     from PySide6.QtWidgets import QPushButton
