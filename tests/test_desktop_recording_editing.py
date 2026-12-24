@@ -288,19 +288,20 @@ def test_piano_roll_pitch_curve_pen_mode_draws_and_commits(qapp):
 
 def test_undo_redo_toolbar_controls_follow_history(qapp):
     from types import SimpleNamespace
+    from typing import cast
     from PySide6.QtGui import QAction
     from PySide6.QtWidgets import QPushButton
     from modules.gui.main_window import EditCommand, HistoryManager, MainWindow
 
     history = HistoryManager()
-    window = SimpleNamespace(
+    window = cast(MainWindow, SimpleNamespace(
         history=history,
         undo_action=QAction("元に戻す"),
         redo_action=QAction("やり直す"),
         undo_button=QPushButton("元に戻す"),
         redo_button=QPushButton("やり直す"),
-    )
-    history.set_change_callback(lambda: MainWindow._refresh_history_controls(window))
+    ))
+    history.set_change_callback(lambda: window._refresh_history_controls())
 
     assert not window.undo_action.isEnabled()
     assert not window.redo_action.isEnabled()
