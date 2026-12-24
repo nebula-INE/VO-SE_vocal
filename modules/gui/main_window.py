@@ -466,6 +466,17 @@ class HistoryManager:
         self.undo_stack = []
         self.redo_stack = []
         self.max_depth = max_depth
+        self._change_callback = None
+
+    def set_change_callback(self, callback):
+        """Notify the UI whenever Undo/Redo availability changes."""
+        self._change_callback = callback
+        self._notify_changed()
+
+    def _notify_changed(self):
+        callback = self._change_callback
+        if callable(callback):
+            callback()
 
     def execute(self, command):
         command.redo()
@@ -473,6 +484,7 @@ class HistoryManager:
         self.redo_stack.clear() # 新しい操作をしたらRedoは消去
         if len(self.undo_stack) > self.max_depth:
             self.undo_stack.pop(0)
+        self._notify_changed()
 
     def push(self, command):
         """
@@ -487,6 +499,7 @@ class HistoryManager:
         self.redo_stack.clear()
         if len(self.undo_stack) > self.max_depth:
             self.undo_stack.pop(0)
+        self._notify_changed()
 
     def undo(self):
         if not self.undo_stack:
@@ -494,6 +507,7 @@ class HistoryManager:
         command = self.undo_stack.pop()
         command.undo()
         self.redo_stack.append(command)
+        self._notify_changed()
 
     def redo(self):
         if not self.redo_stack: 
@@ -501,6 +515,7 @@ class HistoryManager:
         command = self.redo_stack.pop()
         command.redo()
         self.undo_stack.append(command)
+        self._notify_changed()
 
 
 # ==========================================================================
@@ -3194,6 +3209,26 @@ class MainWindow(
 
         self.toolbar.addSeparator()
 
+        # Undo / Redo はメインツールバー左側に常設し、編集メニューを開かずに操作できる。
+        self.undo_button = QPushButton("↶ 元に戻す")
+        self.undo_button.setObjectName("SecondaryButton")
+        self.undo_button.setToolTip("直前の編集を取り消します (Ctrl+Z)")
+        self.undo_button.setAccessibleName("元に戻す")
+        self.undo_button.setEnabled(False)
+        self.undo_button.clicked.connect(self.undo)
+        self.toolbar.addWidget(self.undo_button)
+
+        self.redo_button = QPushButton("↷ やり直す")
+        self.redo_button.setObjectName("SecondaryButton")
+        self.redo_button.setToolTip("取り消した編集をやり直します (Ctrl+Shift+Z / Ctrl+Y)")
+        self.redo_button.setAccessibleName("やり直す")
+        self.redo_button.setEnabled(False)
+        self.redo_button.clicked.connect(self.redo)
+        self.toolbar.addWidget(self.redo_button)
+
+        self._refresh_history_controls()
+        self.toolbar.addSeparator()
+
         # 時刻表示（インラインstyleSheetを廃止 → objectNameでQSS管理）
         self.time_display_label = QLabel("00:00.000 / 00:00.000")
         self.time_display_label.setObjectName("TimeDisplay")
@@ -3287,6 +3322,8 @@ class MainWindow(
             self.play_btn,
             self.stop_btn,
             self.loop_btn,
+            self.undo_button,
+            self.redo_button,
             self.open_wav_btn,
             self.render_btn,
             self.theme_btn,
@@ -3723,6 +3760,30 @@ class MainWindow(
 
         self.redo_action = QAction("やり直し(&R)", self)
         self.redo_action.triggered.connect(self.redo)
+
+        # Toolbar and menu share the same actions; the history callback keeps
+        # both actions enabled only when a corresponding operation is available.
+        self.undo_action.setToolTip("元に戻す (Ctrl+Z)")
+        self.redo_action.setToolTip("やり直す (Ctrl+Shift+Z / Ctrl+Y)")
+        self.history.set_change_callback(self._refresh_history_controls)
+
+    def _refresh_history_controls(self) -> None:
+        """Keep Undo/Redo actions and toolbar buttons in sync with history."""
+        history = getattr(self, "history", None)
+        can_undo = bool(getattr(history, "undo_stack", []))
+        can_redo = bool(getattr(history, "redo_stack", []))
+        render_locked = bool(getattr(self, "_render_controls_active", False))
+
+        for name, enabled in (
+            ("undo_action", can_undo),
+            ("redo_action", can_redo),
+            ("undo_button", can_undo),
+            ("redo_button", can_redo),
+        ):
+            control = getattr(self, name, None)
+            set_enabled = getattr(control, "setEnabled", None)
+            if callable(set_enabled):
+                set_enabled(enabled and not render_locked)
 
     def setup_menus(self):
         """メニューバーの構築"""
@@ -8095,6 +8156,8 @@ class MainWindow(
             "loop_btn",
             "undo_action",
             "redo_action",
+            "undo_button",
+            "redo_button",
         )
         if rendering:
             states = []
