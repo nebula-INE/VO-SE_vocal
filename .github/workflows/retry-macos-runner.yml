@@ -49,13 +49,19 @@ jobs:
                 | select(.conclusion == "cancelled")
                 | select(.started_at == null)
                 | select((.steps // []) | length == 0)
+                | select(.created_at != null and .completed_at != null)
+                | select(
+                    (.completed_at | fromdateiso8601) -
+                    (.created_at | fromdateiso8601) >= 600
+                  )
                 | .id
               ] | .[]
             ' <<< "${jobs_json}"
           )
 
           if [ "${#job_ids[@]}" -eq 0 ]; then
-            echo "No macOS jobs were cancelled before runner startup."
+            echo "No macOS jobs matched the runner-startup cancellation criteria."
+            echo "A job must be cancelled without starting any steps and remain queued for at least 10 minutes."
             exit 0
           fi
 
