@@ -1649,23 +1649,6 @@ class TimelineWidget(QWidget):
         self.selection_rect = QRect(self.drag_start_pos, QSize(0, 0))
         self.update()
 
-    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
-        if (
-            self.pitch_curve_edit_enabled
-            and event.button() == Qt.MouseButton.LeftButton
-            and not bool(getattr(self._param_source, "pen_mode", False))
-        ):
-            before = self._pitch_curve_snapshot()
-            point = self._add_pitch_curve_point(event.position())
-            if point is not None:
-                self._pitch_curve_edit_snapshot = before
-                self._notify_pitch_curve_changed()
-                self._commit_pitch_curve_edit("ピッチカーブポイント追加")
-            self.drag_start_pos = None
-            event.accept()
-            return
-        super().mouseDoubleClickEvent(event)
-
     def _get_snapped_time(self, raw_time: float) -> float:
         """[UX: マグネット] 最も近いグリッドに吸い付かせる計算"""
         # grid_unit: 0.25 = 16分音符
@@ -2009,6 +1992,21 @@ class TimelineWidget(QWidget):
         if event is None:
             return
         pos_f = event.position()
+        if (
+            self.pitch_curve_edit_enabled
+            and event.button() == Qt.MouseButton.LeftButton
+            and not bool(getattr(self._param_source, "pen_mode", False))
+        ):
+            before = self._pitch_curve_snapshot()
+            point = self._add_pitch_curve_point(pos_f)
+            if point is not None:
+                self._pitch_curve_edit_snapshot = before
+                self._notify_pitch_curve_changed()
+                self._commit_pitch_curve_edit("ピッチカーブポイント追加")
+            self.drag_start_pos = None
+            event.accept()
+            return
+
         for n in self.notes_list:
             if self.get_note_rect(n).contains(pos_f):
                 before_snapshot = self._snapshot_notes()
