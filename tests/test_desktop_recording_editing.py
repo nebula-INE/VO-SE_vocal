@@ -285,3 +285,45 @@ def test_piano_roll_pitch_curve_pen_mode_draws_and_commits(qapp):
 
     timeline.close()
     graph.close()
+
+def test_undo_redo_toolbar_controls_follow_history(qapp):
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QAction, QPushButton
+    from modules.gui.main_window import EditCommand, HistoryManager, MainWindow
+
+    history = HistoryManager()
+    window = SimpleNamespace(
+        history=history,
+        undo_action=QAction("元に戻す"),
+        redo_action=QAction("やり直す"),
+        undo_button=QPushButton("元に戻す"),
+        redo_button=QPushButton("やり直す"),
+    )
+    history.set_change_callback(lambda: MainWindow._refresh_history_controls(window))
+
+    assert not window.undo_action.isEnabled()
+    assert not window.redo_action.isEnabled()
+    assert not window.undo_button.isEnabled()
+    assert not window.redo_button.isEnabled()
+
+    history.push(EditCommand(lambda: None, lambda: None, "edit"))
+    assert window.undo_action.isEnabled()
+    assert window.undo_button.isEnabled()
+    assert not window.redo_action.isEnabled()
+    assert not window.redo_button.isEnabled()
+
+    history.undo()
+    assert not window.undo_action.isEnabled()
+    assert not window.undo_button.isEnabled()
+    assert window.redo_action.isEnabled()
+    assert window.redo_button.isEnabled()
+
+    history.redo()
+    assert window.undo_action.isEnabled()
+    assert window.undo_button.isEnabled()
+    assert not window.redo_action.isEnabled()
+    assert not window.redo_button.isEnabled()
+
+    window.undo_button.close()
+    window.redo_button.close()
+
