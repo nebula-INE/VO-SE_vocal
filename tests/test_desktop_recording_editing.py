@@ -288,7 +288,8 @@ def test_piano_roll_pitch_curve_pen_mode_draws_and_commits(qapp):
 
 def test_undo_redo_toolbar_controls_follow_history(qapp):
     from types import SimpleNamespace
-    from PySide6.QtWidgets import QAction, QPushButton
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QPushButton
     from modules.gui.main_window import EditCommand, HistoryManager, MainWindow
 
     history = HistoryManager()
