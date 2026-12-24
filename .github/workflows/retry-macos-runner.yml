@@ -68,12 +68,3 @@ jobs:
 
           echo "Requested retry for ${#job_ids[@]} macOS job(s)."
 
-      - name: Report retry limit
-        if: always()
-        env:
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        shell: bash
-        run: |
-          if [ "${RUN_ATTEMPT}" -ge 6 ]; then
-            echo "::warning::Automatic macOS runner retries stopped after five retries (six total attempts)."
-          fi
