@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Play, Pause, Square, Music, Upload, Download, Settings, RefreshCw,
   Monitor, Cpu, Volume2, Sliders, Layers, Sparkles, FileText, CheckCircle2,
@@ -63,6 +63,58 @@ import VoicebankSheet from './components/VoicebankSheet';
 import PitchParamsSheet from './components/PitchParamsSheet';
 
 const GOOGLE_DRIVE_AUTO_RECONNECT_KEY = 'vose.googleDrive.autoReconnect.v1';
+const DESKTOP_PX_PER_BEAT_MIN = 10;
+const DESKTOP_PX_PER_BEAT_MAX = 500;
+const DESKTOP_PX_PER_BEAT_DEFAULT = 80;
+const DESKTOP_SUBDIVISION_PX_THRESHOLD = 90;
+const DESKTOP_ROW_HEIGHT_DEFAULT = 20;
+const clampPxPerBeat = (value: number) =>
+  Math.max(DESKTOP_PX_PER_BEAT_MIN, Math.min(DESKTOP_PX_PER_BEAT_MAX, Math.round(value * 10) / 10));
+const stepPxPerBeatOut = (prev: number) => clampPxPerBeat(prev / 1.25);
+const stepPxPerBeatIn = (prev: number) => clampPxPerBeat(prev * 1.25);
+
+const KANA_PHONEME_MAP: Record<string, string> = {
+  あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o',
+  か: 'ka', き: 'ki', く: 'ku', け: 'ke', こ: 'ko',
+  さ: 'sa', し: 'si', す: 'su', せ: 'se', そ: 'so',
+  た: 'ta', ち: 'ti', つ: 'tu', て: 'te', と: 'to',
+  な: 'na', に: 'ni', ぬ: 'nu', ね: 'ne', の: 'no',
+  は: 'ha', ひ: 'hi', ふ: 'hu', へ: 'he', ほ: 'ho',
+  ま: 'ma', み: 'mi', む: 'mu', め: 'me', も: 'mo',
+  や: 'ya', ゆ: 'yu', よ: 'yo',
+  ら: 'ra', り: 'ri', る: 'ru', れ: 're', ろ: 'ro',
+  わ: 'wa', を: 'o', ん: 'N',
+  が: 'ga', ぎ: 'gi', ぐ: 'gu', げ: 'ge', ご: 'go',
+  ざ: 'za', じ: 'zi', ず: 'zu', ぜ: 'ze', ぞ: 'zo',
+  だ: 'da', ぢ: 'di', づ: 'du', で: 'de', ど: 'do',
+  ば: 'ba', び: 'bi', ぶ: 'bu', べ: 'be', ぼ: 'bo',
+  ぱ: 'pa', ぴ: 'pi', ぷ: 'pu', ぺ: 'pe', ぽ: 'po',
+  きゃ: 'kya', きゅ: 'kyu', きょ: 'kyo',
+  しゃ: 'sha', しゅ: 'shu', しょ: 'sho',
+  ちゃ: 'cha', ちゅ: 'chu', ちょ: 'cho',
+  にゃ: 'nya', にゅ: 'nyu', にょ: 'nyo',
+  ひゃ: 'hya', ひゅ: 'hyu', ひょ: 'hyo',
+  みゃ: 'mya', みゅ: 'myu', みょ: 'myo',
+  りゃ: 'rya', りゅ: 'ryu', りょ: 'ryo',
+  ぎゃ: 'gya', ぎゅ: 'gyu', ぎょ: 'gyo',
+  じゃ: 'ja', じゅ: 'ju', じょ: 'jo',
+  びゃ: 'bya', びゅ: 'byu', びょ: 'byo',
+  ぴゃ: 'pya', ぴゅ: 'pyu', ぴょ: 'pyo',
+  ふぁ: 'fa', ふぃ: 'fi', ふぇ: 'fe', ふぉ: 'fo',
+  てぃ: 'ti', でぃ: 'di', うぃ: 'wi', うぇ: 'we',
+  R: 'R', r: 'R',
+};
+
+const getDisplayPhoneme = (note: { lyric: string; ustExtras?: Record<string, unknown> }): string => {
+  const explicit = note.ustExtras?.phoneme;
+  if (typeof explicit === 'string' && explicit.trim()) return explicit.trim();
+  const raw = (note.lyric || '').trim();
+  if (!raw) return '';
+  if (KANA_PHONEME_MAP[raw]) return KANA_PHONEME_MAP[raw];
+  const cleaned = raw.replace(/^-\s*/, '').replace(/^.*\s+/, '');
+  if (KANA_PHONEME_MAP[cleaned]) return KANA_PHONEME_MAP[cleaned];
+  return cleaned;
+};
 
 interface Note {
   id: string;
@@ -118,14 +170,6 @@ interface UstProjectData {
   voicebank: string;
   flags: string;
   notes: Note[];
-}
-
-interface PyStatus {
-  pythonVersion: string;
-  pysideInstalled: boolean;
-  engineLibExists: boolean;
-  desktopEntryPoint: string;
-  mode: string;
 }
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -584,15 +628,18 @@ export default function App() {
   const gridRef = useRef<HTMLDivElement>(null);
   const [clipboardNote, setClipboardNote] = useState<Note | null>(null);
 
-  // ピアノロール グリッドの拡大縮小 (Zoom) 状態
-  const [pianoRollZoomX, setPianoRollZoomX] = useState<number>(1.0); // 1.0 (100%) ~ 4.0 (400%)
-  const [pianoRollRowHeight, setPianoRollRowHeight] = useState<number>(28); // 20px ~ 64px
+  // ピアノロール グリッドの拡大縮小 (デスクトップ仕様準拠: 1拍あたりpx幅 & 行高さ)
+  const [pixelsPerBeat, setPixelsPerBeat] = useState<number>(DESKTOP_PX_PER_BEAT_DEFAULT); // 10 ~ 500 px/beat
+  const [pianoRollRowHeight, setPianoRollRowHeight] = useState<number>(DESKTOP_ROW_HEIGHT_DEFAULT); // 20px ~ 64px
+  const pixelsPerBeatRef = useRef<number>(DESKTOP_PX_PER_BEAT_DEFAULT);
+  pixelsPerBeatRef.current = pixelsPerBeat;
+  const pendingWheelZoomRef = useRef<{ beatAtMouse: number; mouseX: number; nextPxPerBeat: number } | null>(null);
   const keybedScrollRef = useRef<HTMLDivElement>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const rulerScrollRef = useRef<HTMLDivElement>(null);
   const rulerInnerRef = useRef<HTMLDivElement>(null);
   const scrollSyncSourceRef = useRef<'grid' | 'keybed' | null>(null);
-  const pianoRollTouchRef = useRef<{ dist: number; initialZoomX: number; initialRowHeight: number } | null>(null);
+  const pianoRollTouchRef = useRef<{ dist: number; initialPxPerBeat: number; initialRowHeight: number } | null>(null);
 
   // High performance DOM Playhead refs
   const gridPlayheadRef = useRef<HTMLDivElement>(null);
@@ -663,9 +710,14 @@ export default function App() {
     });
   }, [totalTicks]);
 
+  const timelineWidthPx = Math.max(1, Math.round(totalMeasures * pixelsPerBeat));
+
   useEffect(() => {
-    updateVisibleRangeFromScroll();
-  }, [totalTicks, pianoRollZoomX, updateVisibleRangeFromScroll]);
+    const rafId = requestAnimationFrame(() => {
+      updateVisibleRangeFromScroll();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [totalTicks, pixelsPerBeat, isTracksCollapsed, responsive.isDesktop, updateVisibleRangeFromScroll]);
 
   const handlePianoRollScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const scrollTop = e.currentTarget.scrollTop;
@@ -731,7 +783,7 @@ export default function App() {
       const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
       pianoRollTouchRef.current = {
         dist,
-        initialZoomX: pianoRollZoomX,
+        initialPxPerBeat: pixelsPerBeat,
         initialRowHeight: pianoRollRowHeight,
       };
     }
@@ -744,10 +796,10 @@ export default function App() {
       const currentDist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
       const ratio = currentDist / pianoRollTouchRef.current.dist;
 
-      const nextZoomX = Math.max(1.0, Math.min(4.0, Math.round(pianoRollTouchRef.current.initialZoomX * ratio * 10) / 10));
+      const nextPxPerBeat = clampPxPerBeat(pianoRollTouchRef.current.initialPxPerBeat * ratio);
       const nextRowHeight = Math.max(20, Math.min(64, Math.round(pianoRollTouchRef.current.initialRowHeight * ratio)));
 
-      setPianoRollZoomX(nextZoomX);
+      setPixelsPerBeat(nextPxPerBeat);
       setPianoRollRowHeight(nextRowHeight);
     }
   };
@@ -859,10 +911,6 @@ export default function App() {
   // Toast Notification State
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info' | 'warning'; title: string; desc: string } | null>(null);
 
-  // System Diagnostic Status
-  const [pyStatus, setPyStatus] = useState<PyStatus | null>(null);
-  const [testResult, setTestResult] = useState<{ stdout: string; stderr: string; success: boolean } | null>(null);
-  const [isRunningTests, setIsRunningTests] = useState<boolean>(false);
   const [isRenderingWav, setIsRenderingWav] = useState<boolean>(false);
   const [renderProgress, setRenderProgress] = useState<{
     pct: number;
@@ -896,7 +944,47 @@ export default function App() {
   const [otoConsonant, setOtoConsonant] = useState<number>(100);
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'editor' | 'voicebanks' | 'oto' | 'tests' | 'desktop'>('editor');
+  const [activeTab, setActiveTab] = useState<'editor' | 'voicebanks' | 'oto'>('editor');
+
+  // Ctrl/Cmd + Wheel: カーソル直下の拍位置を固定した吸い付きズーム (デスクトップ仕様準拠)
+  useEffect(() => {
+    const el = gridScrollRef.current;
+    if (!el || activeTab !== 'editor') return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+
+      const currentPx = pixelsPerBeatRef.current;
+      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+      const nextPx = clampPxPerBeat(currentPx * zoomFactor);
+      if (nextPx === currentPx) return;
+
+      const rect = el.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const beatAtMouse = (mouseX + el.scrollLeft) / currentPx;
+      pendingWheelZoomRef.current = { beatAtMouse, mouseX, nextPxPerBeat: nextPx };
+      setPixelsPerBeat(nextPx);
+    };
+
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [activeTab]);
+
+  useLayoutEffect(() => {
+    const pending = pendingWheelZoomRef.current;
+    if (!pending) return;
+    pendingWheelZoomRef.current = null;
+
+    const el = gridScrollRef.current;
+    if (!el) return;
+    const nextScrollLeft = Math.max(0, pending.beatAtMouse * pending.nextPxPerBeat - pending.mouseX);
+    el.scrollLeft = nextScrollLeft;
+    if (rulerScrollRef.current) {
+      rulerScrollRef.current.scrollLeft = nextScrollLeft;
+    }
+    updateVisibleRangeFromScroll();
+  }, [pixelsPerBeat, updateVisibleRangeFromScroll]);
 
   // Preset Voicebank Download & Delete State
   const [isDownloadingPreset, setIsDownloadingPreset] = useState<string | null>(null);
@@ -1557,9 +1645,8 @@ export default function App() {
     setCurrentTick(newTick);
   };
 
-  // Fetch status and voicebanks on mount and when opening voicebanks tab
+  // Fetch voicebanks on mount and when opening voicebanks tab
   useEffect(() => {
-    fetchPyStatus();
     fetchVoicebanks();
   }, []);
 
@@ -2353,36 +2440,6 @@ export default function App() {
       await uploadVoicebankZipFile(file);
     } finally {
       if (event.target) event.target.value = '';
-    }
-  };
-
-  const fetchPyStatus = async () => {
-    try {
-      const res = await fetch('/api/py/status');
-      const data = await res.json();
-      if (data.success) {
-        setPyStatus(data);
-      }
-    } catch (e) {
-      console.warn('Backend Py API not responding:', e);
-    }
-  };
-
-  const handleRunTests = async () => {
-    setIsRunningTests(true);
-    setTestResult(null);
-    try {
-      const res = await fetch('/api/py/run-tests');
-      const data = await res.json();
-      setTestResult(data);
-    } catch (e: any) {
-      setTestResult({
-        success: false,
-        stdout: '',
-        stderr: `Failed to execute test runner: ${e.message}`
-      });
-    } finally {
-      setIsRunningTests(false);
     }
   };
 
@@ -3876,7 +3933,7 @@ export default function App() {
         animFrameRef.current = null;
       }
     };
-  }, [isPlaying, tempo, tracks, totalTicks, pianoRollZoomX]);
+  }, [isPlaying, tempo, tracks, totalTicks, pixelsPerBeat]);
 
   // Viewport culled notes for smooth 60fps rendering in large projects
   const visibleNotes = React.useMemo(() => {
@@ -4451,26 +4508,6 @@ export default function App() {
               <Layers className="w-4 h-4 text-[#86efac]" />
               <span>音源原音設定 (oto.ini)</span>
             </button>
-
-            <button
-              onClick={() => { setActiveTab('tests'); setIsMobileMenuOpen(false); }}
-              className={`w-full p-2.5 rounded-xl flex items-center space-x-3 text-left transition ${
-                activeTab === 'tests' ? 'bg-[#86efac]/20 text-[#86efac] font-bold border border-[#86efac]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
-              }`}
-            >
-              <Cpu className="w-4 h-4 text-[#86efac]" />
-              <span>システム検証・評価</span>
-            </button>
-
-            <button
-              onClick={() => { setActiveTab('desktop'); setIsMobileMenuOpen(false); }}
-              className={`w-full p-2.5 rounded-xl flex items-center space-x-3 text-left transition ${
-                activeTab === 'desktop' ? 'bg-[#86efac]/20 text-[#86efac] font-bold border border-[#86efac]/40' : 'hover:bg-[#2a2a2e] text-[#9a9aa2]'
-              }`}
-            >
-              <Monitor className="w-4 h-4 text-[#86efac]" />
-              <span>Desktop (PySide6) ガイド</span>
-            </button>
           </div>
         </div>
       )}
@@ -4515,36 +4552,14 @@ export default function App() {
               <Layers className="w-5 h-5" />
               <span className="text-[10px]">音源原音</span>
             </button>
-
-            <button
-              onClick={() => setActiveTab('tests')}
-              className={`p-2.5 rounded-xl transition flex flex-col items-center space-y-1 cursor-pointer ${
-                activeTab === 'tests' ? 'bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
-              }`}
-              title="System Tests & Evaluation"
-            >
-              <Cpu className="w-5 h-5" />
-              <span className="text-[10px]">テスト検証</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('desktop')}
-              className={`p-2.5 rounded-xl transition flex flex-col items-center space-y-1 cursor-pointer ${
-                activeTab === 'desktop' ? 'bg-[#86efac]/15 text-[#86efac] border border-[#86efac]/40' : 'text-[#9a9aa2] hover:text-[#f0f0f2] hover:bg-[#2a2a2e]'
-              }`}
-              title="PySide6 Desktop App Info"
-            >
-              <Monitor className="w-5 h-5" />
-              <span className="text-[10px]">PySide6</span>
-            </button>
           </div>
         )}
 
         {/* Central Active View Content */}
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#18181a]">
           {activeTab === 'editor' && (
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-              {/* Multi-Track Mixer Panel (Collapsible) */}
+            <div className={`flex-1 min-h-0 flex overflow-hidden relative ${responsive.isDesktop ? 'flex-row' : 'flex-col'}`}>
+              {/* Multi-Track Mixer Panel (Desktop left vertical sidebar / Mobile & Tablet top bar) */}
               <MultiTrackPanel
                 tracks={tracks}
                 currentTrackId={currentTrackId}
@@ -4559,8 +4574,10 @@ export default function App() {
                 onImportProject={() => setIsUstImportModalOpen(true)}
                 isCollapsed={isTracksCollapsed}
                 onToggleCollapse={() => setIsTracksCollapsed(!isTracksCollapsed)}
+                layout={responsive.isDesktop ? 'sidebar' : 'top'}
               />
 
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
               {/* Transport & Piano Roll Control Bar (Grouped & Wrapping) */}
               <div className="min-h-10 bg-[#1f1f22] border-b border-[#3a3a40] px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 shrink-0">
                 {/* Group A: Transport, Status, BPM & Voicebank */}
@@ -4715,21 +4732,21 @@ export default function App() {
                       <span className="text-[#9a9aa2] text-[10px] font-semibold hidden xl:inline whitespace-nowrap">ズーム</span>
                       <div className="flex items-center gap-1">
                         <button
-                          onClick={() => setPianoRollZoomX((prev) => Math.max(1.0, Math.round((prev - 0.25) * 100) / 100))}
-                          disabled={pianoRollZoomX <= 1.0}
+                          onClick={() => setPixelsPerBeat(stepPxPerBeatOut)}
+                          disabled={pixelsPerBeat <= DESKTOP_PX_PER_BEAT_MIN}
                           className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
-                          title="時間軸を縮小"
+                          title="時間軸を縮小 (Ctrl+ホイール)"
                         >
                           <ZoomOut className="w-3 h-3" />
                         </button>
-                        <span className="font-mono tabular-nums text-[#86efac] font-bold min-w-[36px] text-center text-[11px]">
-                          {Math.round(pianoRollZoomX * 100)}%
+                        <span className="font-mono tabular-nums text-[#86efac] font-bold min-w-[50px] text-center text-[11px]" title="1拍あたりのピクセル幅">
+                          {Math.round(pixelsPerBeat)}px/拍
                         </span>
                         <button
-                          onClick={() => setPianoRollZoomX((prev) => Math.min(4.0, Math.round((prev + 0.25) * 100) / 100))}
-                          disabled={pianoRollZoomX >= 4.0}
+                          onClick={() => setPixelsPerBeat(stepPxPerBeatIn)}
+                          disabled={pixelsPerBeat >= DESKTOP_PX_PER_BEAT_MAX}
                           className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#f0f0f2] rounded text-[10px] disabled:opacity-40 disabled:cursor-not-allowed border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
-                          title="時間軸を拡大"
+                          title="時間軸を拡大 (Ctrl+ホイール)"
                         >
                           <ZoomIn className="w-3 h-3" />
                         </button>
@@ -4762,8 +4779,8 @@ export default function App() {
 
                       <button
                         onClick={() => {
-                          setPianoRollZoomX(1.0);
-                          setPianoRollRowHeight(28);
+                          setPixelsPerBeat(DESKTOP_PX_PER_BEAT_DEFAULT);
+                          setPianoRollRowHeight(DESKTOP_ROW_HEIGHT_DEFAULT);
                         }}
                         className="min-w-7 h-7 p-1 bg-[#2a2a2e] hover:bg-[#34343a] text-[#9a9aa2] hover:text-[#f0f0f2] rounded border border-[#3a3a40] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
                         title="ズームリセット"
@@ -4891,8 +4908,8 @@ export default function App() {
 
               {/* Piano Roll Workspace Canvas */}
               <div className="flex-1 flex min-h-0 overflow-hidden">
-                {/* Left Keybed Column */}
-                <div className="w-14 sm:w-20 bg-[#1f1f22] border-r border-[#3a3a40] flex flex-col shrink-0 select-none min-h-0">
+                {/* Left Keybed Column (Fixed 72px matching Desktop spec, keeping dark theme) */}
+                <div className="w-[72px] bg-[#1f1f22] border-r border-[#3a3a40] flex flex-col shrink-0 select-none min-h-0">
                   <div className="h-8 border-b border-[#3a3a40] bg-[#18181a] text-[10px] text-[#9a9aa2] flex items-center justify-center font-mono shrink-0">
                     Key
                   </div>
@@ -4904,20 +4921,23 @@ export default function App() {
                       {Array.from({ length: 37 }).map((_, i) => {
                         const midiNum = 84 - i; // C6 (84) down to C3 (48)
                         const isBlack = isBlackKey(midiNum);
+                        const isOctaveC = midiNum % 12 === 0;
                         return (
                           <div
                             key={midiNum}
                             onClick={() => playVocalNote(midiNum, selectedNote?.lyric || 'あ', 0.5)}
                             onTouchStart={() => playVocalNote(midiNum, selectedNote?.lyric || 'あ', 0.5)}
                             style={{ height: `${pianoRollRowHeight}px` }}
-                            className={`border-b flex items-center justify-between px-1.5 sm:px-2 text-[9px] sm:text-[10px] font-mono cursor-pointer transition select-none active:bg-[#86efac] active:text-[#0f1f17] shrink-0 ${
+                            className={`border-b flex items-center justify-between px-1.5 text-[10px] font-mono cursor-pointer transition select-none active:bg-[#86efac] active:text-[#0f1f17] shrink-0 ${
+                              isOctaveC ? 'border-[#686e84]' : 'border-[#2e303c]'
+                            } ${
                               isBlack
-                                ? 'bg-[#18181a] text-[#9a9aa2] border-[#2a2a2e] hover:bg-[#222226]'
-                                : 'bg-[#2a2a2e] text-[#f0f0f2] border-[#3a3a40] hover:bg-[#34343a]'
+                                ? 'bg-[#14151a] text-[#9a9aa2] hover:bg-[#20222a]'
+                                : 'bg-[#2a2a2e] text-[#f0f0f2] hover:bg-[#34343a]'
                             }`}
                           >
-                            <span>{getNoteName(midiNum)}</span>
-                            <span className="text-[9px] opacity-40 hidden sm:inline tabular-nums">{midiNum}</span>
+                            <span className={isOctaveC ? 'font-bold text-[#86efac]' : ''}>{getNoteName(midiNum)}</span>
+                            <span className="text-[9px] opacity-40 tabular-nums">{midiNum}</span>
                           </div>
                         );
                       })}
@@ -4931,7 +4951,7 @@ export default function App() {
                     {/* Timeline Ruler Header Bar */}
                     <div
                       ref={rulerScrollRef}
-                      className="vose-timeline-ruler h-8 bg-[#1f1f22] border-b border-[#3a3a40] relative cursor-pointer overflow-x-auto overflow-y-hidden scrollbar-none flex items-center shrink-0 select-none"
+                      className="vose-timeline-ruler h-8 bg-[#1f2028] border-b border-[#3a3a40] relative cursor-pointer overflow-x-auto overflow-y-hidden scrollbar-none flex items-center shrink-0 select-none"
                       onClick={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
                         const innerWidth = rulerInnerRef.current?.offsetWidth || e.currentTarget.scrollWidth || rect.width;
@@ -4940,27 +4960,44 @@ export default function App() {
                         seekToTick(pct * totalTicks);
                       }}
                     >
-                      {/* Ruler measure markers + aligned playhead inside same zoomed width container */}
+                      {/* Ruler bar/beat markers + aligned playhead inside fixed px/beat width container */}
                       <div
                         ref={rulerInnerRef}
                         className="relative flex h-full shrink-0"
                         style={{
-                          width: `${Math.round(pianoRollZoomX * 100)}%`,
-                          minWidth: '1000px',
+                          width: `${timelineWidthPx}px`,
                         }}
                       >
-                        {Array.from({ length: totalMeasures }).map((_, mIdx) => {
-                          const mStartTick = mIdx * 480;
-                          const mEndTick = mStartTick + 480;
-                          const isMeasureVisible = totalMeasures <= 60 || (mEndTick >= visibleTickRange.startTick && mStartTick <= visibleTickRange.endTick);
+                        {Array.from({ length: totalMeasures }).map((_, bIdx) => {
+                          const bStartTick = bIdx * 480;
+                          const bEndTick = bStartTick + 480;
+                          const isBeatVisible = totalMeasures <= 60 || (bEndTick >= visibleTickRange.startTick && bStartTick <= visibleTickRange.endTick);
+                          const isBarStart = bIdx % 4 === 0;
+                          const barNum = Math.floor(bIdx / 4) + 1;
                           return (
-                            <div key={mIdx} className="vose-timeline-ruler-measure relative flex-1 border-r border-[#4a4a52]/90 flex items-center px-1 text-[10px] text-[#9a9aa2] font-mono">
-                              {isMeasureVisible ? (
+                            <div
+                              key={bIdx}
+                              style={{ width: `${pixelsPerBeat}px` }}
+                              className={`vose-timeline-ruler-measure relative shrink-0 h-full border-l ${
+                                isBarStart ? 'border-[#767d96]' : 'border-[#3a3d4b]'
+                              } ${bIdx === totalMeasures - 1 ? 'border-r border-r-[#767d96]' : ''} flex items-end pb-1 px-1 text-[10px] font-mono overflow-hidden`}
+                            >
+                              {isBeatVisible ? (
                                 <>
-                                  <span className="relative z-10 font-bold text-[#d5d5da] bg-[#1f1f22]/90 px-0.5 rounded-sm tabular-nums">{mIdx + 1}</span>
-                                  <div className="absolute inset-y-0 left-1/4 border-l border-[#38383f]/80" />
-                                  <div className="absolute inset-y-0 left-1/2 border-l border-[#38383f]/80" />
-                                  <div className="absolute inset-y-0 left-3/4 border-l border-[#38383f]/80" />
+                                  {isBarStart ? (
+                                    <span className="relative z-10 font-bold text-[#d5d5da] tabular-nums leading-none">{barNum}</span>
+                                  ) : pixelsPerBeat >= 48 ? (
+                                    <span className="relative z-10 text-[9px] text-[#7d8499] tabular-nums leading-none">
+                                      {barNum}.{(bIdx % 4) + 1}
+                                    </span>
+                                  ) : null}
+                                  {pixelsPerBeat >= DESKTOP_SUBDIVISION_PX_THRESHOLD && (
+                                    <>
+                                      <div className="absolute bottom-0 h-1.5 left-1/4 border-l border-[#262832]" />
+                                      <div className="absolute bottom-0 h-2 left-1/2 border-l border-[#3a3d4b]" />
+                                      <div className="absolute bottom-0 h-1.5 left-3/4 border-l border-[#262832]" />
+                                    </>
+                                  )}
                                 </>
                               ) : null}
                             </div>
@@ -4987,7 +5024,7 @@ export default function App() {
                       onTouchStart={handlePianoRollTouchStart}
                       onTouchMove={handlePianoRollTouchMove}
                       onTouchEnd={handlePianoRollTouchEnd}
-                      className="vose-timeline-scroll flex-1 min-h-0 relative overflow-auto bg-[#18181a] touch-grid no-scroll-chain"
+                      className="vose-timeline-scroll flex-1 min-h-0 relative overflow-auto bg-[#1f2028] touch-grid no-scroll-chain"
                       onClick={(e) => {
                         if (e.target === e.currentTarget || e.target === gridRef.current) {
                           const gridRect = gridRef.current?.getBoundingClientRect();
@@ -5000,14 +5037,13 @@ export default function App() {
                         }
                       }}
                     >
-                      {/* Grid wrapper for zoom scaling */}
+                      {/* Grid wrapper using fixed px/beat scale matching Desktop TimelineWidget */}
                       <div
                         style={{
-                          width: `${Math.round(pianoRollZoomX * 100)}%`,
-                          minWidth: '1000px',
+                          width: `${timelineWidthPx}px`,
                           height: `${37 * pianoRollRowHeight}px`,
                         }}
-                        className="relative cursor-crosshair"
+                        className="relative cursor-crosshair bg-[#1f2028]"
                         ref={gridRef}
                         onDoubleClick={(e) => {
                           if (!gridRef.current) return;
@@ -5050,7 +5086,7 @@ export default function App() {
                           <div className="w-3 h-3 bg-[#ff453a] rounded-full -ml-[5px] -mt-1 shadow-[0_0_5px_rgba(255,69,58,0.55)] border border-[#ffb3ad]" />
                         </div>
 
-                        {/* Horizontal pitch lanes matching keybed */}
+                        {/* Horizontal pitch lanes matching Desktop TimelineWidget colors */}
                         <div className="absolute inset-0 pointer-events-none z-0 flex flex-col" aria-hidden="true">
                           {Array.from({ length: 37 }).map((_, i) => {
                             const midiNum = 84 - i;
@@ -5061,23 +5097,40 @@ export default function App() {
                                 key={midiNum}
                                 style={{ height: `${pianoRollRowHeight}px` }}
                                 className={`w-full shrink-0 border-b ${
-                                  isOctaveC ? 'border-[#3a3a40]/90' : 'border-[#242429]/80'
-                                } ${isBlack ? 'bg-[#131316]/75' : 'bg-transparent'}`}
+                                  isOctaveC ? 'border-[#686e84]' : 'border-[#2e303c]'
+                                } ${isBlack ? 'bg-[#14151a]' : 'bg-[#1f2028]'}`}
                               />
                             );
                           })}
                         </div>
 
-                        {/* Grid lines background */}
+                        {/* Vertical grid lines: Bar (#767d96) > Beat (#3a3d4b) > 16th (#262832 at >= 90px/beat) */}
                         <div className="vose-timeline-grid-lines absolute inset-0 pointer-events-none z-0" aria-hidden="true">
-                          {Array.from({ length: totalMeasures }).map((_, bIdx) => (
-                            <div key={bIdx} className="absolute inset-y-0 flex" style={{ left: `${(bIdx / totalMeasures) * 100}%`, width: `${(1 / totalMeasures) * 100}%` }}>
-                              <div className="flex-1 border-r border-[#4a4a52]/90" />
-                              <div className="flex-1 border-r border-[#35353c]/80" />
-                              <div className="flex-1 border-r border-[#2c2c32]/70" />
-                              <div className="flex-1 border-r border-[#35353c]/80" />
-                            </div>
-                          ))}
+                          {Array.from({ length: totalMeasures }).map((_, bIdx) => {
+                            const bStartTick = bIdx * 480;
+                            const bEndTick = bStartTick + 480;
+                            if (totalMeasures > 60 && (bEndTick < visibleTickRange.startTick || bStartTick > visibleTickRange.endTick)) {
+                              return null;
+                            }
+                            const isBarStart = bIdx % 4 === 0;
+                            return (
+                              <div
+                                key={bIdx}
+                                className={`absolute inset-y-0 border-l ${
+                                  isBarStart ? 'border-[#767d96]' : 'border-[#3a3d4b]'
+                                } ${bIdx === totalMeasures - 1 ? 'border-r border-r-[#767d96]' : ''}`}
+                                style={{ left: `${bIdx * pixelsPerBeat}px`, width: `${pixelsPerBeat}px` }}
+                              >
+                                {pixelsPerBeat >= DESKTOP_SUBDIVISION_PX_THRESHOLD && (
+                                  <>
+                                    <div className="absolute inset-y-0 left-1/4 border-l border-[#262832]" />
+                                    <div className="absolute inset-y-0 left-1/2 border-l border-[#262832]" />
+                                    <div className="absolute inset-y-0 left-3/4 border-l border-[#262832]" />
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
 
                         {/* Empty timeline guidance */}
@@ -5202,6 +5255,11 @@ export default function App() {
                             window.addEventListener('pointerup', onPointerUp);
                           };
 
+                          const noteWidthPx = (Math.max(1, note.length) / 480) * pixelsPerBeat;
+                          const showLyric = noteWidthPx > 20;
+                          const showPhoneme = noteWidthPx > 50 && pianoRollRowHeight > 18;
+                          const displayPhoneme = showPhoneme ? getDisplayPhoneme(note) : '';
+
                           return (
                             <div
                               key={note.id}
@@ -5217,31 +5275,55 @@ export default function App() {
                                 setContextMenuNote(note);
                                 setContextMenuPos({ x: e.clientX, y: e.clientY });
                               }}
-                              className={`absolute rounded-md px-2 flex items-center justify-between text-xs font-bold cursor-pointer 
-vose-timeline-note transition-[background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out 
-shadow border gpu-accelerated group select-none touch-none ${
+                              className={`absolute rounded-[3px] flex flex-col justify-center overflow-hidden cursor-pointer vose-timeline-note gpu-accelerated group select-none touch-none ${
                                 isSelected
-                                  ? 'vose-timeline-note-selected bg-[#ff9f0a] text-black border-white ring-2 ring-[#ff9f0a]/60 z-20 shadow-lg shadow-[#ff9f0a]/30 scale-[1.005]'
-                                  : 'vose-timeline-note-idle bg-[#0a84ff] text-white border-[#5ac8fa]/40 z-10 shadow-sm'
+                                  ? 'vose-timeline-note-selected z-20'
+                                  : 'vose-timeline-note-idle z-10'
                               }`}
                               style={{
-                                top: `${topPos + 1}px`,
-                                height: `${Math.max(16, pianoRollRowHeight - 2)}px`,
+                                top: `${topPos}px`,
+                                height: `${pianoRollRowHeight}px`,
                                 left: `${leftPct}%`,
-                                width: `${Math.max(widthPct, 2)}%`
+                                width: `${widthPct}%`,
+                                minWidth: '2px',
+                                background: isSelected
+                                  ? 'linear-gradient(to bottom, #ffc966, #ff9f0a)'
+                                  : 'linear-gradient(to bottom, #3b9eff, #0a84ff)',
+                                border: isSelected
+                                  ? '1.2px solid #ffc966'
+                                  : '1.2px solid #3b9eff',
+                                boxShadow: isSelected
+                                  ? '0 0 0 2px rgba(255, 255, 255, 0.4)'
+                                  : undefined,
+                                paddingLeft: showLyric ? '5px' : '0px',
+                                paddingRight: showLyric ? '2px' : '0px',
                               }}
                             >
-                              <span className="min-w-0 flex-1 truncate pointer-events-none leading-none">{note.lyric}</span>
-                              <span className="vose-note-pitch shrink-0 text-[8px] sm:text-[9px] font-mono opacity-80 pl-1 pointer-events-none leading-none">{getNoteName(note.noteNum)}</span>
+                              {showLyric && (
+                                <span
+                                  className="text-[11px] font-bold text-white truncate pointer-events-none leading-none"
+                                  style={showPhoneme ? { transform: 'translateY(-1px)' } : undefined}
+                                >
+                                  {note.lyric}
+                                </span>
+                              )}
+                              {showPhoneme && displayPhoneme && (
+                                <span
+                                  className="font-mono text-[8px] truncate pointer-events-none leading-none mt-[1px]"
+                                  style={{ color: 'rgba(255, 255, 255, 0.67)' }}
+                                >
+                                  {displayPhoneme}
+                                </span>
+                              )}
                               
                               {/* Resize Handle (Adaptive to touch vs mouse) */}
                               <div 
-                                className={`resize-handle vose-note-resize-handle absolute right-0 top-0 bottom-0 flex items-center justify-center cursor-ew-resize rounded-r-md ${
+                                className={`resize-handle vose-note-resize-handle absolute right-0 top-0 bottom-0 flex items-center justify-center cursor-ew-resize rounded-r-[3px] ${
                                   responsive.isTouch
                                     ? 'w-5 bg-white/20 active:bg-white/40 text-[#f0f0f2]'
                                     : isSelected
-                                      ? 'w-3 opacity-70 bg-black/20 hover:opacity-100 hover:bg-black/40'
-                                      : 'w-3 opacity-0 group-hover:opacity-100 bg-black/20 hover:bg-black/40'
+                                      ? 'w-2.5 opacity-60 bg-black/20 hover:opacity-100 hover:bg-black/40'
+                                      : 'w-2.5 opacity-0 group-hover:opacity-100 bg-black/20 hover:bg-black/40'
                                 }`}
                                 onPointerDown={handleResizePointerDown}
                               >
@@ -5257,6 +5339,7 @@ shadow border gpu-accelerated group select-none touch-none ${
                             ghostTracks={tracks.filter((t) => t.id !== currentTrackId && t.type === 'vocal')}
                             totalTicks={totalTicks}
                             rowHeightPx={pianoRollRowHeight}
+                            pixelsPerBeat={pixelsPerBeat}
                             visibleStartTick={visibleTickRange.startTick}
                             visibleEndTick={visibleTickRange.endTick}
                           />
@@ -5309,18 +5392,19 @@ shadow border gpu-accelerated group select-none touch-none ${
                   seekToTick(0);
                 }}
                 showTransport={true}
-                zoomX={pianoRollZoomX}
-                onZoomIn={() => setPianoRollZoomX((prev) => Math.min(4.0, Math.round((prev + 0.25) * 100) / 100))}
-                onZoomOut={() => setPianoRollZoomX((prev) => Math.max(1.0, Math.round((prev - 0.25) * 100) / 100))}
+                zoomX={pixelsPerBeat / DESKTOP_PX_PER_BEAT_DEFAULT}
+                onZoomIn={() => setPixelsPerBeat(stepPxPerBeatIn)}
+                onZoomOut={() => setPixelsPerBeat(stepPxPerBeatOut)}
                 onResetZoom={() => {
-                  setPianoRollZoomX(1.0);
-                  setPianoRollRowHeight(28);
+                  setPixelsPerBeat(DESKTOP_PX_PER_BEAT_DEFAULT);
+                  setPianoRollRowHeight(DESKTOP_ROW_HEIGHT_DEFAULT);
                 }}
                 activeSheet={activeMobileSheet}
                 onOpenSheet={setActiveMobileSheet}
                 selectedNote={selectedNote}
                 tracksCount={tracks.length}
               />
+              </div>
 
               {/* Mobile Bottom Sheets */}
               {/* 1. Tracks Management Sheet */}
@@ -6113,116 +6197,6 @@ shadow border gpu-accelerated group select-none touch-none ${
                         })}
                     </tbody>
                   </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'tests' && (
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0 bg-[#18181a]">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#3a3a40] pb-4 gap-4">
-                <div>
-                  <h2 className="text-lg font-bold text-[#f0f0f2] flex items-center space-x-2">
-                    <Cpu className="w-5 h-5 text-[#86efac] shrink-0" />
-                    <span>システム統合テスト & コード評価 (System Verification)</span>
-                  </h2>
-                  <p className="text-xs text-[#9a9aa2] mt-1">Pythonバックエンド、USTパーサー、 timelineモジュールの動作検証</p>
-                </div>
-
-                <button
-                  onClick={handleRunTests}
-                  disabled={isRunningTests}
-                  className="flex items-center space-x-2 bg-[#86efac] hover:bg-[#6ee7b7] text-[#0f1f17] text-xs font-semibold px-4 py-2 rounded-lg transition shadow-md disabled:opacity-40 disabled:cursor-wait cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isRunningTests ? 'animate-spin' : ''}`} />
-                  <span>{isRunningTests ? 'テスト実行中...' : 'テスト実行 (python -m unittest)'}</span>
-                </button>
-              </div>
-
-              {testResult && (
-                <div className={`p-4 rounded-xl border ${testResult.success ? 'bg-[#34c759]/10 border-[#34c759]/40' : 'bg-[#1f1f22] border-[#3a3a40]'}`}>
-                  <div className="flex items-center space-x-2 mb-2">
-                    {testResult.success ? (
-                      <CheckCircle2 className="w-5 h-5 text-[#34c759]" />
-                    ) : (
-                      <AlertCircle className="w-5 h-5 text-[#ff9f0a]" />
-                    )}
-                    <span className="font-semibold text-sm text-[#f0f0f2]">
-                      {testResult.success ? '全テストパス成功' : 'テスト完了 (レポート出力あり)'}
-                    </span>
-                  </div>
-
-                  {testResult.stdout && (
-                    <div className="mt-3">
-                      <span className="text-xs text-[#9a9aa2] block mb-1 font-mono">STDOUT:</span>
-                      <pre className="bg-[#18181a] p-3 rounded-lg text-xs font-mono text-[#f0f0f2] overflow-x-auto max-h-48 border border-[#3a3a40]">
-                        {testResult.stdout}
-                      </pre>
-                    </div>
-                  )}
-
-                  {testResult.stderr && (
-                    <div className="mt-3">
-                      <span className="text-xs text-[#ff9f0a] block mb-1 font-mono">STDERR:</span>
-                      <pre className="bg-[#18181a] p-3 rounded-lg text-xs font-mono text-[#ff9f0a] overflow-x-auto max-h-48 border border-[#3a3a40]">
-                        {testResult.stderr}
-                      </pre>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'desktop' && (
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0 bg-[#18181a]">
-              <div className="border-b border-[#3a3a40] pb-4">
-                <h2 className="text-lg font-bold text-[#f0f0f2] flex items-center space-x-2">
-                  <Monitor className="w-5 h-5 text-[#34c759]" />
-                  <span>PySide6 デスクトップ環境情報 (Desktop Native Integration)</span>
-                </h2>
-                <p className="text-xs text-[#9a9aa2] mt-1">
-                  ユーザー様の要求通り PySide6 デスクトップアプリケーション (main.py) は完全に固定・併用維持されています。
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-5 space-y-3">
-                  <h3 className="text-sm font-semibold text-[#f0f0f2] flex items-center space-x-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#34c759]" />
-                    <span>PySide6 環境ステータス</span>
-                  </h3>
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between py-1.5 border-b border-[#3a3a40]">
-                      <span className="text-[#9a9aa2]">エントリポイント:</span>
-                      <span className="text-[#86efac] font-mono font-bold">{pyStatus?.desktopEntryPoint || 'main.py'}</span>
-                    </div>
-                    <div className="flex justify-between py-1.5 border-b border-[#3a3a40]">
-                      <span className="text-[#9a9aa2]">Python バージョン:</span>
-                      <span className="text-[#f0f0f2] font-mono">{pyStatus?.pythonVersion || 'Python 3.10'}</span>
-                    </div>
-                    <div className="flex justify-between py-1.5 border-b border-[#3a3a40]">
-                      <span className="text-[#9a9aa2]">PySide6 モジュール:</span>
-                      <span className="text-[#34c759] font-bold">インストール済み (固定維持)</span>
-                    </div>
-                    <div className="flex justify-between py-1.5">
-                      <span className="text-[#9a9aa2]">動作モード:</span>
-                      <span className="text-[#86efac] font-medium">{pyStatus?.mode || 'Dual (Web + PySide6)'}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-[#1f1f22] border border-[#3a3a40] rounded-xl p-5 space-y-3">
-                  <h3 className="text-sm font-semibold text-[#f0f0f2]">ローカルでの起動方法</h3>
-                  <p className="text-xs text-[#9a9aa2]">
-                    デスクトップ環境 (Windows / Mac / Linux) でネイティブ PySide6 GUI アプリケーションを直接起動する場合:
-                  </p>
-                  <pre className="bg-[#18181a] p-3 rounded-lg text-xs font-mono text-[#86efac] border border-[#3a3a40] overflow-x-auto">
-                    python3 main.py
-                  </pre>
-                  <p className="text-xs text-[#9a9aa2]">
-                    PyInstallerビルドスペック: <code className="text-[#f0f0f2] font-mono">vose_pro.spec</code>
-                  </p>
                 </div>
               </div>
             </div>

@@ -366,13 +366,13 @@ export default function PitchCurveOverlay({
 
           return (
             <g key={note.id} className="pointer-events-auto">
-              {/* 発光グローレイヤー */}
+              {/* 発光グローレイヤー (デスクトップ準拠: #0a84ff, 幅5px, alpha 0.27) */}
               <path
                 d={pathD}
                 fill="none"
-                stroke={isSelected ? '#6ee7b7' : '#a7f3d0'}
-                strokeOpacity={isSelected ? 0.35 : 0.15}
-                strokeWidth={6}
+                stroke="#0a84ff"
+                strokeOpacity={isSelected ? 0.3 : 0.18}
+                strokeWidth={5}
                 vectorEffect="non-scaling-stroke"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -396,24 +396,13 @@ export default function PitchCurveOverlay({
                 onPointerCancel={handleOverlayPointerUp}
               />
 
-              {/* メインのピッチカーブライン */}
+              {/* メインのピッチカーブライン (デスクトップ準拠: #0a84ff, 幅1.8px) */}
               <path
                 d={pathD}
                 fill="none"
-                stroke={isSelected ? '#86efac' : '#86efac'}
-                strokeOpacity={isSelected ? 0.35 : 0.15}
-                strokeWidth={isSelected ? 5 : 3}
-                vectorEffect="non-scaling-stroke"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="pointer-events-none"
-              />
-              <path
-                d={pathD}
-                fill="none"
-                stroke={isSelected ? '#6ee7b7' : '#a7f3d0'}
-                strokeOpacity={isSelected ? 1 : 0.75}
-                strokeWidth={isSelected ? 2 : 1.2}
+                stroke="#0a84ff"
+                strokeOpacity={isSelected ? 0.92 : 0.65}
+                strokeWidth={1.8}
                 vectorEffect="non-scaling-stroke"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -424,7 +413,7 @@ export default function PitchCurveOverlay({
         })}
       </svg>
 
-      {/* 2. HTML オーバーレイレイヤー (完全な正円のコントロールノード) */}
+      {/* 2. HTML オーバーレイレイヤー (デスクトップ準拠の真円コントロールノード) */}
       {notesToRender.map((note) => {
         const points = parsePitchBend(note.pbs, note.pbw, note.pby);
         if (points.length === 0) return null;
@@ -444,7 +433,9 @@ export default function PitchCurveOverlay({
           return (
             <div
               key={`${note.id}-node-${i}`}
-              className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing touch-none pointer-events-auto flex items-center justify-center z-25"
+              className={`absolute transform -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing touch-none pointer-events-auto flex items-center justify-center z-25 transition-opacity duration-100 ${
+                isDraggingThis || isSelected ? 'opacity-100' : 'opacity-25 hover:opacity-95'
+              }`}
               style={{
                 left: `${xPct.toFixed(3)}%`,
                 top: `${y.toFixed(2)}px`,
@@ -457,22 +448,16 @@ export default function PitchCurveOverlay({
               onPointerCancel={handleNodePointerUp}
               onContextMenu={handleDeletePoint(note.id, points, i)}
             >
-              {/* 完全な真円ノード (小型サイズ: 直径 8px / 選択時 10px / ドラッグ時 12px) */}
-              <div
-                className={`rounded-full transition-transform duration-75 shadow-md flex items-center justify-center border ${
-                  isDraggingThis
-                    ? 'w-3 h-3 bg-white border-[#0a84ff] ring-2 ring-[#0a84ff]/60 scale-110'
-                    : isSelected
-                    ? 'w-2.5 h-2.5 bg-[#2997ff] border-white ring-1 ring-[#0a84ff]/50'
-                    : 'w-2 h-2 bg-[#f0f0f2] border-[#0a84ff]'
-                }`}
-              >
-                <div
-                  className={`rounded-full ${
-                    i === 0 ? 'w-1 h-1 bg-[#0051a8]' : 'w-0.5 h-0.5 bg-[#3a3a40]'
-                  }`}
-                />
-              </div>
+              {/* デスクトップ準拠ハンドル: 編集中16px黄外輪+白枠+8px青芯 / 選択時10px青+白枠 / 非選択時は控えめ */}
+              {isDraggingThis ? (
+                <div className="w-4 h-4 rounded-full bg-[#ffcd5a] border-2 border-white/95 shadow-md flex items-center justify-center">
+                  <div className="w-2 h-2 rounded-full bg-[#0a84ff] border border-white/90" />
+                </div>
+              ) : isSelected ? (
+                <div className="w-2.5 h-2.5 rounded-full bg-[#0a84ff] border border-[#f5faff]/90 shadow-sm" />
+              ) : (
+                <div className="w-2 h-2 rounded-full bg-[#0a84ff] border border-[#f5faff]/75" />
+              )}
             </div>
           );
         });

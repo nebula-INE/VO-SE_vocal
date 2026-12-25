@@ -10,6 +10,7 @@ export interface GhostTrackOverlayProps {
   }[];
   totalTicks: number;
   rowHeightPx: number;
+  pixelsPerBeat?: number;
   visibleStartTick?: number;
   visibleEndTick?: number;
 }
@@ -20,6 +21,7 @@ export const GhostTrackOverlay: React.FC<GhostTrackOverlayProps> = ({
   ghostTracks,
   totalTicks,
   rowHeightPx,
+  pixelsPerBeat = 80,
   visibleStartTick,
   visibleEndTick,
 }) => {
@@ -39,24 +41,29 @@ export const GhostTrackOverlay: React.FC<GhostTrackOverlayProps> = ({
               const rowIdx = 84 - note.noteNum;
               const topPos = rowIdx * rowHeightPx;
               const leftPct = (note.tick / totalTicks) * 100;
-              const widthPct = (note.length / totalTicks) * 100;
+              const noteLen = Math.max(1, note.length || 0);
+              const noteWidthPx = (noteLen / 480) * pixelsPerBeat;
+              const widthPct = (noteLen / totalTicks) * 100;
+              const showLyric = noteWidthPx >= 28 && rowHeightPx >= 12 && Boolean(note.lyric);
 
               return (
                 <div
                   key={note.id}
-                  className="vose-ghost-note absolute rounded border flex items-center justify-between px-1.5 text-[10px] font-bold"
+                  className="vose-ghost-note absolute rounded-[3px] border border-dashed flex items-center pl-1 pr-0.5 text-[9px] font-medium overflow-hidden"
                   style={{
-                    top: `${topPos + 2}px`,
-                    height: `${Math.max(12, rowHeightPx - 4)}px`,
+                    top: `${topPos + 1}px`,
+                    height: `${Math.max(4, rowHeightPx - 2)}px`,
                     left: `${leftPct}%`,
-                    width: `${Math.max(widthPct, 1)}%`,
-                    backgroundColor: `${color}33`,
-                    borderColor: color,
+                    width: `${widthPct}%`,
+                    minWidth: '2px',
+                    backgroundColor: `${color}2a`,
+                    borderColor: `${color}91`,
                     color: color,
                   }}
                 >
-                  <span className="truncate">{note.lyric}</span>
-                  <span className="text-[8px] font-mono opacity-80 pl-0.5">{gt.name}</span>
+                  {showLyric && (
+                    <span className="truncate leading-none brightness-125">{note.lyric}</span>
+                  )}
                 </div>
               );
             })}

@@ -57,26 +57,35 @@
   overscroll-behavior-inline: contain;
   scrollbar-gutter: stable;
 }
+.vose-track-sidebar {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
 .vose-timeline-scroll::-webkit-scrollbar,
 .vose-keybed-scroll::-webkit-scrollbar,
-.vose-track-strip::-webkit-scrollbar {
+.vose-track-strip::-webkit-scrollbar,
+.vose-track-sidebar::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .vose-timeline-scroll::-webkit-scrollbar-thumb,
 .vose-keybed-scroll::-webkit-scrollbar-thumb,
-.vose-track-strip::-webkit-scrollbar-thumb {
+.vose-track-strip::-webkit-scrollbar-thumb,
+.vose-track-sidebar::-webkit-scrollbar-thumb {
   background: #3a3a40;
   border-radius: 999px;
 }
 .vose-timeline-scroll::-webkit-scrollbar-thumb:hover,
 .vose-keybed-scroll::-webkit-scrollbar-thumb:hover,
-.vose-track-strip::-webkit-scrollbar-thumb:hover {
+.vose-track-strip::-webkit-scrollbar-thumb:hover,
+.vose-track-sidebar::-webkit-scrollbar-thumb:hover {
   background: #4a4a52;
 }
 .vose-timeline-scroll,
 .vose-keybed-scroll,
-.vose-track-strip {
+.vose-track-strip,
+.vose-track-sidebar {
   scrollbar-color: #3a3a40 transparent;
   scrollbar-width: thin;
 }
@@ -122,22 +131,16 @@
 }
 
 
-/* Timeline micro-polish: hover/selection hierarchy and reduced-motion support. */
+/* Timeline micro-polish: hover/selection hierarchy matching desktop stability. */
 .vose-timeline-note-idle {
-  transition: background-color 150ms ease, border-color 150ms ease,
-    box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease;
+  transition: filter 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
 }
 .vose-timeline-note-idle:hover {
-  background-color: #2997ff;
-  border-color: rgba(138, 215, 255, 0.7);
-  box-shadow: 0 4px 12px rgba(10, 132, 255, 0.2);
-  transform: translateY(-1px);
-}
-.vose-timeline-note-selected {
-  transform: scale(1.005);
+  filter: brightness(1.08);
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.28);
 }
 .vose-timeline-note-selected:hover {
-  box-shadow: 0 6px 16px rgba(255, 159, 10, 0.34);
+  filter: brightness(1.06);
 }
 .vose-timeline-playhead {
   will-change: left;
@@ -149,19 +152,14 @@
     transition: none !important;
     animation: none !important;
   }
-  .vose-timeline-note-idle:hover {
-    transform: none;
-  }
 }
 
 .vose-ghost-note {
-  opacity: 0.22;
-  filter: saturate(0.8);
-  transition: opacity 150ms ease, filter 150ms ease;
+  opacity: 1;
+  transition: opacity 150ms ease;
 }
 .vose-ghost-note:hover {
-  opacity: 0.32;
-  filter: saturate(1);
+  opacity: 1;
 }
 .vose-timeline-playhead {
   filter: drop-shadow(0 0 4px rgba(255, 69, 58, 0.42));
