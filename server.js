@@ -23,6 +23,10 @@ import {
   isRealPathInsideVoicebankRoots
 } from './modules/utils/voicebank_resolution.js';
 import { getPublicAppConfig } from './modules/utils/public_app_config.js';
+import {
+  decodeVoicebankTextBuffer,
+  detectVoicebankTextEncoding
+} from './modules/utils/voicebank_text_encoding.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -94,17 +98,7 @@ function checkMemoryAndClean() {
 
 // Native Node.js Helper for decoding Shift-JIS / UTF-8
 async function detectTextFileEncoding(filePath) {
-  const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
-  try {
-    // Validate incrementally, keeping only the current stream chunk in memory.
-    for await (const chunk of fs.createReadStream(filePath)) {
-      utf8Decoder.decode(chunk, { stream: true });
-    }
-    utf8Decoder.decode();
-    return 'utf-8';
-  } catch {
-    return 'shift-jis';
-  }
+  return detectVoicebankTextEncoding(filePath);
 }
 
 async function* readTextFileLines(filePath) {
@@ -130,17 +124,7 @@ async function* readTextFileLines(filePath) {
 }
 
 function decodeTextBuffer(buffer) {
-  try {
-    const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
-    return utf8Decoder.decode(buffer);
-  } catch (e) {
-    try {
-      const sjisDecoder = new TextDecoder('shift-jis');
-      return sjisDecoder.decode(buffer);
-    } catch (e2) {
-      return buffer.toString('utf-8');
-    }
-  }
+  return decodeVoicebankTextBuffer(buffer);
 }
 
 // ============================================================
@@ -1972,16 +1956,20 @@ async function processZipStreamToDir(zipPath, requestedTargetDir, baseName, res)
   let stagePath = null;
   let backupPath = null;
   let backupCreated = false;
+  let targetInstalled = false;
+  let safeName = null;
+  let installedTargetDir = null;
   try {
     if (!fs.existsSync(zipPath)) {
       throw new Error('一時ファイルが見つかりません。');
     }
 
-    const safeName = normalizeVoicebankName(baseName);
+    safeName = normalizeVoicebankName(baseName);
     const voicebanksDir = path.join(__dirname, 'temp', 'voicebanks');
     fs.mkdirSync(voicebanksDir, { recursive: true });
     const root = fs.realpathSync(voicebanksDir);
     const targetDir = resolvePathInside(root, safeName);
+    installedTargetDir = targetDir;
     if (!targetDir || path.resolve(requestedTargetDir) !== targetDir) {
       throw new Error('Invalid voicebank destination');
     }
@@ -2013,6 +2001,7 @@ async function processZipStreamToDir(zipPath, requestedTargetDir, baseName, res)
     try {
       fs.renameSync(stagePath, targetDir);
       stagePath = null;
+      targetInstalled = true;
     } catch (installError) {
       if (backupCreated) {
         fs.renameSync(backupPath, targetDir);
@@ -2021,32 +2010,61 @@ async function processZipStreamToDir(zipPath, requestedTargetDir, baseName, res)
       throw installError;
     }
 
+    vbRegistry.invalidate(safeName);
+    const indexed = await vbRegistry.getOrIndex(safeName, targetDir);
+
+    // Do not report a successful import when the archive contained no OTO file
+    // or when the detected OTO files yielded no usable aliases. Keep the previous
+    // installed bank until this validation has completed.
+    if (!indexed || !Array.isArray(indexed.layerInfo) || indexed.layerInfo.length === 0) {
+      const error = new Error(
+        'ZIP内に oto.ini が見つかりません。音源フォルダを含むZIPを指定してください。'
+      );
+      error.code = 'VOICEBANK_OTO_NOT_FOUND';
+      throw error;
+    }
+    if (!Number.isFinite(indexed.aliasCount) || indexed.aliasCount < 1) {
+      const error = new Error(
+        'oto.ini は見つかりましたが、有効な原音エイリアスを読み取れませんでした。文字コード（UTF-8 / Shift-JIS / UTF-16）と内容を確認してください。'
+      );
+      error.code = 'VOICEBANK_OTO_EMPTY';
+      throw error;
+    }
+
     if (backupCreated) {
       fs.rmSync(backupPath, { recursive: true, force: true });
       backupCreated = false;
     }
-
-    vbRegistry.invalidate(safeName);
-    const indexed = await vbRegistry.getOrIndex(safeName, targetDir);
 
     res.json({
       success: true,
       data: {
         success: true,
         name: safeName,
-        aliasCount: indexed ? indexed.aliasCount : 0,
-        hasVcv: indexed ? indexed.hasVcv : false,
-        aliases: indexed ? indexed.aliasesPreview : [],
-        entries: indexed ? indexed.entries.slice(0, 100).map(({ wav_path, ...entry }) => entry) : []
+        aliasCount: indexed.aliasCount,
+        hasVcv: indexed.hasVcv,
+        aliases: indexed.aliasesPreview,
+        entries: indexed.entries.slice(0, 100).map(({ wav_path, ...entry }) => entry)
       }
     });
   } catch (err) {
     console.error('[VO-SE Upload Error]', err);
+    if (targetInstalled && installedTargetDir) {
+      try {
+        fs.rmSync(installedTargetDir, { recursive: true, force: true });
+      } catch (cleanupError) {
+        console.error('[VO-SE Upload Rollback Error]', cleanupError);
+      }
+      if (safeName) vbRegistry.invalidate(safeName);
+      targetInstalled = false;
+    }
     if (!res.headersSent) {
-      res.status(400).json({
-        success: false,
-        error: 'ZIPの検証または音源の安全な差し替えに失敗しました。既存音源は検証完了前に削除されません。'
-      });
+      const errorMessage = err && err.code === 'VOICEBANK_OTO_NOT_FOUND'
+        ? err.message
+        : err && err.code === 'VOICEBANK_OTO_EMPTY'
+          ? err.message
+          : 'ZIPの検証または音源の安全な差し替えに失敗しました。既存音源は検証完了前に削除されません。';
+      res.status(400).json({ success: false, error: errorMessage });
     }
   } finally {
     if (stagePath && fs.existsSync(stagePath)) {
@@ -2056,9 +2074,17 @@ async function processZipStreamToDir(zipPath, requestedTargetDir, baseName, res)
       const voicebanksDir = path.join(__dirname, 'temp', 'voicebanks');
       const targetDir = resolvePathInside(voicebanksDir, String(baseName));
       try {
-        if (targetDir && !fs.existsSync(targetDir)) fs.renameSync(backupPath, targetDir);
-        else fs.rmSync(backupPath, { recursive: true, force: true });
-      } catch {}
+        if (targetDir && !fs.existsSync(targetDir)) {
+          fs.renameSync(backupPath, targetDir);
+          backupCreated = false;
+        } else {
+          // Preserve the backup rather than deleting the user's previous bank
+          // if rollback could not remove the newly installed directory.
+          console.error('[VO-SE] Previous voicebank backup was retained at:', backupPath);
+        }
+      } catch (restoreError) {
+        console.error('[VO-SE] Could not restore previous voicebank:', restoreError);
+      }
     }
     fs.unlink(zipPath, () => {});
   }
