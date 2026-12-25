@@ -17,6 +17,8 @@ from PySide6.QtGui import (QPainter, QPen, QBrush, QColor, QFont, QAction, QCont
                             QLinearGradient, QPaintEvent, QMouseEvent, QKeyEvent, QWheelEvent,
                             QPixmap)  # [OPT] QPixmap追加
 
+from modules.gui.pitch_curve_style import PITCH_CURVE_RGB
+
 logger = logging.getLogger(__name__)
 
 
@@ -1231,7 +1233,7 @@ class TimelineWidget(QWidget):
 
     _PARAM_COLORS: Dict[str, QColor] = {
         "Dynamics": QColor(255, 45, 85),
-        "Pitch":    QColor(0, 255, 255),
+        "Pitch":    QColor(*PITCH_CURVE_RGB),
         "Vibrato":  QColor(255, 165, 0),
         "Formant":  QColor(200, 100, 255),
     }
@@ -1558,8 +1560,8 @@ class TimelineWidget(QWidget):
         """Draw note-local UST Mode 2 bends and neutral baselines over piano-roll notes."""
         if not self.show_parameter_overlay:
             return
-        glow = QColor(100, 210, 255, 70)
-        core = QColor(120, 225, 255, 235)
+        glow = QColor(*PITCH_CURVE_RGB, 70)
+        core = QColor(*PITCH_CURVE_RGB, 235)
         painter.save()
         try:
             for note in self.notes_list:
@@ -1623,7 +1625,7 @@ class TimelineWidget(QWidget):
                                      alpha=235, width=2, note_starts=note_starts)
 
         if self.pitch_curve_edit_enabled and current_mode == "Pitch":
-            handle_colour = QColor(colors.get("Pitch", QColor(0, 255, 127)))
+            handle_colour = QColor(colors.get("Pitch", QColor(*PITCH_CURVE_RGB)))
             selected_ids = {id(point) for point in self._pitch_curve_selected_points}
             p.save()
             try:
@@ -1645,9 +1647,9 @@ class TimelineWidget(QWidget):
 
                 if self._pitch_curve_selection_rect is not None:
                     selection_pen = QPen(
-                        QColor(10, 132, 255, 230), 1.4, Qt.PenStyle.DashLine
+                        QColor(*PITCH_CURVE_RGB, 230), 1.4, Qt.PenStyle.DashLine
                     )
-                    selection_fill = QColor(10, 132, 255, 35)
+                    selection_fill = QColor(*PITCH_CURVE_RGB, 35)
                     p.setPen(selection_pen)
                     p.setBrush(selection_fill)
                     p.drawRect(self._pitch_curve_selection_rect)

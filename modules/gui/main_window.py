@@ -2383,9 +2383,6 @@ class MainWindow(
         
         self.status_bar = self.statusBar()
 
-        self.toolbar = QToolBar("Main Toolbar")
-        self.addToolBar(self.toolbar)
-
         
         # --- 2. 属性の初期化（AttributeError 対策） ---
         self._init_attributes(engine, ai, config)
@@ -2415,7 +2412,7 @@ class MainWindow(
         self.cancel_render_btn.setVisible(False)   # ← 初期は非表示
         self.cancel_render_btn.setEnabled(False)
         self.cancel_render_btn.clicked.connect(self.cancel_current_render)
-        self.toolbar.addWidget(self.cancel_render_btn)
+        self.editor_toolbar.addWidget(self.cancel_render_btn)
 
         # ETAラベル（ステータスバー）
         self.render_eta_label = QLabel("")
@@ -3060,7 +3057,7 @@ class MainWindow(
         # 1. ウィンドウ基本設定
         self.setWindowTitle("VO-SE Engine DAW Pro")
         self.setGeometry(60, 40, 1560, 940)
-        self.setMinimumSize(1100, 680)
+        self.setMinimumSize(1200, 680)
         
         # 2. セントラルウィジェットとメインレイアウトの確定
         central_widget = QWidget()
@@ -3182,10 +3179,19 @@ class MainWindow(
 
         ICON_SIZE = QSize(24, 24)
 
-        self.toolbar = QToolBar("Main Toolbar")
-        self.addToolBar(self.toolbar)
+        # Keep transport/file controls on the first row and editing tools on
+        # a dedicated second row. A single long QToolBar overflowed on narrower
+        # desktop windows, hiding actions in Qt's extension menu.
+        self.toolbar = QToolBar("Main Toolbar", self)
         self.toolbar.setMovable(False)
         self.toolbar.setIconSize(ICON_SIZE)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.toolbar)
+
+        self.addToolBarBreak(Qt.ToolBarArea.TopToolBarArea)
+        self.editor_toolbar = QToolBar("Editing Tools", self)
+        self.editor_toolbar.setMovable(False)
+        self.editor_toolbar.setIconSize(ICON_SIZE)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.editor_toolbar)
 
         # 1. 再生コントロール（セグメント連結）
         self.play_btn = QPushButton(icon("play"), " 再生")
@@ -3264,7 +3270,7 @@ class MainWindow(
         self.pen_mode_action = QAction(icon("pen"), " ペンモード", self)
         self.pen_mode_action.setCheckable(True)
         self.pen_mode_action.triggered.connect(self.on_pen_mode_toggled)
-        self.toolbar.addAction(self.pen_mode_action)
+        self.editor_toolbar.addAction(self.pen_mode_action)
 
         # ピッチカーブ表示トグル
         self.pitch_overlay_action = QAction(icon("pitch_curve"), " ピッチカーブ表示", self)
@@ -3274,7 +3280,7 @@ class MainWindow(
             lambda checked: self.timeline_widget.set_show_parameter_overlay(checked)
             if self.timeline_widget else None
         )
-        self.toolbar.addAction(self.pitch_overlay_action)
+        self.editor_toolbar.addAction(self.pitch_overlay_action)
 
         self.piano_roll_pitch_edit_action = QAction(
             icon("pitch_curve"), " ピアノロールでPitch編集", self
@@ -3287,7 +3293,7 @@ class MainWindow(
         self.piano_roll_pitch_edit_action.toggled.connect(
             self.on_piano_roll_pitch_edit_toggled
         )
-        self.toolbar.addAction(self.piano_roll_pitch_edit_action)
+        self.editor_toolbar.addAction(self.piano_roll_pitch_edit_action)
 
         self.pitch_curve_editor_action = QAction(
             icon("pitch_curve"), " ノートのピッチカーブ編集", self
@@ -3296,17 +3302,17 @@ class MainWindow(
             "ピアノロールでノートを1つ選択して、そのノートのピッチカーブを編集します"
         )
         self.pitch_curve_editor_action.triggered.connect(self.on_edit_selected_pitch_curve)
-        self.toolbar.addAction(self.pitch_curve_editor_action)
+        self.editor_toolbar.addAction(self.pitch_curve_editor_action)
 
         # オートチューン
         auto_tune_action = QAction(icon("auto_tune"), " UTAU P2P3 自動調声", self)
         auto_tune_action.triggered.connect(self.auto_tune_selected)
-        self.toolbar.addAction(auto_tune_action)
+        self.editor_toolbar.addAction(auto_tune_action)
 
         # 右端を整えるためのスペーサー
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred))
-        self.toolbar.addWidget(spacer)
+        self.editor_toolbar.addWidget(spacer)
 
         settings = QSettings("VO-SE", "vocal")
         current_theme = settings.value("theme", "dark")
@@ -3316,7 +3322,7 @@ class MainWindow(
         self.theme_btn = QPushButton(theme_icon, theme_text)
         self.theme_btn.setObjectName("SecondaryButton")
         self.theme_btn.clicked.connect(self.toggle_theme)
-        self.toolbar.addWidget(self.theme_btn)
+        self.editor_toolbar.addWidget(self.theme_btn)
 
         for button in (
             self.play_btn,
@@ -3942,8 +3948,9 @@ class MainWindow(
         self.formant_slider.setMaximumWidth(150)
         self.formant_slider.valueChanged.connect(self.on_formant_changed)
         
-        self.toolbar.addWidget(self.formant_label)
-        self.toolbar.addWidget(self.formant_slider)
+        toolbar = getattr(self, "editor_toolbar", self.toolbar)
+        toolbar.addWidget(self.formant_label)
+        toolbar.addWidget(self.formant_slider)
 
     def on_formant_changed(self, value):
         """フォルマント変更時の処理"""
@@ -3958,8 +3965,9 @@ class MainWindow(
         self.text_input.setFixedWidth(300)
         self.text_input.returnPressed.connect(self.on_talk_execute)
         
-        self.toolbar.addWidget(QLabel("Talk:"))
-        self.toolbar.addWidget(self.text_input)
+        toolbar = getattr(self, "editor_toolbar", self.toolbar)
+        toolbar.addWidget(QLabel("Talk:"))
+        toolbar.addWidget(self.text_input)
 
     def on_talk_execute(self):
         """Talk実行処理（省略なし完全版）"""
@@ -5795,10 +5803,14 @@ class MainWindow(
         # 2. ツールバーへの追加
         # Pylance対策：toolbar を cast して「存在する」と明示し、かつ if で実在確認をします
         # これにより、機能を削らずに reportOptionalMemberAccess エラーを消去します
-        toolbar = cast(QToolBar, self.toolbar) if self.toolbar else None
-        
+        toolbar = (
+            cast(QToolBar, self.editor_toolbar)
+            if getattr(self, "editor_toolbar", None)
+            else (cast(QToolBar, self.toolbar) if self.toolbar else None)
+        )
+
         if toolbar:
-            # メイン操作部に配置してアクセシビリティを確保
+            # 編集系の補助操作と同じ2段目に配置する。
             toolbar.addAction(self.perf_action)
 
     @Slot(bool)

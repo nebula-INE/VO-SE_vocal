@@ -7,6 +7,7 @@ import math
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
+from modules.gui.pitch_curve_style import PITCH_CURVE_RGB
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -233,7 +234,7 @@ class PitchCurvePreview(QWidget):
         try:
             points, shapes = self._curve_points()
             min_x, max_x = self._x_limits()
-            painter.setPen(QPen(QColor("#0a84ff"), 2))
+            painter.setPen(QPen(QColor(*PITCH_CURVE_RGB), 2))
             previous = None
             for index in range(161):
                 time_ms = min_x + (max_x - min_x) * index / 160
