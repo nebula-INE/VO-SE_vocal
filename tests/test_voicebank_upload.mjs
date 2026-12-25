@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import AdmZip from 'adm-zip';
 import { spawn } from 'node:child_process';
-import { access, rm } from 'node:fs/promises';
+import { access, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -82,6 +82,14 @@ test('Web ZIP import indexes nested UTF-16 oto.ini and rejects archives without 
   assert.equal(valid.body.success, true);
   assert.equal(valid.body.data.aliasCount, 1);
   assert.equal(valid.body.data.entries[0].alias, 'あ');
+
+  // A failed re-import must not replace a previously installed working bank.
+  const failedReplacement = await upload(port, goodName, makeVoicebankZip());
+  assert.equal(failedReplacement.status, 400);
+  assert.deepEqual(
+    await readFile(path.join(VOICEBANKS, goodName, 'release', 'VoiceBank', 'Config', 'OTO.INI')),
+    utf16Oto
+  );
 
   const noOto = await upload(port, missingName, makeVoicebankZip());
   assert.equal(noOto.status, 400);
