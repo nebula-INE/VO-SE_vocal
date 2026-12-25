@@ -10,6 +10,7 @@ from PySide6.QtGui import QPainter, QColor, QBrush, QPen, QPaintEvent, QMouseEve
 from PySide6.QtWidgets import QWidget
 
 from modules.data.data_models import PitchEvent
+from modules.gui.pitch_curve_style import PITCH_CURVE_RGB
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ class GraphEditorWidget(QWidget):
 
         self.current_mode = "Pitch"
         self.colors = {
-            "Pitch": QColor(0, 255, 127),
+            "Pitch": QColor(*PITCH_CURVE_RGB),
             "Gender": QColor(231, 76, 60),
             "Tension": QColor(46, 204, 113),
             "Breath": QColor(241, 196, 15)
