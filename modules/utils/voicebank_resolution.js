@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { isPathInside, isRealPathInside } from './voicebank_security.js';
+import { decodeVoicebankTextBuffer } from './voicebank_text_encoding.js';
 
 const HIRAGANA_CV = new Set(Array.from(
   'あいうえおかきくけこさしすせそたちつてとなにぬねの' +
@@ -40,15 +41,7 @@ function compareNames(a, b) {
 }
 
 function decodeTextBuffer(buffer) {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-  } catch {
-    try {
-      return new TextDecoder('shift-jis').decode(buffer);
-    } catch {
-      return Buffer.from(buffer).toString('utf8');
-    }
-  }
+  return decodeVoicebankTextBuffer(buffer);
 }
 
 function normalizeName(value) {
