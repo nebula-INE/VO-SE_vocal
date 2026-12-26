@@ -80,7 +80,7 @@ async function findInstallerContentsDirectory(root) {
       await fsp.readFile(path.join(root, installEntry.name))
     );
     const values = new Map();
-    for (const line of String(installText || '').split(/\\r?\\n/)) {
+    for (const line of String(installText || '').split(String.fromCharCode(10))) {
       const separator = line.indexOf('=');
       if (separator < 0) continue;
       const key = line.slice(0, separator).trim().toLowerCase();
@@ -90,7 +90,7 @@ async function findInstallerContentsDirectory(root) {
 
     const relativeContents = values.get('contentsdir') || values.get('folder');
     if (!relativeContents) return null;
-    const normalized = relativeContents.replace(/[\\\\/]+/g, path.sep);
+    const normalized = relativeContents.split(String.fromCharCode(92)).join(path.sep).replaceAll('/', path.sep);
     const candidate = path.resolve(root, normalized);
     if (
       candidate === path.resolve(root) ||
