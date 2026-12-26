@@ -68,7 +68,48 @@ async function containsRootMarker(directory) {
   return names.has('character.txt') || names.has('readme.txt');
 }
 
+async function findInstallerContentsDirectory(root) {
+  const entries = await readDirectory(root);
+  const installEntry = entries.find((entry) =>
+    entry.isFile() && entry.name.toLowerCase() === 'install.txt'
+  );
+  if (!installEntry) return null;
+
+  try {
+    const installText = decodeTextBuffer(
+      await fsp.readFile(path.join(root, installEntry.name))
+    );
+    const values = new Map();
+    for (const line of String(installText || '').split(/\\r?\\n/)) {
+      const separator = line.indexOf('=');
+      if (separator < 0) continue;
+      const key = line.slice(0, separator).trim().toLowerCase();
+      const value = line.slice(separator + 1).trim().replace(/^["']|["']$/g, '');
+      if (key && value) values.set(key, value);
+    }
+
+    const relativeContents = values.get('contentsdir') || values.get('folder');
+    if (!relativeContents) return null;
+    const normalized = relativeContents.replace(/[\\\\/]+/g, path.sep);
+    const candidate = path.resolve(root, normalized);
+    if (
+      candidate === path.resolve(root) ||
+      !isPathInside(path.resolve(root), candidate)
+    ) {
+      return null;
+    }
+    const stats = await fsp.stat(candidate);
+    if (!stats.isDirectory() || await hasOtoIni(candidate) === false) return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
 async function findUniqueNestedVoicebankRoot(root) {
+  const installerContents = await findInstallerContentsDirectory(root);
+  if (installerContents) return installerContents;
+
   const queue = [{ directory: path.resolve(root), depth: 0 }];
   const matches = [];
   let matchedDepth = null;
