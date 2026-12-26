@@ -462,9 +462,11 @@ def test_uar_single_voicebank_import_prefers_main_layer_and_keeps_extra(vm, tmp_
     with zipfile.ZipFile(archive, "w") as zf:
         zf.writestr(
             "install.txt",
-            "type=voiceset\n"
-            f"folder={bank_root}\n"
-            f"contentsdir={bank_root}\n".encode("cp932"),
+            (
+                "type=voiceset\n"
+                f"folder={bank_root}\n"
+                f"contentsdir={bank_root}\n"
+            ).encode("cp932"),
         )
         zf.writestr(f"{bank_root}/character.txt", "name=重音テト\n".encode("cp932"))
         main_lines = [f"sample_{index}.wav={alias},0,100,0,50,20" for index, alias in enumerate(hiragana_cv)]
@@ -477,9 +479,11 @@ def test_uar_single_voicebank_import_prefers_main_layer_and_keeps_extra(vm, tmp_
             zf.writestr(f"{main_dir}/sample_{index}.wav", b"RIFF")
         zf.writestr(
             f"{extra_dir}/oto.ini",
-            "extra.wav=じ,0,100,0,50,20\n"
-            "ending.wav=a R,0,100,0,50,20\n"
-            "breath.wav=a息 R,0,100,0,50,20\n".encode("cp932"),
+            (
+                "extra.wav=じ,0,100,0,50,20\n"
+                "ending.wav=a R,0,100,0,50,20\n"
+                "breath.wav=a息 R,0,100,0,50,20\n"
+            ).encode("cp932"),
         )
         zf.writestr(f"{extra_dir}/extra.wav", b"RIFF")
         zf.writestr(f"{extra_dir}/ending.wav", b"RIFF")
