@@ -87,7 +87,9 @@ def test_automation_editor_is_optional_instead_of_taking_piano_roll_space():
 
     # Pitch editing stays directly on the piano roll; other automation modes
     # remain available in the optional editor dock.
-    assert "set_pitch_curve_edit_mode(bool(checked))" in source
+    assert "self.on_piano_roll_pitch_edit_toggled" in toolbar
+    assert 'set_edit_mode = getattr(timeline, "set_pitch_curve_edit_mode", None)' in source
+    assert "set_edit_mode(bool(checked))" in source
     assert '("Gender", "gender")' in source
     assert '("Tension", "tension")' in source
     assert '("Breath", "breath")' in source
