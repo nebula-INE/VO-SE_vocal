@@ -352,16 +352,30 @@ public:
             };
 
             juce::StringArray pitchBases;
-            if (prevVowel.isNotEmpty())
+            if (prevVowel.isNotEmpty() && hasVcv())
             {
                 pitchBases.add (prevVowel + " " + cleanLyric);
                 pitchBases.add (prevVowel + "_" + cleanLyric);
                 pitchBases.add (prevVowel + cleanLyric);
             }
-            pitchBases.add ("- " + cleanLyric);
-            pitchBases.add ("_" + cleanLyric);
-            pitchBases.add ("-" + cleanLyric);
-            pitchBases.add (cleanLyric);
+            if (isConnected)
+            {
+                pitchBases.add ("* " + cleanLyric);
+                pitchBases.add ("*" + cleanLyric);
+                pitchBases.add (cleanLyric);
+                pitchBases.add ("- " + cleanLyric);
+                pitchBases.add ("_" + cleanLyric);
+                pitchBases.add ("-" + cleanLyric);
+            }
+            else
+            {
+                pitchBases.add ("- " + cleanLyric);
+                pitchBases.add ("_" + cleanLyric);
+                pitchBases.add ("-" + cleanLyric);
+                pitchBases.add (cleanLyric);
+                pitchBases.add ("* " + cleanLyric);
+                pitchBases.add ("*" + cleanLyric);
+            }
 
             const OtoEntryCpp* bestEntry = nullptr;
             int bestDistance = (std::numeric_limits<int>::max)();
