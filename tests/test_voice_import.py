@@ -502,5 +502,7 @@ def test_uar_single_voicebank_import_prefers_main_layer_and_keeps_extra(vm, tmp_
     assert os.path.join(installed_root, "重音テトエクストラ") in parser.loaded_layers
     assert parser.get("じ") is not None
     assert not parser.has_vcv(), "'- あ', '* あ' and vowel-ending aliases are not VCV"
-    assert parser.resolve_alias("あ").alias == "- あ"
-    assert parser.resolve_alias("あ", is_connected=True).alias == "* あ"
+    initial = parser.resolve_alias("あ")
+    connected = parser.resolve_alias("あ", is_connected=True)
+    assert initial is not None and initial.alias == "- あ"
+    assert connected is not None and connected.alias == "* あ"
