@@ -198,7 +198,7 @@ class VcvResolver:
         """
         prev_vowel: Optional[str] = None
         is_connected = bool(is_continuous and prev_lyric)
-        if is_connected:
+        if is_continuous and prev_lyric is not None:
             # CV banks also need the previous-note context to select '* CV'
             # aliases. OtoParser decides whether that context is VCV or CV.
             prev_vowel = self._classifier.trailing_vowel(prev_lyric)
