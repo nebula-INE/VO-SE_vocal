@@ -35,9 +35,9 @@ jobs:
         shell: bash
         run: npm install --no-audit --no-fund
 
-      - name: Run Windows Web ZIP voicebank upload regression
+      - name: Run the full Web regression suite on Windows
         shell: bash
-        run: node --test tests/test_voicebank_upload.mjs
+        run: npm run test:web
 
       - name: Set up Python
         uses: actions/setup-python@v6
