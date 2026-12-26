@@ -292,10 +292,11 @@ void VoseAudioProcessor::resolveAndPushNote (int trackIndex, int noteNum, const 
     auto& track = tracks[(size_t) trackIndex];
 
     juce::String prevVowel;
-    if (track.otoDb.hasVcv() && prevLyric.isNotEmpty())
+    const bool isConnected = prevLyric.isNotEmpty();
+    if (isConnected)
         prevVowel = vowelClassifier.trailingVowel (prevLyric);
 
-    const auto* entry = track.otoDb.resolveAlias (lyric, prevVowel, noteNum);
+    const auto* entry = track.otoDb.resolveAlias (lyric, prevVowel, noteNum, isConnected);
 
     if (entry == nullptr)
     {
@@ -499,6 +500,11 @@ void VoseAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             {
                 pushSongNote (sn);
                 anyNoteHeld = true;
+            }
+            else
+            {
+                // A rest begins a new phrase: do not reuse '* CV' or VCV context.
+                prevLyric.clear();
             }
         }
 
