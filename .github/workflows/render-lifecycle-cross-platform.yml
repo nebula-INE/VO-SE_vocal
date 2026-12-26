@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
+# Keep an active cross-platform matrix running when a newer PR commit is pushed.
+# GitHub may replace an older pending run, but it will not cancel the active run.
 concurrency:
   group: render-lifecycle-cross-platform-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   render-lifecycle:
