@@ -272,6 +272,11 @@ test('Web and Desktop share Extra pairing, main-first aliases, prefix.map, and p
   const cvExtra = join(cvRoot, '重音テトエクストラ');
   await mkdir(cvMain, { recursive: true });
   await mkdir(cvExtra, { recursive: true });
+  await writeFile(
+    join(cvPackageDir, 'install.txt'),
+    'type=voiceset\nfolder=重音テト音声ライブラリー\ncontentsdir=重音テト音声ライブラリー\n',
+    'utf8'
+  );
   await writeFile(join(cvRoot, 'character.txt'), 'name=single-note test\n', 'utf8');
 
   const cvMoras = Array.from(
