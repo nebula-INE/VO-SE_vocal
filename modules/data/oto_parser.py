@@ -1287,6 +1287,8 @@ class OtoParser:
         lyric: str,
         prev_vowel: Optional[str] = None,
         note_num: Optional[int] = None,
+        is_connected: Optional[bool] = None,
+        has_vcv: Optional[bool] = None,
     ) -> Optional[OtoEntry]:
         """VCV -> CV -> 単独音の順で、現在ノートに対応する oto.ini エントリを解決する."""
         if not lyric:
@@ -1326,6 +1328,8 @@ class OtoParser:
             "",
             clean_lyric,
         ).strip() or clean_lyric
+        connected_context = bool(prev_vowel) if is_connected is None else bool(is_connected)
+        vcv_available = self.has_vcv() if has_vcv is None else bool(has_vcv)
 
         attempted_keys: List[str] = [lyric, clean_lyric]
         if prev_vowel:
@@ -1428,19 +1432,31 @@ class OtoParser:
             )
             if select_prefix_map(self._prefix_map, int(note_num)) is None and not explicit_alias:
                 exact_candidates: List[str] = []
-                if prev_vowel:
+                if prev_vowel and vcv_available:
                     exact_candidates.extend((
                         f"{prev_vowel} {clean_lyric}",
                         f"{prev_vowel}_{clean_lyric}",
                         f"{prev_vowel}{clean_lyric}",
                     ))
-                exact_candidates.extend((
-                    f"- {clean_lyric}",
-                    f"_{clean_lyric}",
-                    f"-{clean_lyric}",
-                    clean_lyric,
-                    str(lyric),
-                ))
+                if connected_context:
+                    exact_candidates.extend((
+                        f"* {clean_lyric}",
+                        f"*{clean_lyric}",
+                        clean_lyric,
+                        f"- {clean_lyric}",
+                        f"_{clean_lyric}",
+                        f"-{clean_lyric}",
+                    ))
+                else:
+                    exact_candidates.extend((
+                        f"- {clean_lyric}",
+                        f"_{clean_lyric}",
+                        f"-{clean_lyric}",
+                        clean_lyric,
+                        f"* {clean_lyric}",
+                        f"*{clean_lyric}",
+                    ))
+                exact_candidates.append(str(lyric))
                 for candidate in dict.fromkeys(exact_candidates):
                     entry = self._lookup_alias_for_note(candidate, note_num)
                     if entry is not None:
@@ -1452,11 +1468,11 @@ class OtoParser:
 
         # 明示的な VCV/CV alias はそのまま優先する。
         if self._lookup_alias_for_note(lyric, note_num) is not None and (
-            " " in lyric or "_" in lyric or lyric.startswith("-")
+            " " in lyric or "_" in lyric or lyric.startswith("-") or lyric.startswith("*")
         ):
             return self._log_resolution(self._lookup_alias_for_note(lyric, note_num), lyric)
 
-        if prev_vowel:
+        if prev_vowel and vcv_available:
             entry = (
                 match_mapped(f"{prev_vowel} {clean_lyric}")
                 or match_mapped(f"{prev_vowel}_{clean_lyric}")
@@ -1468,15 +1484,32 @@ class OtoParser:
             if entry is not None:
                 return self._log_resolution(entry, lyric)
 
-        entry = (
-            match_mapped(f"- {clean_lyric}")
-            or match_mapped(f"_{clean_lyric}")
-            or match_mapped(f"-{clean_lyric}")
-            or match_mapped(clean_lyric)
-            or match_pref(f"- {clean_lyric}")
-            or match_pref(f"_{clean_lyric}")
-            or match_pref(f"-{clean_lyric}")
-        )
+        # Single-note CV banks use '* CV' for connected notes and '- CV' for
+        # phrase starts. Prefer the context-specific form, then the plain CV
+        # alias, and only then fall back to the other marker.
+        if connected_context:
+            candidate_aliases = (
+                f"* {clean_lyric}",
+                f"*{clean_lyric}",
+                clean_lyric,
+                f"- {clean_lyric}",
+                f"_{clean_lyric}",
+                f"-{clean_lyric}",
+            )
+        else:
+            candidate_aliases = (
+                f"- {clean_lyric}",
+                f"_{clean_lyric}",
+                f"-{clean_lyric}",
+                clean_lyric,
+                f"* {clean_lyric}",
+                f"*{clean_lyric}",
+            )
+        entry = None
+        for candidate in candidate_aliases:
+            entry = match_mapped(candidate) or match_pref(candidate)
+            if entry is not None:
+                break
         if entry is not None:
             return self._log_resolution(entry, lyric)
 
@@ -1551,9 +1584,22 @@ class OtoParser:
     def all_aliases(self) -> List[str]:
         return list(self._db.keys())
 
+    @staticmethod
+    def _is_vcv_alias(alias: str) -> bool:
+        """Return True only for a vowel-context VCV alias, not CV markers such as '- あ' or '* あ'."""
+        normalized = unicodedata.normalize("NFKC", str(alias or "")).replace("\\", "/")
+        normalized = normalized.rsplit("/", 1)[-1].strip()
+        match = re.match(r"^[aiueo][ _](.+)$", normalized, flags=re.IGNORECASE)
+        if not match:
+            return False
+        target = match.group(1).strip().casefold()
+        return bool(target) and target not in {
+            "r", "br", "pau", "sil", "-", "~", "息", "吸", "吸気", "・"
+        }
+
     def has_vcv(self) -> bool:
-        """スペースを含む alias が存在する場合に VCV 対応音源と判定する。"""
-        return any(" " in alias for alias in self._db)
+        """Only aliases with a previous-vowel prefix (for example 'a い') indicate VCV."""
+        return any(self._is_vcv_alias(alias) for alias in self._db)
 
     @staticmethod
     def _read_safe(path: str) -> str:
