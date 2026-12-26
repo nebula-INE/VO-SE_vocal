@@ -176,6 +176,7 @@ class TimelineWidget(QWidget):
 
         # GraphEditorWidgetの実データを直接参照する（ピアノロールのオーバーレイ描画専用）
         self._param_source: Any = None
+        self.notes_changed_signal.connect(self._sync_parameter_source_notes)
         self.pitch_curve_edit_enabled: bool = False
         self._pitch_curve_drag_point: Any = None
         self._pitch_curve_drag_points: List[tuple[Any, float, float]] = []
@@ -242,10 +243,16 @@ class TimelineWidget(QWidget):
 
         self._transient_flashes = []  # トランジェント（一時的）なエフェクト管理用
 
+    def _sync_parameter_source_notes(self) -> None:
+        source = self._param_source
+        sync = getattr(source, "sync_with_notes", None)
+        if callable(sync):
+            sync(self.notes_list)
+
     def set_parameter_source(self, graph_editor_widget: Any) -> None:
-        """GraphEditorWidgetの参照を登録する。以後、ピアノロール上のカーブオーバーレイは
-        このウィジェットが持つ実データ(all_parameters / current_mode)を直接読みに行く。"""
+        """Register the shared graph editor and sync its note-local UST preview."""
         self._param_source = graph_editor_widget
+        self._sync_parameter_source_notes()
 
     def set_pitch_curve_edit_mode(self, enabled: bool) -> None:
         """Enable direct editing of the shared Pitch automation on the piano roll."""
