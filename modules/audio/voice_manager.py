@@ -383,6 +383,45 @@ class VoiceManager:
         except ValueError:
             return voice_dir
 
+        # UTAU's UAR/installer ZIP stores the real voicebank below the
+        # package root and declares it with contentsdir= in install.txt.
+        install_path = os.path.join(root, "install.txt")
+        if os.path.isfile(install_path) and not os.path.islink(install_path):
+            try:
+                with open(install_path, "rb") as install_file:
+                    install_bytes = install_file.read()
+                install_text = ""
+                for encoding in ("utf-8-sig", "cp932", "utf-8"):
+                    try:
+                        install_text = install_bytes.decode(encoding, errors="strict")
+                        break
+                    except UnicodeDecodeError:
+                        continue
+                install_values = {}
+                for line in install_text.splitlines():
+                    if "=" not in line:
+                        continue
+                    key, value = line.split("=", 1)
+                    install_values[key.strip().casefold()] = value.strip().strip('"').strip("'")
+                contents_dir = install_values.get("contentsdir") or install_values.get("folder")
+                if contents_dir:
+                    relative_contents = contents_dir.replace(chr(92), os.sep).replace("/", os.sep)
+                    candidate = os.path.realpath(os.path.join(root, relative_contents))
+                    try:
+                        inside_root = os.path.commonpath([root, candidate]) == root
+                    except ValueError:
+                        inside_root = False
+                    if (
+                        inside_root
+                        and candidate != root
+                        and os.path.isdir(candidate)
+                        and not os.path.islink(candidate)
+                        and VoiceManager._contains_oto_ini(candidate)
+                    ):
+                        return candidate
+            except OSError:
+                logging.debug("install.txt のcontentsdirを読めません: %s", install_path)
+
         current = voice_dir
         while True:
             try:
@@ -526,7 +565,21 @@ class VoiceManager:
                 )
             if any(f.casefold() == "oto.ini" for f in files):
                 found.append(cur)
-        return sorted(found, key=lambda p: (p.count(os.sep), p))
+        def layer_order(path):
+            import unicodedata
+
+            relative = os.path.relpath(path, root_dir)
+            components = relative.split(os.sep)
+            is_supplement = any(
+                VoiceManager._strip_extra_suffix(component).casefold()
+                != unicodedata.normalize("NFKC", component).casefold()
+                for component in components
+            )
+            # Prefer the primary layer over an alphabetically earlier Extra
+            # directory, then keep the existing shallow-first deterministic order.
+            return (is_supplement, path.count(os.sep), path.casefold(), path)
+
+        return sorted(found, key=layer_order)
 
     def install_voice_from_folder(self, folder_path):
         """UTAU音源フォルダを保存先(user_voice_dir)へコピーして追加する。

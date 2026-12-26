@@ -68,6 +68,76 @@ async function containsRootMarker(directory) {
   return names.has('character.txt') || names.has('readme.txt');
 }
 
+async function findInstallerContentsDirectory(root) {
+  const entries = await readDirectory(root);
+  const installEntry = entries.find((entry) =>
+    entry.isFile() && entry.name.toLowerCase() === 'install.txt'
+  );
+  if (!installEntry) return null;
+
+  try {
+    const installText = decodeTextBuffer(
+      await fsp.readFile(path.join(root, installEntry.name))
+    );
+    const values = new Map();
+    for (const line of String(installText || '').split(String.fromCharCode(10))) {
+      const separator = line.indexOf('=');
+      if (separator < 0) continue;
+      const key = line.slice(0, separator).trim().toLowerCase();
+      const value = line.slice(separator + 1).trim().replace(/^["']|["']$/g, '');
+      if (key && value) values.set(key, value);
+    }
+
+    const relativeContents = values.get('contentsdir') || values.get('folder');
+    if (!relativeContents) return null;
+    const normalized = relativeContents.split(String.fromCharCode(92)).join(path.sep).replaceAll('/', path.sep);
+    const candidate = path.resolve(root, normalized);
+    if (
+      candidate === path.resolve(root) ||
+      !isPathInside(path.resolve(root), candidate)
+    ) {
+      return null;
+    }
+    const stats = await fsp.stat(candidate);
+    if (!stats.isDirectory() || await hasOtoIni(candidate) === false) return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+async function findUniqueNestedVoicebankRoot(root) {
+  const installerContents = await findInstallerContentsDirectory(root);
+  if (installerContents) return installerContents;
+
+  const queue = [{ directory: path.resolve(root), depth: 0 }];
+  const matches = [];
+  let matchedDepth = null;
+
+  while (queue.length) {
+    const { directory, depth } = queue.shift();
+    if (matchedDepth !== null && depth > matchedDepth) break;
+    if (await containsRootMarker(directory)) {
+      matches.push(directory);
+      matchedDepth = depth;
+      continue;
+    }
+
+    const entries = await readDirectory(directory);
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      queue.push({
+        directory: path.join(directory, entry.name),
+        depth: depth + 1
+      });
+    }
+  }
+
+  // A single nested marker identifies an installer package's contentsdir.
+  // Ambiguous archives containing multiple voicebanks keep their package root.
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export async function findVoicebankRoot(start, managedVoicebanksRoot, maxUp = 3) {
   const selected = path.resolve(start);
   const managedRoot = path.resolve(managedVoicebanksRoot);
@@ -83,6 +153,9 @@ export async function findVoicebankRoot(start, managedVoicebanksRoot, maxUp = 3)
   }
 
   if (isPathInside(managedRoot, selected)) {
+    const nestedRoot = await findUniqueNestedVoicebankRoot(selected);
+    if (nestedRoot) return nestedRoot;
+
     const relative = path.relative(managedRoot, selected);
     if (!relative || relative === '.') return managedRoot;
     const firstChild = relative.split(path.sep)[0];

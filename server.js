@@ -150,6 +150,15 @@ const YIELD_EVERY_FILES = 20;    // oto.iniファイル自体、この件数ご�
 //   2. 一定件数ごとに yieldToEventLoop() を挟み、長時間の連続実行を避ける
 //   3. エイリアス毎の existsSync は行わない（前回の修正を維持）
 //   4. aliasMap / entries は全エントリを保持し、マルチピッチ候補を欠落させない
+function isVcvAlias(aliasValue) {
+  let alias = String(aliasValue || '').normalize('NFKC').replace(/\\/g, '/').trim();
+  if (alias.includes('/')) alias = alias.slice(alias.lastIndexOf('/') + 1).trim();
+  const match = alias.match(/^[aiueo][ _](.+)$/i);
+  if (!match) return false;
+  const target = match[1].trim().toLowerCase();
+  return Boolean(target) && !/^(?:r|br|pau|sil|-|~|息|吸|吸気|・)$/i.test(target);
+}
+
 async function parseOtoIniFull(dirPath, resolutionPlan) {
   const plan = resolutionPlan || await collectVoicebankResolutionPlan(
     dirPath,
@@ -207,13 +216,7 @@ async function parseOtoIniFull(dirPath, resolutionPlan) {
         if (!alias) continue;
 
         result.aliasCount += 1;
-        const firstChar = alias.charAt(0).toLowerCase();
-        const secondChar = alias.charAt(1);
-        if (
-          alias.includes(' ') ||
-          alias.startsWith('-') ||
-          (['a', 'i', 'e', 'u', 'o', 'n'].includes(firstChar) && ['-', '_', '\t'].includes(secondChar))
-        ) {
+        if (isVcvAlias(alias)) {
           result.hasVcv = true;
         }
         if (result.aliases.length < 100) result.aliases.push(alias);
@@ -1542,6 +1545,8 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
   if (hira && !candidates.includes(hira)) candidates.push(hira);
 
   const prevVowel = getTrailingVowel(prevLyric);
+  const previousLyric = String(prevLyric || '').trim().toLowerCase();
+  const isConnected = Boolean(previousLyric) && !REST_PATTERNS.includes(previousLyric);
 
   // Notes below the first prefix.map boundary are outside every declared
   // pitch subbank. Only exact untagged aliases are safe there; do not allow
@@ -1566,7 +1571,7 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
     !explicitlyPitchTagged
   ) {
     const exactCandidates = [];
-    if (prevVowel) {
+    if (prevVowel && indexed.hasVcv) {
       for (const candidate of candidates) {
         exactCandidates.push(
           `${prevVowel} ${candidate}`,
@@ -1576,12 +1581,10 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
       }
     }
     for (const candidate of candidates) {
-      exactCandidates.push(
-        `- ${candidate}`,
-        `_${candidate}`,
-        `-${candidate}`,
-        candidate
-      );
+      const variants = isConnected
+        ? [`* ${candidate}`, `*${candidate}`, candidate, `- ${candidate}`, `_${candidate}`, `-${candidate}`]
+        : [`- ${candidate}`, `_${candidate}`, `-${candidate}`, candidate, `* ${candidate}`, `*${candidate}`];
+      exactCandidates.push(...variants);
     }
 
     const isPitchTaggedEntry = (entry) =>
@@ -1611,7 +1614,8 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
       candidate.includes('\\') ||
       candidate.includes(' ') ||
       candidate.includes('_') ||
-      candidate.startsWith('-');
+      candidate.startsWith('-') ||
+      candidate.startsWith('*');
 
     // An explicitly written VCV/CV or pitch-scoped alias must win unchanged.
     if (explicitlyQualified && exact) return exact;
@@ -1674,7 +1678,7 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
   };
 
   // 1. If previous note vowel is present, prioritize continuous VCV (連続音)
-  if (prevVowel) {
+  if (prevVowel && indexed.hasVcv) {
     for (const cand of candidates) {
       let entry = matchMappedAlias(prevVowel + ` ${cand}`) ||
                   matchMappedAlias(prevVowel + `_${cand}`) ||
@@ -1686,22 +1690,18 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
     }
   }
 
-  // 2. Initial / Standalone consonant / Plain CV (単独音・語頭音)
+  // UTAU single-note banks distinguish phrase starts ('- CV') from connected
+  // notes ('* CV'). A plain CV alias is the safe fallback when '*' is absent.
   for (const cand of candidates) {
-    let entry = matchMappedAlias(`- ${cand}`) ||
-                matchMappedAlias(`_${cand}`) ||
-                matchMappedAlias(`-${cand}`) ||
-                matchMappedAlias(cand) ||
-                matchPrefixOrExact(`- ${cand}`) ||
-                matchPrefixOrExact(`_${cand}`) ||
-                matchPrefixOrExact(`-${cand}`) ||
-                matchPrefixOrExact(cand);
-    if (entry) return entry;
+    const variants = isConnected
+      ? [`* ${cand}`, `*${cand}`, cand, `- ${cand}`, `_${cand}`, `-${cand}`]
+      : [`- ${cand}`, `_${cand}`, `-${cand}`, cand, `* ${cand}`, `*${cand}`];
+    for (const variant of variants) {
+      const entry = matchMappedAlias(variant) || matchPrefixOrExact(variant);
+      if (entry) return entry;
+    }
   }
-  // Do not substitute a different VCV context when prevVowel is explicit.
-  // If the requested VCV entry is unavailable, the plain CV/standalone
-  // fallback above is the safe choice. Falling through to another vowel
-  // (for example "a い" for a requested "u い") silently changes pronunciation.
+
   // 4. Exact WAV filename match. Multi-pitch filenames are collected first
   // so traversal order cannot select an unrelated pitch by accident.
   for (const cand of candidates) {

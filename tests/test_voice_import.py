@@ -5,6 +5,7 @@ import zipfile
 import pytest
 
 from modules.audio.voice_manager import VoiceManager
+from modules.data.oto_parser import OtoParser
 
 
 def _make_voice(root, name, nested=False):
@@ -441,3 +442,67 @@ def test_zip_install_ignores_legacy_fixed_size_constants(vm, tmp_path, monkeypat
     )
     assert vm.install_voice_from_zip(str(archive)) == "LargeVoice"
     assert os.path.exists(os.path.join(vm.user_voice_dir, "LargeVoice", "a.wav"))
+
+
+
+@pytest.mark.unit
+def test_uar_single_voicebank_import_prefers_main_layer_and_keeps_extra(vm, tmp_path):
+    archive = tmp_path / "TETO-tandoku.zip"
+    bank_root = "重音テト音声ライブラリー"
+    main_dir = f"{bank_root}/重音テト単独音"
+    extra_dir = f"{bank_root}/重音テトエクストラ"
+    hiragana_cv = (
+        "あいうえお"
+        "かきくけこさしすせそたちつてとなにぬねの"
+        "はひふへほまみむめもやゆよらりるれろわをん"
+        "がぎぐげござじずぜぞだぢづでどばびぶべぼ"
+        "ぱぴぷぺぽぁぃぅぇぉゃゅょっ"
+    )
+
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr(
+            "install.txt",
+            (
+                "type=voiceset\n"
+                f"folder={bank_root}\n"
+                f"contentsdir={bank_root}\n"
+            ).encode("cp932"),
+        )
+        zf.writestr(f"{bank_root}/character.txt", "name=重音テト\n".encode("cp932"))
+        main_lines = [f"sample_{index}.wav={alias},0,100,0,50,20" for index, alias in enumerate(hiragana_cv)]
+        main_lines.extend((
+            "vowel-start.wav=- あ,0,100,0,50,20",
+            "vowel-middle.wav=* あ,0,100,0,80,40",
+        ))
+        zf.writestr(f"{main_dir}/oto.ini", ("\n".join(main_lines) + "\n").encode("cp932"))
+        for index, alias in enumerate(hiragana_cv):
+            zf.writestr(f"{main_dir}/sample_{index}.wav", b"RIFF")
+        zf.writestr(
+            f"{extra_dir}/oto.ini",
+            (
+                "extra.wav=じ,0,100,0,50,20\n"
+                "ending.wav=a R,0,100,0,50,20\n"
+                "breath.wav=a息 R,0,100,0,50,20\n"
+            ).encode("cp932"),
+        )
+        zf.writestr(f"{extra_dir}/extra.wav", b"RIFF")
+        zf.writestr(f"{extra_dir}/ending.wav", b"RIFF")
+        zf.writestr(f"{extra_dir}/breath.wav", b"RIFF")
+
+    installed_name = vm.install_voice_from_zip(str(archive))
+    installed_root = os.path.join(vm.user_voice_dir, installed_name)
+    expected_main = os.path.join(installed_root, "重音テト単独音")
+
+    assert installed_name == bank_root
+    assert vm.voices[installed_name] == expected_main
+
+    parser = OtoParser()
+    parser.load_voice_dir(expected_main, use_cache=False, write_cache=False)
+    assert parser.loaded_layers[0] == expected_main
+    assert os.path.join(installed_root, "重音テトエクストラ") in parser.loaded_layers
+    assert parser.get("じ") is not None
+    assert not parser.has_vcv(), "'- あ', '* あ' and vowel-ending aliases are not VCV"
+    initial = parser.resolve_alias("あ")
+    connected = parser.resolve_alias("あ", is_connected=True)
+    assert initial is not None and initial.alias == "- あ"
+    assert connected is not None and connected.alias == "* あ"
