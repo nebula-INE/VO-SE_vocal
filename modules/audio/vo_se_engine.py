@@ -583,10 +583,50 @@ class VO_SE_Engine:
         ).astype(np.float64)
         local_offsets = self._get_note_ust_pitch_offset_curve(note, res)
         if local_offsets.shape == curve.shape:
-            # UST PBY values are semitones. Apply them multiplicatively in Hz
-            # after the global graph curve and optional AI pitch baking.
-            curve *= np.exp2(local_offsets / 12.0)
+            # If the user copied the visible UST bend into the shared graph,
+            # that automation already contains this note-local offset. Do not
+            # multiply the same bend a second time; unrelated graph automation
+            # continues to compose with the original UST curve as before.
+            if not self._graph_pitch_matches_note_ust_curve(events, note, local_offsets):
+                curve *= np.exp2(local_offsets / 12.0)
         return curve
+
+    @staticmethod
+    def _graph_pitch_matches_note_ust_curve(events, note, local_offsets) -> bool:
+        """Detect a shared graph curve that already reproduces this note's UST bend."""
+        if not events or len(local_offsets) <= 0:
+            return False
+        try:
+            event_rows = []
+            for event in events:
+                event_time = float(getattr(event, "time", 0.0))
+                event_value = float(getattr(event, "value", 0.0))
+                if np.isfinite(event_time) and np.isfinite(event_value):
+                    event_rows.append((event_time, event_value))
+            if not event_rows:
+                return False
+            event_rows.sort(key=lambda item: item[0])
+            start_time = float(getattr(note, "start_time", 0.0) or 0.0)
+            duration = max(0.0, float(getattr(note, "duration", 0.0) or 0.0))
+            if not np.isfinite(start_time) or not np.isfinite(duration):
+                return False
+            sample_times = np.linspace(start_time, start_time + duration, len(local_offsets))
+            graph_values = np.interp(
+                sample_times,
+                [item[0] for item in event_rows],
+                [item[1] for item in event_rows],
+            )
+            graph_offsets = graph_values * (2.0 / 8191.0)
+            # Five cents covers hand-redrawn control points while avoiding the
+            # suppression of an intentionally layered, materially different bend.
+            return bool(np.allclose(
+                graph_offsets,
+                np.asarray(local_offsets, dtype=np.float64),
+                rtol=0.0,
+                atol=0.05,
+            ))
+        except (TypeError, ValueError, OverflowError):
+            return False
 
     def _get_note_ust_pitch_offset_curve(self, note, res):
         """Sample UTAU Mode 2 PBS/PBW/PBY/PBM as per-note semitone offsets."""
