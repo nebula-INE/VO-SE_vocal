@@ -58,8 +58,12 @@ test('Web ZIP import indexes nested UTF-16 oto.ini and rejects archives without 
   const child = spawn(process.execPath, ['server.js', '--port', String(port)], {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, NODE_ENV: 'test' }
+    env: { ...process.env, NODE_ENV: 'test', VOSE_DISABLE_VITE: '1' }
   });
+  let serverStdout = '';
+  let serverStderr = '';
+  child.stdout.on('data', (chunk) => { serverStdout += chunk.toString(); });
+  child.stderr.on('data', (chunk) => { serverStderr += chunk.toString(); });
 
   t.after(async () => {
     child.kill('SIGTERM');
@@ -78,7 +82,11 @@ test('Web ZIP import indexes nested UTF-16 oto.ini and rejects archives without 
     otoContents: utf16Oto
   });
   const valid = await upload(port, goodName, validArchive);
-  assert.equal(valid.status, 200, JSON.stringify(valid.body) + '\n' + startup.stderr);
+  assert.equal(
+    valid.status,
+    200,
+    JSON.stringify(valid.body) + '\n' + startup.stderr + '\nserver stdout:\n' + serverStdout + '\nserver stderr:\n' + serverStderr
+  );
   assert.equal(valid.body.success, true);
   assert.equal(valid.body.data.aliasCount, 1);
   assert.equal(valid.body.data.entries[0].alias, 'あ');

@@ -76,7 +76,7 @@ test('Web multi-pitch render and playback sample stay on the same WAV', async (t
   await writeFile(join(voiceDir, 'a_F4.wav'), f4);
 
   const port = 33000 + (process.pid % 1000);
-  const child = spawn(process.execPath, ['server.js', '--port', String(port)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_ENV: 'test' } });
+  const child = spawn(process.execPath, ['server.js', '--port', String(port)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_ENV: 'test', VOSE_DISABLE_VITE: '1' } });
   t.after(async () => { child.kill('SIGTERM'); await rm(voiceDir, { recursive: true, force: true }); });
   let stderr = '';
   child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
