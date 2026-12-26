@@ -526,7 +526,21 @@ class VoiceManager:
                 )
             if any(f.casefold() == "oto.ini" for f in files):
                 found.append(cur)
-        return sorted(found, key=lambda p: (p.count(os.sep), p))
+        def layer_order(path):
+            import unicodedata
+
+            relative = os.path.relpath(path, root_dir)
+            components = relative.split(os.sep)
+            is_supplement = any(
+                VoiceManager._strip_extra_suffix(component).casefold()
+                != unicodedata.normalize("NFKC", component).casefold()
+                for component in components
+            )
+            # Prefer the primary layer over an alphabetically earlier Extra
+            # directory, then keep the existing shallow-first deterministic order.
+            return (is_supplement, path.count(os.sep), path.casefold(), path)
+
+        return sorted(found, key=layer_order)
 
     def install_voice_from_folder(self, folder_path):
         """UTAU音源フォルダを保存先(user_voice_dir)へコピーして追加する。
