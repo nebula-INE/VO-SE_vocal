@@ -152,6 +152,35 @@ def test_note_local_ust_pitch_curve_is_sampled_for_display(qapp):
     widget.close()
 
 
+def test_lower_graph_editor_syncs_imported_ust_pitch_curves(qapp):
+    from modules.data.data_models import NoteEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+
+    note = NoteEvent(note_number=60, start_time=1.0, duration=0.5, lyric="a")
+    note._ust_pbs = "0;0"
+    note._ust_pbw = "250"
+    note._ust_pby = "20"
+    note._ust_pbm = "s"
+
+    timeline = TimelineWidget()
+    graph = GraphEditorWidget()
+    timeline.set_parameter_source(graph)
+    timeline.set_notes([note])
+
+    points = graph._note_ust_pitch_curve_points(note)
+    assert graph._pitch_curve_notes == [note]
+    assert len(points) >= 16
+    assert points[0][0] == pytest.approx(1.0)
+    assert points[-1][0] == pytest.approx(1.5)
+    assert max(value for _time, value in points) == pytest.approx(graph.PITCH_MAX)
+
+    timeline.set_notes([])
+    assert graph._pitch_curve_notes == []
+    timeline.close()
+    graph.close()
+
+
 def test_recording_defers_native_cache_preparation_until_stopped():
     from types import SimpleNamespace
     from modules.gui.main_window import MainWindow
