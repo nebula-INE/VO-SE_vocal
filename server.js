@@ -1571,7 +1571,7 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
     !explicitlyPitchTagged
   ) {
     const exactCandidates = [];
-    if (prevVowel) {
+    if (prevVowel && indexed.hasVcv) {
       for (const candidate of candidates) {
         exactCandidates.push(
           `${prevVowel} ${candidate}`,
@@ -1581,12 +1581,10 @@ function findAliasEntry(indexed, rawAlias, prevLyric = null, noteNum = null) {
       }
     }
     for (const candidate of candidates) {
-      exactCandidates.push(
-        `- ${candidate}`,
-        `_${candidate}`,
-        `-${candidate}`,
-        candidate
-      );
+      const variants = isConnected
+        ? [`* ${candidate}`, `*${candidate}`, candidate, `- ${candidate}`, `_${candidate}`, `-${candidate}`]
+        : [`- ${candidate}`, `_${candidate}`, `-${candidate}`, candidate, `* ${candidate}`, `*${candidate}`];
+      exactCandidates.push(...variants);
     }
 
     const isPitchTaggedEntry = (entry) =>
