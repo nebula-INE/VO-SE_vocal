@@ -69,6 +69,30 @@ def test_graph_and_ust_pitch_automation_are_composed_in_semitones():
     assert curve[-1] == pytest.approx(base * (2.0 ** (1.0 / 12.0)), rel=1e-6)
 
 
+def test_graph_copy_of_ust_curve_is_not_applied_a_second_time():
+    engine = _engine()
+    note = NoteEvent(note_number=60, start_time=1.0, duration=1.0)
+    note._ust_pbs = "0;0"
+    note._ust_pbw = "250"
+    note._ust_pby = "20"
+    note._ust_pbm = "s"
+
+    resolution = 201
+    local_offsets = engine._get_note_ust_pitch_offset_curve(note, resolution)
+    sample_times = np.linspace(
+        note.start_time, note.start_time + note.duration, resolution
+    )
+    graph_events = [
+        PitchEvent(time=float(time_value), value=float(offset) * 8191.0 / 2.0)
+        for time_value, offset in zip(sample_times, local_offsets)
+    ]
+
+    rendered = engine._get_render_pitch_curve(graph_events, note, resolution)
+    expected = _base_hz(60) * np.exp2(local_offsets / 12.0)
+
+    assert np.allclose(rendered, expected, rtol=1e-6, atol=1e-6)
+
+
 def test_invalid_optional_ust_pitch_curve_does_not_break_render_preparation():
     engine = _engine()
     note = NoteEvent(note_number=60, start_time=0.0, duration=1.0)

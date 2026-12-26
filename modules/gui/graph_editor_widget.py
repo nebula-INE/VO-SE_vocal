@@ -3,6 +3,7 @@
 import copy
 import bisect
 import logging
+import math
 from typing import Optional, List, Dict, Any
 
 from PySide6.QtCore import Qt, Signal, Slot, QRect, QPointF
@@ -39,6 +40,10 @@ class GraphEditorWidget(QWidget):
             "Tension": [],
             "Breath": []
         }
+
+        # Note-local UST Mode 2 bends are shown as a separate preview layer.
+        # They remain on their NoteEvent so UST export preserves PBS/PBW/PBY/PBM.
+        self._pitch_curve_notes: List[Any] = []
 
         self.current_mode = "Pitch"
         self.colors = {
@@ -100,8 +105,90 @@ class GraphEditorWidget(QWidget):
         _ = offset
 
     def sync_with_notes(self, notes: Optional[list] = None) -> None:
-        _ = notes
+        """Refresh the lower editor's preview of note-local UST pitch bends."""
+        self._pitch_curve_notes = list(notes or [])
         self.update()
+
+    def _note_ust_pitch_curve_points(self, note: Any) -> List[tuple[float, float]]:
+        """Return sampled (project-seconds, graph-pitch-value) points for a UST bend.
+
+        UST bends are stored as note-relative semitones, while the shared Pitch
+        graph uses the -8192..8191 range for +/-2 semitones. This conversion is
+        only for preview; it does not copy note data into shared automation.
+        """
+        try:
+            from modules.data.ust_parser import (
+                UstConverter,
+                _interp_shape,
+                has_explicit_ust_portamento,
+            )
+
+            if not has_explicit_ust_portamento(note):
+                return []
+            start_seconds = float(getattr(note, "start_time", 0.0) or 0.0)
+            duration_ms = max(
+                1.0, float(getattr(note, "duration", 0.0) or 0.0) * 1000.0
+            )
+            if not math.isfinite(start_seconds) or not math.isfinite(duration_ms):
+                return []
+            controls, shapes, _offset = UstConverter._build_ust_control_points(
+                str(getattr(note, "_ust_pbs", "") or ""),
+                str(getattr(note, "_ust_pbw", "") or ""),
+                str(getattr(note, "_ust_pby", "") or ""),
+                str(getattr(note, "_ust_pbm", "") or ""),
+                duration_ms,
+            )
+            if len(controls) < 2:
+                return []
+            first_ms = min(0.0, float(controls[0][0]))
+            last_ms = max(duration_ms, float(controls[-1][0]))
+            if not math.isfinite(first_ms) or not math.isfinite(last_ms) or last_ms <= first_ms:
+                return []
+            sample_count = max(16, min(256, int((last_ms - first_ms) / 20.0) + 1))
+            points: List[tuple[float, float]] = []
+            for index in range(sample_count + 1):
+                time_ms = first_ms + (last_ms - first_ms) * index / sample_count
+                semitones = float(_interp_shape(time_ms, controls, shapes))
+                if not math.isfinite(semitones):
+                    continue
+                graph_value = semitones * (self.PITCH_MAX / 2.0)
+                graph_value = max(self.PITCH_MIN, min(self.PITCH_MAX, graph_value))
+                points.append((start_seconds + time_ms / 1000.0, graph_value))
+            return points
+        except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+            return []
+
+    def _draw_ust_note_curves(self, painter: QPainter) -> None:
+        """Draw imported note-local UST bends as a dashed preview, not automation."""
+        if self.current_mode != "Pitch" or not self._pitch_curve_notes:
+            return
+        painter.save()
+        try:
+            for note in self._pitch_curve_notes:
+                points = self._note_ust_pitch_curve_points(note)
+                if len(points) < 2:
+                    continue
+                path = QPainterPath()
+                first_time, first_value = points[0]
+                path.moveTo(self.time_to_x(first_time), self.value_to_y(first_value))
+                for time_seconds, value in points[1:]:
+                    path.lineTo(self.time_to_x(time_seconds), self.value_to_y(value))
+                painter.setPen(QPen(
+                    QColor(90, 220, 210, 75), 4,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                ))
+                painter.drawPath(path)
+                painter.setPen(QPen(
+                    QColor(90, 220, 210, 220), 1.6,
+                    Qt.PenStyle.DashLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                ))
+                painter.drawPath(path)
+        finally:
+            painter.restore()
 
     def get_value_at_time(self, events: list, t: float) -> float:
         if not events:
@@ -333,6 +420,8 @@ class GraphEditorWidget(QWidget):
             for p in events[1:]:
                 path.lineTo(self.time_to_x(p.time), self.value_to_y_for_mode(p.value, mode))
             painter.drawPath(path)
+
+        self._draw_ust_note_curves(painter)
 
         events = self.all_parameters[self.current_mode]
         color = self.colors[self.current_mode]
