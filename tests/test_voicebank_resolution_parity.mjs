@@ -150,7 +150,7 @@ test('Web and Desktop share Extra pairing, main-first aliases, prefix.map, and p
   const child = spawn(process.execPath, ['server.js', '--port', String(port)], {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, NODE_ENV: 'test' }
+    env: { ...process.env, NODE_ENV: 'test', VOSE_DISABLE_VITE: '1' }
   });
   t.after(async () => {
     child.kill('SIGTERM');
