@@ -163,9 +163,29 @@ public:
         if (! voiceDir.isDirectory())
             return 0;
 
-        loadPrefixMap (voiceDir);
+        // A selected nested layer can sit below the actual UTAU root
+        // (character.txt/readme.txt). Scan that root so sibling Extra layers
+        // and a root-level prefix.map are visible to the native editor too.
+        auto scanRoot = voiceDir;
+        auto ancestor = voiceDir;
+        for (int depth = 0; depth < 6; ++depth)
+        {
+            if (ancestor.getChildFile ("character.txt").existsAsFile()
+                || ancestor.getChildFile ("readme.txt").existsAsFile())
+            {
+                scanRoot = ancestor;
+                break;
+            }
 
-        auto otoFiles = voiceDir.findChildFiles (juce::File::findFiles, true, "oto.ini");
+            const auto parent = ancestor.getParentDirectory();
+            if (parent == ancestor || ! parent.isDirectory())
+                break;
+            ancestor = parent;
+        }
+
+        loadPrefixMap (scanRoot);
+
+        auto otoFiles = scanRoot.findChildFiles (juce::File::findFiles, true, "oto.ini");
         // Make first-wins duplicate handling deterministic across filesystems.
         std::sort (
             otoFiles.begin(),
@@ -176,7 +196,7 @@ public:
             });
 
         for (const auto& f : otoFiles)
-            total += loadOtoFile (f, &voiceDir);
+            total += loadOtoFile (f, &scanRoot);
 
         return total;
     }
@@ -189,7 +209,8 @@ public:
 
     // VCV ("a い") → CV+無音 ("- い") → 単独音 ("い") → 部分一致 の順で解決。
     // prevVowel が空文字/nullなら VCV 候補はスキップ（Python版と同じ挙動）。
-    const OtoEntryCpp* resolveAlias (const juce::String& lyric, const juce::String& prevVowel, int noteNum = 60) const
+    const OtoEntryCpp* resolveAlias (const juce::String& lyric, const juce::String& prevVowel,
+                                      int noteNum = 60, bool isConnected = false) const
     {
         // Python版と同じ候補順で解決する。音源によって
         // "a い" / "a_い" / "aい" のように区切り方が異なるため、
@@ -250,7 +271,7 @@ public:
         if (cleanLyric.startsWithChar ('-'))
             cleanLyric = cleanLyric.substring (1).trimStart();
 
-        if (prevVowel.isNotEmpty())
+        if (prevVowel.isNotEmpty() && hasVcv())
         {
             if (auto* e = mapAlias (prevVowel + " " + cleanLyric)) return e;
             if (auto* e = mapAlias (prevVowel + "_" + cleanLyric)) return e;
@@ -258,6 +279,19 @@ public:
             if (auto* e = get (prevVowel + " " + cleanLyric)) return e;
             if (auto* e = get (prevVowel + "_" + cleanLyric)) return e;
             if (auto* e = get (prevVowel + cleanLyric)) return e;
+        }
+
+        // Single-note CV banks use '* CV' in connected positions. Prefer
+        // that alias and then plain CV before falling back to the phrase-start
+        // '- CV' form. VCV banks have already tried their exact vowel context.
+        if (isConnected)
+        {
+            if (auto* e = mapAlias ("* " + cleanLyric)) return e;
+            if (auto* e = get ("* " + cleanLyric)) return e;
+            if (auto* e = mapAlias ("*" + cleanLyric)) return e;
+            if (auto* e = get ("*" + cleanLyric)) return e;
+            if (auto* e = mapAlias (cleanLyric)) return e;
+            if (auto* e = get (cleanLyric)) return e;
         }
 
         // 語頭/CV候補も Python版と同じく複数表記を扱う。
@@ -383,9 +417,30 @@ public:
 
     bool hasVcv() const
     {
+        const juce::StringArray nonVcvSuffixes {
+            "r", "br", "pau", "sil", "-", "~", "息", "吸", "吸気", "・"
+        };
         for (const auto& [alias, entry] : db)
-            if (alias.contains (" "))
-                return true;
+        {
+            auto normalized = alias.replaceCharacter ('\\', '/').trim().toLowerCase();
+            const int slash = normalized.lastIndexOfChar ('/');
+            if (slash >= 0)
+                normalized = normalized.substring (slash + 1).trim();
+
+            for (const auto* vowel : { "a", "i", "u", "e", "o" })
+            {
+                for (const auto* separator : { " ", "_" })
+                {
+                    const juce::String prefix = juce::String (vowel) + separator;
+                    if (! normalized.startsWith (prefix))
+                        continue;
+
+                    const auto target = normalized.substring (prefix.length()).trim();
+                    if (target.isNotEmpty() && ! nonVcvSuffixes.contains (target))
+                        return true;
+                }
+            }
+        }
         return false;
     }
 
