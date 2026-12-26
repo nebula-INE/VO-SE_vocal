@@ -34,9 +34,12 @@ def test_single_note_resolver_uses_phrase_start_and_connected_aliases():
     for alias in ("あ", "- あ", "* あ"):
         parser._db[alias] = _entry(alias)
 
-    assert parser.resolve_alias("あ").alias == "- あ"
-    assert parser.resolve_alias("あ", is_connected=True).alias == "* あ"
-    assert parser.resolve_alias("あ", is_connected=False).alias == "- あ"
+    initial = parser.resolve_alias("あ")
+    connected = parser.resolve_alias("あ", is_connected=True)
+    explicit_initial = parser.resolve_alias("あ", is_connected=False)
+    assert initial is not None and initial.alias == "- あ"
+    assert connected is not None and connected.alias == "* あ"
+    assert explicit_initial is not None and explicit_initial.alias == "- あ"
 
 
 def test_connected_single_note_falls_back_to_plain_cv_before_start_alias():
