@@ -262,4 +262,70 @@ test('Web and Desktop share Extra pairing, main-first aliases, prefix.map, and p
     wavs.get(fixture.expected.extra_only_alias_wav_payload),
     'selecting the main bank must expose its exact Extra companion as fallback'
   );
+  // UTAU installer archives place the actual voice root (character.txt,
+  // oto.ini and prefix.map) below the package root named after the ZIP.
+  const cvPackageName = 'TetoSinglePackage' + suffix;
+  const cvPackageDir = join(VOICEBANKS, cvPackageName);
+  directories.push(cvPackageDir);
+  const cvRoot = join(cvPackageDir, '重音テト音声ライブラリー');
+  const cvMain = join(cvRoot, '重音テト単独音');
+  const cvExtra = join(cvRoot, '重音テトエクストラ');
+  await mkdir(cvMain, { recursive: true });
+  await mkdir(cvExtra, { recursive: true });
+  await writeFile(join(cvRoot, 'character.txt'), 'name=single-note test\n', 'utf8');
+
+  const cvMoras = Array.from(
+    'あいうえおかきくけこさしすせそたちつてとなにぬねの' +
+    'はひふへほまみむめもやゆよらりるれろわをん' +
+    'がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ'
+  );
+  const cvPayloads = new Map();
+  const cvLines = cvMoras.map((mora, index) => {
+    const filename = 'cv_' + index + '.wav';
+    const bytes = makeWav(seed + index);
+    cvPayloads.set(filename, bytes);
+    return filename + '=' + mora + ',0,0,0,20,5';
+  });
+  seed += cvMoras.length;
+  for (const [filename, alias] of [
+    ['start-a.wav', '- あ'],
+    ['middle-a.wav', '* あ'],
+    ['ending.wav', 'a R'],
+    ['breath.wav', 'a息 R']
+  ]) {
+    const bytes = makeWav(seed++);
+    cvPayloads.set(filename, bytes);
+    cvLines.push(filename + '=' + alias + ',0,0,0,20,5');
+  }
+  await writeFile(join(cvMain, 'oto.ini'), cvLines.join('\n') + '\n', 'utf8');
+  for (const [filename, bytes] of cvPayloads) {
+    await writeFile(join(cvMain, filename), bytes);
+  }
+  await writeFile(
+    join(cvExtra, 'oto.ini'),
+    'extra.wav=じ,0,0,0,20,5\n',
+    'utf8'
+  );
+  await writeFile(join(cvExtra, 'extra.wav'), makeWav(seed));
+
+  const voicebankList = await request(port, '/api/py/voicebanks');
+  assert.equal(voicebankList.status, 200);
+  const cvBank = JSON.parse(voicebankList.body.toString()).voicebanks
+    .find((bank) => bank.name === cvPackageName);
+  assert.ok(cvBank, 'nested UTAU installer contents directory should be indexed');
+  assert.equal(cvBank.hasVcv, false, "'- CV', '* CV' and 'a R' are not VCV aliases");
+
+  const initialCv = await request(port, sampleUrl(cvPackageName, 'あ', 60));
+  assert.equal(initialCv.status, 200, startup.stderr);
+  assert.equal(decodeURIComponent(initialCv.headers['x-alias-matched']), '- あ');
+  assert.deepEqual(initialCv.body, cvPayloads.get('start-a.wav'));
+
+  const connectedCv = await request(
+    port,
+    sampleUrl(cvPackageName, 'あ', 60) + '&prevLyric=' + encodeURIComponent('か')
+  );
+  assert.equal(connectedCv.status, 200, startup.stderr);
+  assert.equal(decodeURIComponent(connectedCv.headers['x-alias-matched']), '* あ');
+  assert.deepEqual(connectedCv.body, cvPayloads.get('middle-a.wav'));
+
 });
