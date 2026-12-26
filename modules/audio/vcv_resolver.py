@@ -197,10 +197,19 @@ class VcvResolver:
             (resolved_alias, OtoEntry or None)
         """
         prev_vowel: Optional[str] = None
-        if is_continuous and prev_lyric and self._has_vcv:
+        is_connected = bool(is_continuous and prev_lyric)
+        if is_connected:
+            # CV banks also need the previous-note context to select '* CV'
+            # aliases. OtoParser decides whether that context is VCV or CV.
             prev_vowel = self._classifier.trailing_vowel(prev_lyric)
 
-        entry = self._oto.resolve_alias(lyric, prev_vowel, note_num=note_num)
+        entry = self._oto.resolve_alias(
+            lyric,
+            prev_vowel,
+            note_num=note_num,
+            is_connected=is_connected,
+            has_vcv=self._has_vcv,
+        )
         if entry is not None:
             return (entry.alias, entry)
 
