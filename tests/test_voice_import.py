@@ -456,7 +456,7 @@ def test_uar_single_voicebank_import_prefers_main_layer_and_keeps_extra(vm, tmp_
         "かきくけこさしすせそたちつてとなにぬねの"
         "はひふへほまみむめもやゆよらりるれろわをん"
         "がぎぐげござじずぜぞだぢづでどばびぶべぼ"
-        "ぱぴぷぺぽぁぃぅぇぉゃゅょゔっ"
+        "ぱぴぷぺぽぁぃぅぇぉゃゅょっ"
     )
 
     with zipfile.ZipFile(archive, "w") as zf:
