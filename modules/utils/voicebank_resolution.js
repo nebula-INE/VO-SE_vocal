@@ -68,6 +68,35 @@ async function containsRootMarker(directory) {
   return names.has('character.txt') || names.has('readme.txt');
 }
 
+async function findUniqueNestedVoicebankRoot(root) {
+  const queue = [{ directory: path.resolve(root), depth: 0 }];
+  const matches = [];
+  let matchedDepth = null;
+
+  while (queue.length) {
+    const { directory, depth } = queue.shift();
+    if (matchedDepth !== null && depth > matchedDepth) break;
+    if (await containsRootMarker(directory)) {
+      matches.push(directory);
+      matchedDepth = depth;
+      continue;
+    }
+
+    const entries = await readDirectory(directory);
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      queue.push({
+        directory: path.join(directory, entry.name),
+        depth: depth + 1
+      });
+    }
+  }
+
+  // A single nested marker identifies an installer package's contentsdir.
+  // Ambiguous archives containing multiple voicebanks keep their package root.
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export async function findVoicebankRoot(start, managedVoicebanksRoot, maxUp = 3) {
   const selected = path.resolve(start);
   const managedRoot = path.resolve(managedVoicebanksRoot);
@@ -83,6 +112,9 @@ export async function findVoicebankRoot(start, managedVoicebanksRoot, maxUp = 3)
   }
 
   if (isPathInside(managedRoot, selected)) {
+    const nestedRoot = await findUniqueNestedVoicebankRoot(selected);
+    if (nestedRoot) return nestedRoot;
+
     const relative = path.relative(managedRoot, selected);
     if (!relative || relative === '.') return managedRoot;
     const firstChild = relative.split(path.sep)[0];
