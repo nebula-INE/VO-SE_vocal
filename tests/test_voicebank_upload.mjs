@@ -109,7 +109,16 @@ test('Web ZIP import indexes nested UTF-16 oto.ini and rejects archives without 
   });
   const empty = await upload(port, emptyName, emptyArchive);
   assert.equal(empty.status, 400);
-  assert.match(empty.body.error, /alias|エイリアス|原音設定/i);
+  assert.match(
+    empty.body.error,
+    /alias|エイリアス|原音設定/i,
+    [
+      'Empty OTO upload returned an unexpected error.',
+      'Response: ' + JSON.stringify(empty.body),
+      'Server stdout:\n' + serverStdout,
+      'Server stderr:\n' + serverStderr
+    ].join('\n')
+  );
 
   for (const name of [missingName, emptyName]) {
     await assert.rejects(access(path.join(VOICEBANKS, name)));

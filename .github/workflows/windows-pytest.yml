@@ -26,6 +26,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Set up Node.js for Web voicebank upload regression
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Node.js dependencies
+        shell: bash
+        run: npm install --no-audit --no-fund
+
+      - name: Run the full Web regression suite on Windows
+        shell: bash
+        run: npm run test:web
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
