@@ -2469,6 +2469,10 @@ app.get('/api/py/run-tests', (req, res) => {
 
 // Vite Middleware setup for Web Frontend
 async function setupVite() {
+  // API integration tests do not need the frontend dev server. Skipping Vite
+  // prevents parallel test processes from competing for its HMR WebSocket port.
+  if (process.env.VOSE_DISABLE_VITE === '1') return;
+
   if (process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'))) {
     app.use(express.static(path.join(__dirname, 'dist')));
     app.get('*', (req, res) => {
