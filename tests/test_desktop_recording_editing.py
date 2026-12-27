@@ -650,6 +650,7 @@ def test_selected_note_ust_pitch_curve_uses_piano_roll_editor_and_preserves_glob
     timeline.set_pitch_curve_edit_mode(True)
 
     events = timeline._pitch_curve_events()
+    assert events is not None
     assert events is timeline._pitch_curve_note_events
     assert len(events) == 3
     assert events[1].time == pytest.approx(1.25)
