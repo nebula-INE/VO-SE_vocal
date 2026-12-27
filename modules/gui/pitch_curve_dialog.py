@@ -288,12 +288,15 @@ class PitchCurveEditorDialog(QDialog):
         layout.addWidget(self._preview)
         layout.addWidget(self._error_label)
 
+        # ApplyRole does not emit QDialogButtonBox.accepted in Qt. Use an
+        # AcceptRole button with the Japanese "適用" label so dialog.exec()
+        # returns Accepted and the timeline commits the edited note.
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel
-            | QDialogButtonBox.StandardButton.Apply,
+            | QDialogButtonBox.StandardButton.Ok,
             parent=self,
         )
-        self._apply_button = buttons.button(QDialogButtonBox.StandardButton.Apply)
+        self._apply_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self._apply_button.setText("適用")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
