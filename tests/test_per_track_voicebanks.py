@@ -25,8 +25,14 @@ def test_playback_preparation_routes_each_track_to_its_voicebank_and_restores_en
         engine.refresh_paths.append(engine.voice_lib_path)
 
     def export_to_wav_v2(notes, parameters, file_path, **kwargs):
+        import wave
+
         engine.active_paths.append(engine.voice_lib_path)
-        Path(file_path).write_bytes(b"test-wav")
+        with wave.open(str(file_path), "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(44100)
+            wav_file.writeframes(b"\\x00\\x00" * 256)
         return file_path
 
     engine.refresh_voice_library_v2 = refresh_voice_library_v2
