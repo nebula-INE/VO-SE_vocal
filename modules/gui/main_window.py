@@ -2050,8 +2050,12 @@ def _voicebank_cache_fingerprint(voice_path: str) -> str:
     return digest.hexdigest()
 
 
-def _prune_playback_cache(max_bytes: int = 256 * 1024 * 1024, max_files: int = 80) -> None:
-    """Bound persistent cache growth by age, preserving the newest renders."""
+def _prune_playback_cache(
+    max_bytes: int = 256 * 1024 * 1024,
+    max_files: int = 80,
+    protected_paths: Optional[set[str]] = None,
+) -> None:
+    """Bound cache growth while retaining renders referenced by open tracks."""
     cache_dir = os.path.join(tempfile.gettempdir(), "vose_playback_cache")
     try:
         entries = []
@@ -2066,9 +2070,22 @@ def _prune_playback_cache(max_bytes: int = 256 * 1024 * 1024, max_files: int = 8
             except OSError:
                 continue
         total = sum(size for _, size, _ in entries)
+        protected = {
+            os.path.normcase(os.path.abspath(path))
+            for path in (protected_paths or set()) if path
+        }
         entries.sort()
         while entries and (total > max_bytes or len(entries) > max_files):
-            _, size, path = entries.pop(0)
+            removable_index = next(
+                (
+                    index for index, (_, _, path) in enumerate(entries)
+                    if os.path.normcase(os.path.abspath(path)) not in protected
+                ),
+                None,
+            )
+            if removable_index is None:
+                break
+            _, size, path = entries.pop(removable_index)
             try:
                 os.remove(path)
                 total -= size
@@ -2229,6 +2246,10 @@ class _VocalPlaybackPreparationThread(QThread):
                     job.get("previous_signature") == signature
                     and _is_valid_playback_cache(previous_path)
                 ):
+                    try:
+                        os.utime(previous_path, None)
+                    except OSError:
+                        pass
                     results.append((track, previous_path, signature))
                     self.progress.emit(f"Vocal {track_index + 1}: キャッシュを使用")
                     continue
@@ -2237,6 +2258,10 @@ class _VocalPlaybackPreparationThread(QThread):
                 # shared by equivalent tracks; all synthesis inputs are hashed.
                 cache_path = _playback_cache_path(signature)
                 if _is_valid_playback_cache(cache_path):
+                    try:
+                        os.utime(cache_path, None)
+                    except OSError:
+                        pass
                     results.append((track, cache_path, signature))
                     self.progress.emit(
                         f"Vocal {track_index + 1}: 保存済みキャッシュを使用"
@@ -2269,7 +2294,13 @@ class _VocalPlaybackPreparationThread(QThread):
                         f"Vocal {track_index + 1} のWAV生成に失敗しました。"
                     )
                 results.append((track, result_path, signature))
-                _prune_playback_cache()
+                parent = self.parent()
+                protected_paths = {
+                    str(getattr(item, "playback_path", "") or "")
+                    for item in (getattr(parent, "tracks", []) or [])
+                } if parent is not None else set()
+                protected_paths.update(path for _, path, _ in results if path)
+                _prune_playback_cache(protected_paths=protected_paths)
 
             self.completed.emit(results)
         except Exception as exc:
