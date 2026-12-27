@@ -67,6 +67,34 @@ def test_desktop_toolbar_icons_use_readable_sizes():
     assert "button.setIconSize(QSize(22, 22))" in source
 
 
+def test_automation_editor_is_optional_instead_of_taking_piano_roll_space():
+    source = (ROOT / "modules/gui/main_window.py").read_text(encoding="utf-8")
+    main_area = source.split("def setup_main_editor_area", 1)[1].split(
+        "def _init_piano_roll_view", 1
+    )[0]
+    assert 'QDockWidget("オートメーション", self)' in main_area
+    assert 'setObjectName("automationEditorDock")' in main_area
+    assert "self.graph_editor_dock.hide()" in main_area
+    assert "right_layout.addWidget(timeline_container, 1)" in main_area
+    assert "timeline_splitter" not in main_area
+
+    toolbar = source.split("def setup_toolbar", 1)[1].split(
+        "def setup_main_editor_area", 1
+    )[0]
+    assert "self.graph_editor_dock.toggleViewAction()" in toolbar
+    assert 'setText("詳細パラメータ")' in toolbar
+    assert "self.editor_toolbar.addAction(self.automation_dock_action)" in toolbar
+
+    # Pitch editing stays directly on the piano roll; other automation modes
+    # remain available in the optional editor dock.
+    assert "self.on_piano_roll_pitch_edit_toggled" in toolbar
+    assert 'set_edit_mode = getattr(timeline, "set_pitch_curve_edit_mode", None)' in source
+    assert "set_edit_mode(bool(checked))" in source
+    assert '("Gender", "gender")' in source
+    assert '("Tension", "tension")' in source
+    assert '("Breath", "breath")' in source
+
+
 @pytest.fixture(scope="module")
 def qapp():
     qt_widgets = pytest.importorskip("PySide6.QtWidgets")

@@ -3295,6 +3295,14 @@ class MainWindow(
         )
         self.editor_toolbar.addAction(self.piano_roll_pitch_edit_action)
 
+        # 詳細オートメーションは必要なときだけ開く。通常はピアノロールを広く使う。
+        self.automation_dock_action = self.graph_editor_dock.toggleViewAction()
+        self.automation_dock_action.setText("詳細パラメータ")
+        self.automation_dock_action.setToolTip(
+            "追加のオートメーション編集欄を開閉します。Pitchカーブはピアノロール上で直接編集できます。"
+        )
+        self.editor_toolbar.addAction(self.automation_dock_action)
+
         self.pitch_curve_editor_action = QAction(
             icon("pitch_curve"), " ノートのピッチカーブ編集", self
         )
@@ -3398,20 +3406,15 @@ class MainWindow(
         self.h_scrollbar = QScrollBar(Qt.Orientation.Horizontal)
         self.h_scrollbar.valueChanged.connect(self.timeline_widget.set_horizontal_offset)
     
-        # タイムライン上下分割スプリッター
-        timeline_splitter = QSplitter(Qt.Orientation.Vertical)
-
-        # 上段：タイムライン本体
+        # メイン編集画面はピアノロールを全面に使う。
+        # オートメーション編集欄は常時表示せず、必要なときだけ開けるドックにする。
         timeline_container = QWidget()
-        # ピアノロール本体に最低高さを設定し、グラフエディタに押しつぶされないようにする。
-        # グラフ側の最低高さ(100px)とは別に、タイムライン本体を最低400px確保する。
         self.timeline_widget.setMinimumHeight(400)
         timeline_container_layout = QHBoxLayout(timeline_container)
         timeline_container_layout.setContentsMargins(0, 0, 0, 0)
         timeline_container_layout.addLayout(timeline_row)
-        timeline_splitter.addWidget(timeline_container)
 
-        # 下段：グラフエディタ
+        # 共有オートメーションデータは保持し、詳細編集用ドックから利用する。
         self.graph_editor_widget = GraphEditorWidget()
         self.graph_editor_widget.pixels_per_beat = self.timeline_widget.pixels_per_beat
         self.graph_editor_widget.parameters_changed.connect(self.on_graph_parameters_changed)
@@ -3420,19 +3423,22 @@ class MainWindow(
         self._graph_container_layout.setContentsMargins(0, 4, 0, 0)
         self._graph_container_layout.setSpacing(4)
         self._graph_container_layout.addWidget(self.graph_editor_widget, 1)
-        timeline_splitter.addWidget(graph_container)
+        self.graph_editor_widget.setMinimumHeight(150)
 
-        # ピアノロール側にGraphEditorWidgetの実データを見せる
+        self.graph_editor_dock = QDockWidget("オートメーション", self)
+        self.graph_editor_dock.setObjectName("automationEditorDock")
+        self.graph_editor_dock.setWidget(graph_container)
+        self.graph_editor_dock.setAllowedAreas(
+            Qt.DockWidgetArea.BottomDockWidgetArea
+            | Qt.DockWidgetArea.RightDockWidgetArea
+        )
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.graph_editor_dock)
+        self.graph_editor_dock.hide()
+
+        # ピアノロールは共有カーブを直接表示・編集できる。
         self.timeline_widget.set_parameter_source(self.graph_editor_widget)
 
-        # 初期比率（タイムライン7：グラフ3）
-        timeline_splitter.setStretchFactor(0, 4)   # ピアノロール優先
-        timeline_splitter.setStretchFactor(1, 1)
-        timeline_splitter.setChildrenCollapsible(False)
-        self.graph_editor_widget.setMinimumHeight(100)
-        timeline_splitter.setSizes([780, 130])
-
-        right_layout.addWidget(timeline_splitter)
+        right_layout.addWidget(timeline_container, 1)
         right_layout.addWidget(self.h_scrollbar)
 
         # --- スプリッターに追加（それぞれ一度だけ） ---
