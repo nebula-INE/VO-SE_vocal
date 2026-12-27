@@ -1192,8 +1192,12 @@ class TimelineWidget(QWidget):
                         na.note_number != nb.note_number or
                         getattr(na, "lyrics", None) != getattr(nb, "lyrics", None)):
                     return False
-                # UST Mode 2 pitch automation is part of the editable note state.
-                for attribute in ("_ust_pbs", "_ust_pbw", "_ust_pby"):
+                # UST Mode 2 pitch automation, including interpolation shape and
+                # explicit-field markers, is part of the editable note state.
+                for attribute in (
+                    "_ust_pbs", "_ust_pbw", "_ust_pby", "_ust_pbm",
+                    "_ust_has_pbs", "_ust_has_pbw", "_ust_has_pby",
+                ):
                     if getattr(na, attribute, None) != getattr(nb, attribute, None):
                         return False
             return True
@@ -2384,7 +2388,11 @@ class TimelineWidget(QWidget):
         self.update()
 
     def _edit_selected_pitch_curve(self) -> None:
-        selected = [note for note in self.notes_list if getattr(note, "is_selected", False)]
+        """Route the note context-menu command to the same in-place piano-roll editor."""
+        selected = [
+            note for note in self.notes_list
+            if bool(getattr(note, "is_selected", False))
+        ]
         if len(selected) != 1:
             try:
                 self.window().statusBar().showMessage(
@@ -2394,16 +2402,15 @@ class TimelineWidget(QWidget):
             except (AttributeError, RuntimeError):
                 pass
             return
-        note = selected[0]
-        before = self._snapshot_notes()
-        from modules.gui.pitch_curve_dialog import PitchCurveEditorDialog
-
-        dialog = PitchCurveEditorDialog(note, self.tempo, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        dialog.apply_to_note(note)
-        self.notes_changed_signal.emit()
-        self._commit_edit(before, "ピッチカーブ編集")
+        self.set_pitch_curve_edit_mode(True)
+        try:
+            self.window().statusBar().showMessage(
+                "選択ノートのピッチカーブをピアノロール上で編集できます。"
+                " 点をドラッグ、ペンモードで描画、右クリックで削除。",
+                6000,
+            )
+        except (AttributeError, RuntimeError):
+            pass
         self.update()
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
@@ -2427,7 +2434,7 @@ class TimelineWidget(QWidget):
                 act_note_details.triggered.connect(self._edit_selected_note_details)
                 menu.addAction(act_note_details)
 
-                act_pitch_curve = QAction("ピッチカーブを編集...", self)
+                act_pitch_curve = QAction("ピアノロールでこのノートのピッチカーブを編集", self)
                 act_pitch_curve.triggered.connect(self._edit_selected_pitch_curve)
                 menu.addAction(act_pitch_curve)
 
