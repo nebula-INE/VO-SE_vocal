@@ -57,16 +57,12 @@ export function hasExplicitUstPortamento(note: {
   hasPby?: boolean;
 } | null | undefined): boolean {
   if (!note) return false;
-  if (note.hasPbs === true || note.hasPbw === true || note.hasPby === true) {
-    return Boolean(
-      (note.pbw && note.pbw.trim()) ||
-      (note.pby && note.pby.trim()) ||
-      (note.pbs && note.pbs.includes(';'))
-    );
-  }
   const pbs = String(note.pbs || '').trim();
   const pbw = String(note.pbw || '').trim();
   const pby = String(note.pby || '').trim();
+
+  // hasPbs/hasPbw/hasPby mean the UST keys existed; they do not turn
+  // neutral placeholder values into a real portamento curve.
   if (
     (pbs === '' || pbs === '0;0') &&
     (pbw === '' || pbw === '50') &&

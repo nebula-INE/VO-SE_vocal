@@ -964,7 +964,7 @@ test('C++ vose_core short-note preutterance cap, gap allowance, floor bypass, an
 
 test('applyAutoTuneToNotes preserves explicit UST PBS/PBW notes and tunes only unspecified/placeholder notes', () => {
   const input = [
-    { id: 'n1', lyric: 'あ', noteNum: 60, tick: 0, length: 480, pbs: '0;0', pbw: '50', pby: '0' },
+    { id: 'n1', lyric: 'あ', noteNum: 60, tick: 0, length: 480, pbs: '0;0', pbw: '50', pby: '0', hasPbs: true, hasPbw: true, hasPby: true },
     { id: 'n2', lyric: 'い', noteNum: 64, tick: 480, length: 480, pbs: '-29;-40', pbw: '56', pby: '12', hasPbs: true, hasPbw: true, hasPby: true },
     { id: 'n3', lyric: 'う', noteNum: 67, tick: 960, length: 480, pbs: '', pbw: '', pby: '' },
   ];

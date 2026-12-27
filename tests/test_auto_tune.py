@@ -58,6 +58,9 @@ def test_p2p3_autotune_preserves_explicit_ust_portamento():
         "_ust_pbs": "0;0",
         "_ust_pbw": "50",
         "_ust_pby": "0",
+        "_ust_has_pbs": True,
+        "_ust_has_pbw": True,
+        "_ust_has_pby": True,
     })
     changed = apply_p2p3_autotune([plain_prev, explicit_note, placeholder_next], 120.0)
     assert changed == 2
@@ -66,6 +69,9 @@ def test_p2p3_autotune_preserves_explicit_ust_portamento():
     assert explicit_note._ust_pby == "12"
     assert placeholder_next._ust_pbw != "50"
     assert placeholder_next._ust_pbs.startswith("-")
+    assert placeholder_next._ust_has_pbs is True
+    assert placeholder_next._ust_has_pbw is True
+    assert placeholder_next._ust_has_pby is True
 
 
 

@@ -682,10 +682,13 @@ class TestUstParser(unittest.TestCase):
         self.assertFalse(has_explicit_ust_portamento({"_ust_pbs": "0;0", "_ust_pbw": "50", "_ust_pby": "0"}))
         self.assertFalse(has_explicit_ust_portamento({"_ust_pbs": "", "_ust_pbw": "", "_ust_pby": ""}))
         self.assertFalse(has_explicit_ust_portamento(UstNote(index=0, length=480, lyric="あ", note_num=60, tempo=120.0, pbs="0;0", pbw="50", pby="0")))
+        self.assertFalse(has_explicit_ust_portamento({
+            "_ust_pbs": "0;0", "_ust_pbw": "50", "_ust_pby": "0",
+            "_ust_has_pbs": True, "_ust_has_pbw": True, "_ust_has_pby": True,
+        }))
 
-        # Explicit UST note flags OR non-default curves ARE explicit
-        self.assertTrue(has_explicit_ust_portamento({"_ust_pbs": "-29;-20", "_ust_pbw": "56", "_ust_pby": ""}))
-        self.assertTrue(has_explicit_ust_portamento({"_ust_pbs": "0;0", "_ust_pbw": "50", "_ust_pby": "0", "_ust_has_pbs": True, "_ust_has_pbw": True, "_ust_has_pby": True}))
+        # Real curve data is preserved, including when its UST key-presence flags are set.
+        self.assertTrue(has_explicit_ust_portamento({"_ust_pbs": "-29;-20", "_ust_pbw": "56", "_ust_pby": "", "_ust_has_pbs": True, "_ust_has_pbw": True, "_ust_has_pby": True}))
         self.assertTrue(has_explicit_ust_portamento({"_ust_pbs": "0;0", "_ust_pbw": "", "_ust_pby": "15"}))
 
         # build_portamento_curve ignores placeholder ('0;0', '50', '0')
