@@ -127,3 +127,23 @@ def test_note_inspector_preserves_inherited_flags_when_not_edited(qtbot):
     assert dialog.apply_to_note(note) is False
     assert note._ust_flags == "g-5"
     assert note._ust_flags_present is False
+
+
+def test_apply_button_accepts_pitch_curve_dialog(qtbot):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog
+
+    note = SimpleNamespace(
+        duration=0.5,
+        _ust_pbs="0;0",
+        _ust_pbw="250",
+        _ust_pby="20",
+        _ust_pbm="s",
+    )
+    dialog = PitchCurveEditorDialog(note, tempo=120.0)
+    qtbot.addWidget(dialog)
+    dialog._fields["PBY"].setText("15")
+    qtbot.mouseClick(dialog._apply_button, Qt.MouseButton.LeftButton)
+
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert dialog._current_fields()[2] == "15"
