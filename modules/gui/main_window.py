@@ -2020,6 +2020,57 @@ class VoiceCardGallery(QWidget):
         self.voice_selected.emit(name, internal_id)
 
 
+def _build_playback_render_signature(
+    notes: List[Any],
+    parameters: Dict[str, Any],
+    voice_id: str,
+    voice_path: str,
+    tempo: float,
+) -> str:
+    """Build a stable signature for all inputs that affect one vocal render."""
+    note_state = []
+    for note in notes:
+        to_dict = getattr(note, "to_dict", None)
+        note_state.append(
+            to_dict() if callable(to_dict)
+            else getattr(note, "__dict__", repr(note))
+        )
+    return repr((
+        note_state,
+        parameters,
+        str(voice_id or ""),
+        str(voice_path or ""),
+        float(tempo),
+    ))
+
+
+def _playback_cache_path(signature: str) -> str:
+    """Return a content-addressed cache path, independent of track position."""
+    import hashlib
+
+    cache_dir = os.path.join(tempfile.gettempdir(), "vose_playback_cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    cache_key = hashlib.sha256(signature.encode("utf-8")).hexdigest()
+    return os.path.join(cache_dir, f"{cache_key}.wav")
+
+
+def _is_valid_playback_cache(path: str) -> bool:
+    """Reject absent, truncated, or unreadable cache files before reuse."""
+    if not path or not os.path.isfile(path):
+        return False
+    try:
+        if os.path.getsize(path) <= 44:
+            return False
+        info = sf.info(path)
+        return (
+            int(info.frames) > 0
+            and int(info.samplerate) > 0
+            and int(info.channels) > 0
+        )
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return False
+
+
 # ==============================================================================
 # バックグラウンドスレッド
 # ==============================================================================
@@ -2107,33 +2158,31 @@ class _VocalPlaybackPreparationThread(QThread):
                     results.append((track, "", ""))
                     continue
 
-                note_state = []
-                for note in notes:
-                    to_dict = getattr(note, "to_dict", None)
-                    note_state.append(to_dict() if callable(to_dict)
-                                      else getattr(note, "__dict__", repr(note)))
-
-                signature = repr((
-                    note_state,
+                signature = _build_playback_render_signature(
+                    notes,
                     job["parameters"],
                     job["voice_id"],
                     str(job.get("voice_path") or ""),
                     float(job["tempo"]),
-                ))
+                )
                 previous_path = str(job.get("previous_path") or "")
-                if (job.get("previous_signature") == signature
-                        and previous_path and os.path.isfile(previous_path)):
+                if (
+                    job.get("previous_signature") == signature
+                    and _is_valid_playback_cache(previous_path)
+                ):
                     results.append((track, previous_path, signature))
                     self.progress.emit(f"Vocal {track_index + 1}: キャッシュを使用")
                     continue
 
-                cache_dir = os.path.join(tempfile.gettempdir(), "vose_playback_cache")
-                os.makedirs(cache_dir, exist_ok=True)
-                import hashlib
-                cache_key = hashlib.sha256(signature.encode("utf-8")).hexdigest()[:24]
-                cache_path = os.path.join(
-                    cache_dir, f"track_{track_index}_{cache_key}.wav"
-                )
+                # Content-addressed entries survive app restarts and can be
+                # shared by equivalent tracks; all synthesis inputs are hashed.
+                cache_path = _playback_cache_path(signature)
+                if _is_valid_playback_cache(cache_path):
+                    results.append((track, cache_path, signature))
+                    self.progress.emit(
+                        f"Vocal {track_index + 1}: 保存済みキャッシュを使用"
+                    )
+                    continue
 
                 self.progress.emit(
                     f"Vocal {track_index + 1} をバックグラウンドでレンダリング中..."
@@ -2156,7 +2205,7 @@ class _VocalPlaybackPreparationThread(QThread):
                         f"Vocal {track_index + 1} のWAV生成に失敗しました。"
                     )
                 result_path = os.path.abspath(str(result))
-                if not os.path.isfile(result_path):
+                if not _is_valid_playback_cache(result_path):
                     raise RuntimeError(
                         f"Vocal {track_index + 1} のWAV生成に失敗しました。"
                     )
@@ -3910,6 +3959,9 @@ class MainWindow(
             self.graph_editor_widget.edit_committed_signal.connect(
                 self.on_graph_edit_committed
             )
+            self.graph_editor_widget.parameters_changed.connect(
+                self._schedule_vocal_playback_prerender
+            )
 
         # ---6.エフェクトパネルのパラメータ変更をエンジンに反映（例）
         if hasattr(self, 'effects_panel'):
@@ -4460,6 +4512,7 @@ class MainWindow(
             self.timeline_widget._restore_notes_snapshot(before_state)
 
         self.history.push(EditCommand(redo_fn, undo_fn, description))
+        self._schedule_vocal_playback_prerender()
 
     # --- マルチトラック操作 ---
 
@@ -6355,6 +6408,10 @@ class MainWindow(
         self._set_mixer_transport_busy(False)
         self._refresh_transport_button_states()
         self.statusBar().showMessage("Playback stopped and reset to 00:00.000")
+        if bool(getattr(self, "_playback_prerender_pending", False)):
+            timer = getattr(self, "_playback_prerender_timer", None)
+            if timer is not None:
+                timer.start(250)
 
 
     @Slot()
@@ -6362,6 +6419,201 @@ class MainWindow(
         worker = getattr(self, "_playback_prepare_thread", None)
         if worker is not None and not worker.isRunning():
             self._playback_prepare_thread = None
+
+    def _schedule_vocal_playback_prerender(self, *_args: Any) -> None:
+        """Debounce edit notifications and warm the selected track's WAV cache."""
+        self._playback_prerender_pending = True
+        timer = getattr(self, "_playback_prerender_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(1100)
+            timer.timeout.connect(self._start_vocal_playback_prerender)
+            self._playback_prerender_timer = timer
+        timer.start()
+
+    def _start_vocal_playback_prerender(self) -> None:
+        """Render the selected vocal snapshot without blocking editor interaction."""
+        if not bool(getattr(self, "_playback_prerender_pending", False)):
+            return
+
+        def retry_later() -> None:
+            timer = getattr(self, "_playback_prerender_timer", None)
+            if timer is not None:
+                timer.start(650)
+
+        def is_running(worker: Any) -> bool:
+            try:
+                return bool(worker is not None and worker.isRunning())
+            except (AttributeError, RuntimeError):
+                return False
+
+        if is_running(getattr(self, "_playback_prerender_thread", None)):
+            return
+
+        mixer = getattr(self, "audio_mixer", None)
+        mixer_busy = bool(
+            getattr(mixer, "is_busy", getattr(mixer, "is_playing", False))
+        ) if mixer is not None else False
+        if (
+            getattr(self, "current_worker", None) is not None
+            or bool(getattr(self, "_native_render_active", False))
+            or bool(getattr(self, "is_recording", False))
+            or bool(getattr(self, "_engine_cache_worker_active", False))
+            or is_running(getattr(self, "_playback_prepare_thread", None))
+            or is_running(getattr(self, "_audio_mixer_command_thread", None))
+            or mixer_busy
+        ):
+            retry_later()
+            return
+
+        tracks = list(getattr(self, "tracks", []) or [])
+        current_index = int(getattr(self, "current_track_idx", 0))
+        if not 0 <= current_index < len(tracks):
+            self._playback_prerender_pending = False
+            return
+        track = tracks[current_index]
+        if str(getattr(track, "track_type", "")).lower() != "vocal":
+            self._playback_prerender_pending = False
+            return
+        engine = getattr(self, "vo_se_engine", None)
+        if engine is None:
+            self._playback_prerender_pending = False
+            return
+
+        try:
+            timeline = getattr(self, "timeline_widget", None)
+            source_notes = (
+                getattr(timeline, "notes_list", [])
+                if timeline is not None else getattr(track, "notes", [])
+            )
+            notes_snapshot = deepcopy(list(source_notes or []))
+            if not notes_snapshot:
+                self._playback_prerender_pending = False
+                return
+
+            parameters = deepcopy(self._build_render_parameters())
+            fallback_voice_id = str(getattr(self, "current_voice_id", "") or "")
+            resolver = getattr(self, "_resolve_track_voicebank", None)
+            binding = resolver(
+                track, fallback_id=fallback_voice_id, notify=False
+            ) if callable(resolver) else {
+                "id": str(getattr(track, "voicebank_id", "") or fallback_voice_id),
+                "path": "",
+            }
+            if binding.get("pending"):
+                self._playback_prerender_pending = False
+                return
+
+            tempo = float(
+                getattr(timeline, "tempo", 120.0) if timeline is not None else 120.0
+            )
+            job = {
+                "index": current_index,
+                "track": track,
+                "notes": notes_snapshot,
+                "parameters": parameters,
+                "voice_id": str(binding.get("id") or "__INTERNAL__"),
+                "voice_path": str(binding.get("path") or ""),
+                "tempo": tempo,
+                "previous_signature": getattr(track, "_playback_signature", ""),
+                "previous_path": getattr(track, "playback_path", ""),
+            }
+            self._playback_prerender_pending = False
+            worker = _VocalPlaybackPreparationThread(engine, [job], self)
+            worker.completed.connect(self._on_vocal_playback_prerender_completed)
+            worker.failed.connect(self._on_vocal_playback_prerender_failed)
+            worker.finished.connect(self._on_vocal_playback_prerender_thread_finished)
+            worker.finished.connect(worker.deleteLater)
+            self._playback_prerender_thread = worker
+            self.statusBar().showMessage(
+                "編集内容の再生音源をバックグラウンドで準備中...", 2500
+            )
+            worker.start()
+        except Exception as exc:
+            self._playback_prerender_pending = False
+            print(f"[Playback Cache] Pre-render could not start: {exc}")
+
+    @Slot(object)
+    def _on_vocal_playback_prerender_completed(self, results: object) -> None:
+        tracks = list(getattr(self, "tracks", []) or [])
+        current_index = int(getattr(self, "current_track_idx", 0))
+        timeline = getattr(self, "timeline_widget", None)
+        parameters = self._build_render_parameters()
+        tempo = float(
+            getattr(timeline, "tempo", 120.0) if timeline is not None else 120.0
+        )
+        resolver = getattr(self, "_resolve_track_voicebank", None)
+        fallback_voice_id = str(getattr(self, "current_voice_id", "") or "")
+        cached_count = 0
+
+        for track, path, signature in (results if isinstance(results, list) else []):
+            track_index = next(
+                (index for index, candidate in enumerate(tracks) if candidate is track),
+                -1,
+            )
+            if track_index < 0:
+                continue
+            notes = (
+                getattr(timeline, "notes_list", [])
+                if track_index == current_index and timeline is not None
+                else getattr(track, "notes", [])
+            )
+            binding = resolver(
+                track, fallback_id=fallback_voice_id, notify=False
+            ) if callable(resolver) else {
+                "id": str(getattr(track, "voicebank_id", "") or fallback_voice_id),
+                "path": "",
+            }
+            if binding.get("pending"):
+                continue
+            current_signature = _build_playback_render_signature(
+                list(notes or []),
+                parameters,
+                str(binding.get("id") or "__INTERNAL__"),
+                str(binding.get("path") or ""),
+                tempo,
+            )
+            # If edits happened during synthesis, leave the completed digest on
+            # disk but don't attach an obsolete render to the live track.
+            if current_signature != signature or not _is_valid_playback_cache(path):
+                continue
+            track.playback_path = path
+            track._playback_signature = signature
+            cached_count += 1
+
+        if cached_count:
+            self.statusBar().showMessage(
+                "再生音源の準備が完了しました。次回の再生はレンダリング待ちなしで開始できます。",
+                4500,
+            )
+
+    @Slot(object)
+    def _on_vocal_playback_prerender_failed(self, failure: object) -> None:
+        details = failure if isinstance(failure, dict) else {}
+        message = str(details.get("message") or "再生キャッシュの更新に失敗しました。")
+        print(f"[Playback Cache] {message}")
+
+    @Slot()
+    def _on_vocal_playback_prerender_thread_finished(self) -> None:
+        worker = getattr(self, "_playback_prerender_thread", None)
+        if worker is not None and not worker.isRunning():
+            self._playback_prerender_thread = None
+
+        if bool(getattr(self, "_playback_start_after_prerender", False)):
+            if bool(getattr(self, "_playback_prerender_pending", False)):
+                timer = getattr(self, "_playback_prerender_timer", None)
+                if timer is not None:
+                    timer.start(250)
+                return
+            self._playback_start_after_prerender = False
+            self.on_play_pause_toggled()
+            return
+
+        if bool(getattr(self, "_playback_prerender_pending", False)):
+            timer = getattr(self, "_playback_prerender_timer", None)
+            if timer is not None:
+                timer.start(250)
 
     def on_play_pause_toggled(self):
         """Prepare vocal WAVs in the background, then start the unified mixer."""
@@ -6383,6 +6635,17 @@ class MainWindow(
             self._start_audio_mixer_command("pause")
             return
 
+        prerender_worker = getattr(self, "_playback_prerender_thread", None)
+        prerender_running = bool(
+            prerender_worker is not None and prerender_worker.isRunning()
+        )
+        if prerender_running:
+            self._playback_start_after_prerender = True
+            self.statusBar().showMessage(
+                "編集内容の再生音源を準備中です。完了後に再生を開始します。", 4000
+            )
+            return
+
         if bool(getattr(self, "_playback_preview_mode", False)):
             preview_tracks = list(getattr(self, "_playback_resume_tracks", []) or [])
             if preview_tracks:
@@ -6400,6 +6663,10 @@ class MainWindow(
             )
             return
 
+        prerender_timer = getattr(self, "_playback_prerender_timer", None)
+        if prerender_timer is not None:
+            prerender_timer.stop()
+        self._playback_prerender_pending = False
         self._set_playback_preparation_ui(True)
         tracks = list(getattr(self, "tracks", []) or [])
         try:
@@ -7145,6 +7412,7 @@ class MainWindow(
         def undo():
             self.graph_editor_widget._restore_parameters_snapshot(before)
         self.history.push(EditCommand(redo, undo, description))
+        self._schedule_vocal_playback_prerender()
 
     def _queue_effect_history_snapshot(self, before_state: dict) -> None:
         """Coalesce a slider drag into one project Undo command."""
@@ -7337,6 +7605,7 @@ class MainWindow(
                 ))
 
             print(f"DEBUG: System tempo synchronized to {new_tempo} BPM")
+            self._schedule_vocal_playback_prerender()
 
         except ValueError as e:
             # エラー時は警告を出し、値を元に戻す
@@ -7803,6 +8072,10 @@ class MainWindow(
         playback_timer = getattr(self, "playback_timer", None)
         if playback_timer is not None:
             playback_timer.stop()
+        prerender_timer = getattr(self, "_playback_prerender_timer", None)
+        if prerender_timer is not None:
+            prerender_timer.stop()
+        self._playback_prerender_pending = False
 
         worker = getattr(self, "current_worker", None)
         if worker is not None:
@@ -7865,6 +8138,21 @@ class MainWindow(
         QCoreApplication.processEvents()
         self._playback_prepare_thread = None
         self._pending_playback_tracks = None
+
+        prerender_worker = getattr(self, "_playback_prerender_thread", None)
+        if prerender_worker is not None and prerender_worker.isRunning():
+            request_cancel = getattr(prerender_worker, "request_cancel", None)
+            if callable(request_cancel):
+                request_cancel()
+            if not prerender_worker.wait(15000):
+                QMessageBox.warning(
+                    self,
+                    "再生キャッシュ終了待ち",
+                    "再生キャッシュの準備がまだ実行中です。安全な終了後に、もう一度終了してください。",
+                )
+                event.ignore()
+                return
+        self._playback_prerender_thread = None
 
         audio_command_worker = getattr(self, "_audio_mixer_command_thread", None)
         if audio_command_worker is not None and audio_command_worker.isRunning():
