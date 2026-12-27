@@ -1981,6 +1981,10 @@ class TimelineWidget(QWidget):
         self, pos: QPointF, event: QMouseEvent
     ) -> bool:
         """Select a different note without treating the click as curve drawing."""
+        # Pen mode owns every left-button gesture so users can draw across notes.
+        if bool(getattr(self._param_source, "pen_mode", False)):
+            return False
+
         candidate = next(
             (
                 note for note in reversed(self.notes_list)
