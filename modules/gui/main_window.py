@@ -2020,6 +2020,64 @@ class VoiceCardGallery(QWidget):
         self.voice_selected.emit(name, internal_id)
 
 
+def _voicebank_cache_fingerprint(voice_path: str) -> str:
+    """Fingerprint bank metadata and sample-file versions for persistent cache safety."""
+    import hashlib
+
+    root = os.path.abspath(str(voice_path or ""))
+    if not root or not os.path.isdir(root):
+        return "missing"
+    digest = hashlib.sha256()
+    for directory, names, filenames in os.walk(root):
+        names.sort()
+        for filename in sorted(filenames):
+            path = os.path.join(directory, filename)
+            try:
+                stat = os.stat(path)
+                relative = os.path.relpath(path, root).replace(os.sep, "/")
+                digest.update(
+                    f"{relative}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode("utf-8")
+                )
+                if os.path.splitext(filename)[1].lower() in {
+                    ".ini", ".map", ".txt", ".json", ".yaml", ".yml"
+                }:
+                    with open(path, "rb") as handle:
+                        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                            digest.update(chunk)
+            except OSError:
+                # A changing bank must not silently reuse an earlier cache entry.
+                digest.update(f"unreadable:{path}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _prune_playback_cache(max_bytes: int = 256 * 1024 * 1024, max_files: int = 80) -> None:
+    """Bound persistent cache growth by age, preserving the newest renders."""
+    cache_dir = os.path.join(tempfile.gettempdir(), "vose_playback_cache")
+    try:
+        entries = []
+        for name in os.listdir(cache_dir):
+            if not name.lower().endswith(".wav"):
+                continue
+            path = os.path.join(cache_dir, name)
+            try:
+                stat = os.stat(path)
+                if os.path.isfile(path):
+                    entries.append((stat.st_mtime, stat.st_size, path))
+            except OSError:
+                continue
+        total = sum(size for _, size, _ in entries)
+        entries.sort()
+        while entries and (total > max_bytes or len(entries) > max_files):
+            _, size, path = entries.pop(0)
+            try:
+                os.remove(path)
+                total -= size
+            except OSError:
+                continue
+    except OSError:
+        return
+
+
 def _build_playback_render_signature(
     notes: List[Any],
     parameters: Dict[str, Any],
@@ -2040,6 +2098,7 @@ def _build_playback_render_signature(
         parameters,
         str(voice_id or ""),
         str(voice_path or ""),
+        _voicebank_cache_fingerprint(voice_path),
         float(tempo),
     ))
 
@@ -2210,6 +2269,7 @@ class _VocalPlaybackPreparationThread(QThread):
                         f"Vocal {track_index + 1} のWAV生成に失敗しました。"
                     )
                 results.append((track, result_path, signature))
+                _prune_playback_cache()
 
             self.completed.emit(results)
         except Exception as exc:
@@ -6490,6 +6550,9 @@ class MainWindow(
             notes_snapshot = deepcopy(list(source_notes or []))
             if not notes_snapshot:
                 self._playback_prerender_pending = False
+                if bool(getattr(self, "_playback_start_after_prerender", False)):
+                    self._playback_start_after_prerender = False
+                    self.on_play_pause_toggled()
                 return
 
             parameters = deepcopy(self._build_render_parameters())
