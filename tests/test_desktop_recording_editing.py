@@ -627,3 +627,74 @@ def test_project_io_reloads_saved_pitch_automation_events():
     source = (ROOT / "modules/gui/mixins/project_io_mixin.py").read_text(encoding="utf-8")
     assert 'raw_parameters = data.get("parameters")' in source
     assert "events.append(PitchEvent.from_dict(event))" in source
+
+
+def test_selected_note_ust_pitch_curve_uses_piano_roll_editor_and_preserves_global_curve(qapp):
+    from modules.data.data_models import NoteEvent, PitchEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    note = NoteEvent(note_number=60, start_time=1.0, duration=0.5, lyric="a")
+    note.is_selected = True
+    note._ust_pbs = "0;0"
+    note._ust_pbw = "250"
+    note._ust_pby = "20"
+    note._ust_pbm = "s"
+    timeline.set_notes([note])
+
+    global_point = PitchEvent(time=0.25, value=100.0)
+    graph = GraphEditorWidget()
+    graph.all_parameters["Pitch"] = [global_point]
+    timeline.set_parameter_source(graph)
+    timeline.set_pitch_curve_edit_mode(True)
+
+    events = timeline._pitch_curve_events()
+    assert events is not None
+    assert events is timeline._pitch_curve_note_events
+    assert len(events) == 3
+    assert events[1].time == pytest.approx(1.25)
+    assert events[1].value == pytest.approx(8191.0)
+    assert graph.all_parameters["Pitch"] == [global_point]
+
+    before = timeline._pitch_curve_snapshot()
+    timeline._pitch_curve_edit_snapshot = before
+    events[1].value = 4095.5
+    timeline._notify_pitch_curve_changed()
+    timeline._commit_pitch_curve_edit("ノートのピッチカーブ編集")
+
+    assert note._ust_pby == "10,0"
+    assert note._ust_has_pbs is True
+    assert note._ust_has_pbw is True
+    assert note._ust_has_pby is True
+    assert graph.all_parameters["Pitch"] == [global_point]
+
+    timeline.close()
+    graph.close()
+
+
+def test_ust_pitch_curve_shape_changes_are_undoable(qapp):
+    from modules.data.data_models import NoteEvent
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    note = NoteEvent(note_number=60, start_time=0.0, duration=0.5, lyric="a")
+    note._ust_pbs = "0;0"
+    note._ust_pbw = "250"
+    note._ust_pby = "10"
+    note._ust_pbm = "s"
+    note._ust_has_pbs = True
+    timeline.set_notes([note])
+
+    commits = []
+    timeline.edit_committed_signal.connect(
+        lambda before, after, description: commits.append((before, after, description))
+    )
+    before = timeline._snapshot_notes()
+    note._ust_pbm = "r"
+    timeline._commit_edit(before, "USTピッチカーブ補間形状変更")
+
+    assert len(commits) == 1
+    assert commits[0][0][0]._ust_pbm == "s"
+    assert commits[0][1][0]._ust_pbm == "r"
+    timeline.close()

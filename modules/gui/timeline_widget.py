@@ -185,8 +185,15 @@ class TimelineWidget(QWidget):
         self._pitch_curve_selection_start: Optional[QPointF] = None
         self._pitch_curve_selection_rect: Optional[QRectF] = None
         self._pitch_curve_selection_base: List[Any] = []
-        self._pitch_curve_edit_snapshot: Optional[Dict[str, Any]] = None
+        self._pitch_curve_edit_snapshot: Optional[Any] = None
         self._pitch_curve_pen_last_pos: Optional[QPointF] = None
+        # One selected note makes the same piano-roll tool edit its note-local
+        # UST Mode 2 bend. With no single note selected, it edits global Pitch
+        # automation as before.
+        self._pitch_curve_note_target: Optional[Any] = None
+        self._pitch_curve_note_events: List[Any] = []
+        self._pitch_curve_note_shapes: List[str] = []
+        self._pitch_curve_note_semitone_range: float = 2.0
         self.show_parameter_overlay: bool = True
         self.PITCH_AUTOMATION_SEMITONE_RANGE: float = 2.0
 
@@ -255,7 +262,7 @@ class TimelineWidget(QWidget):
         self._sync_parameter_source_notes()
 
     def set_pitch_curve_edit_mode(self, enabled: bool) -> None:
-        """Enable direct editing of the shared Pitch automation on the piano roll."""
+        """Use one piano-roll tool for note-local UST bends and global Pitch automation."""
         self.pitch_curve_edit_enabled = bool(enabled)
         if self.pitch_curve_edit_enabled:
             source = self._param_source
@@ -265,6 +272,9 @@ class TimelineWidget(QWidget):
             elif source is not None:
                 source.current_mode = "Pitch"
             self.set_show_parameter_overlay(True)
+            # Resolve the target immediately so the correct curve and handles
+            # are visible as soon as edit mode is enabled.
+            self._pitch_curve_events()
         else:
             self._pitch_curve_drag_point = None
             self._pitch_curve_drag_points = []
@@ -274,6 +284,9 @@ class TimelineWidget(QWidget):
             self._pitch_curve_selection_rect = None
             self._pitch_curve_selection_base = []
             self._pitch_curve_pen_last_pos = None
+            self._pitch_curve_note_target = None
+            self._pitch_curve_note_events = []
+            self._pitch_curve_note_shapes = []
             if self.edit_mode in (
                 "pitch_curve_drag", "pitch_curve_pen", "pitch_curve_select"
             ):
@@ -288,6 +301,65 @@ class TimelineWidget(QWidget):
         self.update()
 
     def _pitch_curve_events(self) -> Optional[list]:
+        """Return note-local bend points for one selected note, or global Pitch points."""
+        selected = [
+            note for note in self.notes_list
+            if bool(getattr(note, "is_selected", False))
+        ]
+        note = selected[0] if len(selected) == 1 else None
+        if note is not None:
+            if note is not self._pitch_curve_note_target:
+                self._pitch_curve_note_target = note
+                self._pitch_curve_note_events = []
+                self._pitch_curve_note_shapes = []
+                self._pitch_curve_selected_points = []
+                try:
+                    from modules.data.data_models import PitchEvent
+                    from modules.data.ust_parser import UstConverter
+
+                    duration_ms = max(
+                        1.0, float(getattr(note, "duration", 0.0) or 0.0) * 1000.0
+                    )
+                    controls, shapes, _offset = UstConverter._build_ust_control_points(
+                        str(getattr(note, "_ust_pbs", "") or ""),
+                        str(getattr(note, "_ust_pbw", "") or ""),
+                        str(getattr(note, "_ust_pby", "") or ""),
+                        str(getattr(note, "_ust_pbm", "") or ""),
+                        duration_ms,
+                    )
+                    if len(controls) < 2:
+                        controls = [(0.0, 0.0), (duration_ms, 0.0)]
+                        shapes = ["s"]
+                    self._pitch_curve_note_semitone_range = min(
+                        24.0,
+                        max(
+                            2.0,
+                            math.ceil(
+                                max(abs(float(value)) for _time, value in controls) / 2.0
+                            ) * 2.0,
+                        ),
+                    )
+                    start_seconds = float(getattr(note, "start_time", 0.0) or 0.0)
+                    scale = 8191.0 / self._pitch_curve_note_semitone_range
+                    self._pitch_curve_note_events = [
+                        PitchEvent(
+                            time=start_seconds + float(time_ms) / 1000.0,
+                            value=float(semitones) * scale,
+                        )
+                        for time_ms, semitones in controls
+                    ]
+                    self._pitch_curve_note_shapes = list(shapes[:len(controls) - 1])
+                except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+                    self._pitch_curve_note_events = []
+                    self._pitch_curve_note_shapes = []
+            return self._pitch_curve_note_events
+
+        if self._pitch_curve_note_target is not None:
+            self._pitch_curve_note_target = None
+            self._pitch_curve_note_events = []
+            self._pitch_curve_note_shapes = []
+            self._pitch_curve_selected_points = []
+
         source = self._param_source
         parameters = getattr(source, "all_parameters", None)
         if not isinstance(parameters, dict):
@@ -295,7 +367,40 @@ class TimelineWidget(QWidget):
         events = parameters.get("Pitch")
         return events if isinstance(events, list) else None
 
-    def _pitch_curve_snapshot(self) -> Optional[Dict[str, Any]]:
+    def _sync_note_pitch_curve_events(self) -> None:
+        """Write edited piano-roll control points back to the selected note's UST fields."""
+        note = self._pitch_curve_note_target
+        events = self._pitch_curve_note_events
+        if note is None or len(events) < 2:
+            return
+        try:
+            from modules.gui.pitch_curve_dialog import serialize_pitch_points
+
+            start_seconds = float(getattr(note, "start_time", 0.0) or 0.0)
+            scale = max(0.001, float(self._pitch_curve_note_semitone_range)) / 8191.0
+            points = [
+                (
+                    (float(point.time) - start_seconds) * 1000.0,
+                    float(point.value) * scale,
+                )
+                for point in sorted(events, key=lambda item: float(item.time))
+            ]
+            fields = serialize_pitch_points(points, self._pitch_curve_note_shapes)
+            for key, value in zip(
+                ("_ust_pbs", "_ust_pbw", "_ust_pby", "_ust_pbm"), fields
+            ):
+                setattr(note, key, value)
+            # Explicit-presence flags ensure that a deliberately edited neutral
+            # curve is not discarded as an implicit UTAU placeholder.
+            note._ust_has_pbs = True
+            note._ust_has_pbw = True
+            note._ust_has_pby = True
+        except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+            logger.exception("ノートのピッチカーブをUSTデータへ保存できませんでした")
+
+    def _pitch_curve_snapshot(self) -> Optional[Any]:
+        if self._pitch_curve_note_target is not None:
+            return self._snapshot_notes()
         source = self._param_source
         snapshot = getattr(source, "_snapshot_parameters", None)
         if callable(snapshot):
@@ -309,6 +414,16 @@ class TimelineWidget(QWidget):
         return deepcopy(parameters)
 
     def _notify_pitch_curve_changed(self) -> None:
+        if self._pitch_curve_note_target is not None:
+            self._sync_note_pitch_curve_events()
+            self.notes_changed_signal.emit()
+            source = self._param_source
+            update = getattr(source, "update", None)
+            if callable(update):
+                update()
+            self.update()
+            return
+
         source = self._param_source
         signal = getattr(source, "parameters_changed", None)
         parameters = getattr(source, "all_parameters", None)
@@ -320,11 +435,14 @@ class TimelineWidget(QWidget):
         self.update()
 
     def _commit_pitch_curve_edit(self, description: str) -> None:
-        source = self._param_source
         before = self._pitch_curve_edit_snapshot
-        commit = getattr(source, "_commit_edit", None)
-        if callable(commit):
-            commit(before, description)
+        if self._pitch_curve_note_target is not None:
+            self._commit_edit(before, description)
+        else:
+            source = self._param_source
+            commit = getattr(source, "_commit_edit", None)
+            if callable(commit):
+                commit(before, description)
         self._pitch_curve_edit_snapshot = None
 
     def _pitch_curve_note_starts(self) -> List[float]:
@@ -333,15 +451,25 @@ class TimelineWidget(QWidget):
     def _pitch_curve_value_at_position(self, pos: QPointF) -> tuple[float, float]:
         time_sec = max(0.0, float(self.x_to_time(pos.x())))
         note_starts = self._pitch_curve_note_starts()
-        base_note = self._get_note_pitch_at_time(time_sec, note_starts)
+        target_note = self._pitch_curve_note_target if self.pitch_curve_edit_enabled else None
+        base_note = (
+            float(getattr(target_note, "note_number", 60))
+            if target_note is not None
+            else self._get_note_pitch_at_time(time_sec, note_starts)
+        )
         key_height = max(1.0, float(self.key_height_pixels))
         absolute_pitch = 127.0 - (
             (float(pos.y()) + float(self.scroll_y_offset)) / key_height
         )
+        pitch_range = (
+            self._pitch_curve_note_semitone_range
+            if target_note is not None
+            else self.PITCH_AUTOMATION_SEMITONE_RANGE
+        )
         pitch_value = (
             (absolute_pitch - base_note)
             * 8191.0
-            / max(0.001, float(self.PITCH_AUTOMATION_SEMITONE_RANGE))
+            / max(0.001, float(pitch_range))
         )
         return time_sec, max(-8192.0, min(8191.0, pitch_value))
 
@@ -476,10 +604,15 @@ class TimelineWidget(QWidget):
             max(-start_time for _point, start_time, _value in self._pitch_curve_drag_points),
         )
         key_height = max(1.0, float(self.key_height_pixels))
+        pitch_range = (
+            self._pitch_curve_note_semitone_range
+            if self._pitch_curve_note_target is not None
+            else self.PITCH_AUTOMATION_SEMITONE_RANGE
+        )
         delta_value = (
             -(float(pos.y()) - float(origin.y()))
             * 8191.0
-            / (key_height * max(0.001, float(self.PITCH_AUTOMATION_SEMITONE_RANGE)))
+            / (key_height * max(0.001, float(pitch_range)))
         )
         # Clamp one shared delta against every selected point. Independent
         # clamps would distort the relative pitch shape at the bend limits.
@@ -1059,8 +1192,12 @@ class TimelineWidget(QWidget):
                         na.note_number != nb.note_number or
                         getattr(na, "lyrics", None) != getattr(nb, "lyrics", None)):
                     return False
-                # UST Mode 2 pitch automation is part of the editable note state.
-                for attribute in ("_ust_pbs", "_ust_pbw", "_ust_pby"):
+                # UST Mode 2 pitch automation, including interpolation shape and
+                # explicit-field markers, is part of the editable note state.
+                for attribute in (
+                    "_ust_pbs", "_ust_pbw", "_ust_pby", "_ust_pbm",
+                    "_ust_has_pbs", "_ust_has_pbw", "_ust_has_pby",
+                ):
                     if getattr(na, attribute, None) != getattr(nb, attribute, None):
                         return False
             return True
@@ -1572,6 +1709,10 @@ class TimelineWidget(QWidget):
         painter.save()
         try:
             for note in self.notes_list:
+                # The selected note's editable curve is drawn in the shared
+                # Pitch overlay below, with control-point handles.
+                if self.pitch_curve_edit_enabled and note is self._pitch_curve_note_target:
+                    continue
                 points = self._note_pitch_curve_points(note)
                 if len(points) < 2:
                     continue
@@ -1626,6 +1767,8 @@ class TimelineWidget(QWidget):
 
         # アクティブなパラメーターは太く鮮やかに、最後に描いて最前面に
         active_events = all_params.get(current_mode, [])
+        if self.pitch_curve_edit_enabled and current_mode == "Pitch":
+            active_events = self._pitch_curve_events() or []
         if active_events:
             self._draw_param_events(p, active_events, current_mode,
                                      colors.get(current_mode, QColor(255, 255, 255)),
@@ -1719,8 +1862,18 @@ class TimelineWidget(QWidget):
         それ以外: 0.0〜1.0のパラメーターとして、ピアノロール下部の帯にミニグラフ表示する。
         """
         if mode == "Pitch":
-            base_note = self._get_note_pitch_at_time(time_sec, note_starts)
-            semitone_offset = (value / 8191.0) * self.PITCH_AUTOMATION_SEMITONE_RANGE
+            target_note = self._pitch_curve_note_target if self.pitch_curve_edit_enabled else None
+            base_note = (
+                float(getattr(target_note, "note_number", 60))
+                if target_note is not None
+                else self._get_note_pitch_at_time(time_sec, note_starts)
+            )
+            pitch_range = (
+                self._pitch_curve_note_semitone_range
+                if target_note is not None
+                else self.PITCH_AUTOMATION_SEMITONE_RANGE
+            )
+            semitone_offset = (value / 8191.0) * pitch_range
             absolute_pitch = base_note + semitone_offset
             return (127.0 - absolute_pitch) * self.key_height_pixels - self.scroll_y_offset
 
@@ -2235,7 +2388,11 @@ class TimelineWidget(QWidget):
         self.update()
 
     def _edit_selected_pitch_curve(self) -> None:
-        selected = [note for note in self.notes_list if getattr(note, "is_selected", False)]
+        """Route the note context-menu command to the same in-place piano-roll editor."""
+        selected = [
+            note for note in self.notes_list
+            if bool(getattr(note, "is_selected", False))
+        ]
         if len(selected) != 1:
             try:
                 self.window().statusBar().showMessage(
@@ -2245,16 +2402,15 @@ class TimelineWidget(QWidget):
             except (AttributeError, RuntimeError):
                 pass
             return
-        note = selected[0]
-        before = self._snapshot_notes()
-        from modules.gui.pitch_curve_dialog import PitchCurveEditorDialog
-
-        dialog = PitchCurveEditorDialog(note, self.tempo, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        dialog.apply_to_note(note)
-        self.notes_changed_signal.emit()
-        self._commit_edit(before, "ピッチカーブ編集")
+        self.set_pitch_curve_edit_mode(True)
+        try:
+            self.window().statusBar().showMessage(
+                "選択ノートのピッチカーブをピアノロール上で編集できます。"
+                " 点をドラッグ、ペンモードで描画、右クリックで削除。",
+                6000,
+            )
+        except (AttributeError, RuntimeError):
+            pass
         self.update()
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
@@ -2278,7 +2434,7 @@ class TimelineWidget(QWidget):
                 act_note_details.triggered.connect(self._edit_selected_note_details)
                 menu.addAction(act_note_details)
 
-                act_pitch_curve = QAction("ピッチカーブを編集...", self)
+                act_pitch_curve = QAction("ピアノロールでこのノートのピッチカーブを編集", self)
                 act_pitch_curve.triggered.connect(self._edit_selected_pitch_curve)
                 menu.addAction(act_pitch_curve)
 
