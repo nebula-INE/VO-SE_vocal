@@ -1977,6 +1977,61 @@ class TimelineWidget(QWidget):
             self.scroll_synced_signal.emit(int(self.scroll_x_offset))
             self.update()
 
+    def _select_pitch_curve_note_at_position(
+        self, pos: QPointF, event: QMouseEvent
+    ) -> bool:
+        """Select a different note without treating the click as curve drawing."""
+        candidate = next(
+            (
+                note for note in reversed(self.notes_list)
+                if self.get_note_rect(note).contains(pos)
+            ),
+            None,
+        )
+        if candidate is None:
+            return False
+
+        selected = [
+            note for note in self.notes_list
+            if bool(getattr(note, "is_selected", False))
+        ]
+        active_note = selected[0] if len(selected) == 1 else None
+        if candidate is active_note:
+            return False
+
+        additive = bool(
+            event.modifiers()
+            & (
+                Qt.KeyboardModifier.ShiftModifier
+                | Qt.KeyboardModifier.ControlModifier
+            )
+        )
+        if additive:
+            candidate.is_selected = not bool(
+                getattr(candidate, "is_selected", False)
+            )
+        else:
+            for note in self.notes_list:
+                note.is_selected = note is candidate
+
+        # A note switch invalidates point selection and any unfinished gesture
+        # from the previous target. Re-resolve the bend before repainting.
+        self._pitch_curve_selected_points = []
+        self._pitch_curve_drag_point = None
+        self._pitch_curve_drag_points = []
+        self._pitch_curve_drag_origin = None
+        self._pitch_curve_selection_start = None
+        self._pitch_curve_selection_rect = None
+        self._pitch_curve_selection_base = []
+        self._pitch_curve_pen_last_pos = None
+        self._pitch_curve_edit_snapshot = None
+        self.edit_mode = None
+        self.drag_start_pos = None
+        self._pitch_curve_events()
+        self.update()
+        event.accept()
+        return True
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event is None:
             return
@@ -2011,6 +2066,10 @@ class TimelineWidget(QWidget):
                 event.accept()
                 return
             if event.button() == Qt.MouseButton.LeftButton:
+                # Clicking a different note changes the note-local bend target;
+                # curve handles on the active note keep their existing priority.
+                if self._select_pitch_curve_note_at_position(pos_f, event):
+                    return
                 if bool(getattr(source, "pen_mode", False)):
                     self._pitch_curve_selected_points = []
                     self._pitch_curve_edit_snapshot = self._pitch_curve_snapshot()

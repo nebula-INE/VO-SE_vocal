@@ -698,3 +698,55 @@ def test_ust_pitch_curve_shape_changes_are_undoable(qapp):
     assert commits[0][0][0]._ust_pbm == "s"
     assert commits[0][1][0]._ust_pbm == "r"
     timeline.close()
+
+
+
+def test_pitch_edit_mode_can_switch_to_another_note_by_clicking_its_body(qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from modules.data.data_models import NoteEvent, PitchEvent
+    from modules.gui.graph_editor_widget import GraphEditorWidget
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    timeline.resize(800, 320)
+    timeline.tempo = 120.0
+    timeline.pixels_per_beat = 100.0
+    timeline.key_height_pixels = 20.0
+    timeline.scroll_y_offset = 1250.0
+
+    first = NoteEvent(note_number=64, start_time=0.0, duration=0.75, lyric="a")
+    first.is_selected = True
+    first._ust_pbs = "0;0"
+    first._ust_pbw = "250"
+    first._ust_pby = "12"
+    first._ust_pbm = "s"
+    second = NoteEvent(note_number=60, start_time=1.0, duration=0.75, lyric="i")
+    second._ust_pbs = "0;0"
+    second._ust_pbw = "375"
+    second._ust_pby = "0"
+
+    timeline.set_notes([first, second])
+    global_point = PitchEvent(time=0.25, value=120.0)
+    graph = GraphEditorWidget()
+    graph.all_parameters["Pitch"] = [global_point]
+    timeline.set_parameter_source(graph)
+    timeline.set_pitch_curve_edit_mode(True)
+    assert timeline._pitch_curve_note_target is first
+
+    timeline.show()
+    qapp.processEvents()
+    click_pos = timeline.get_note_rect(second).center().toPoint()
+    QTest.mouseClick(timeline, Qt.MouseButton.LeftButton, pos=click_pos)
+    qapp.processEvents()
+
+    assert first.is_selected is False
+    assert second.is_selected is True
+    assert timeline._pitch_curve_note_target is second
+    assert timeline._pitch_curve_events() is timeline._pitch_curve_note_events
+    assert len(timeline._pitch_curve_note_events) >= 2
+    assert graph.all_parameters["Pitch"] == [global_point]
+    assert timeline.edit_mode is None
+
+    timeline.close()
+    graph.close()
