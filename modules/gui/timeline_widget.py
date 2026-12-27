@@ -1991,6 +1991,11 @@ class TimelineWidget(QWidget):
         if candidate is None:
             return False
 
+        # A visible curve handle takes precedence over the note body below it.
+        # This is essential while editing project-wide Pitch with no note selected.
+        if self._hit_test_pitch_curve_point(pos) is not None:
+            return False
+
         selected = [
             note for note in self.notes_list
             if bool(getattr(note, "is_selected", False))
