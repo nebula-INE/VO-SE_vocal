@@ -3287,8 +3287,9 @@ class MainWindow(
         )
         self.piano_roll_pitch_edit_action.setCheckable(True)
         self.piano_roll_pitch_edit_action.setToolTip(
-            "ピアノロール上のPitchカーブを編集します。制御点をドラッグ、"
-            "ダブルクリックで追加、右クリックで削除。ペンモードでは連続描画します。"
+            "ノートを1つ選択すると、そのノートのUST由来を含むピッチカーブを編集します。"
+            "ノート未選択時は全体Pitchオートメーションを編集します。"
+            "制御点をドラッグ、ペンモードで描画、右クリックで削除できます。"
         )
         self.piano_roll_pitch_edit_action.toggled.connect(
             self.on_piano_roll_pitch_edit_toggled
@@ -3302,15 +3303,6 @@ class MainWindow(
             "追加のオートメーション編集欄を開閉します。Pitchカーブはピアノロール上で直接編集できます。"
         )
         self.editor_toolbar.addAction(self.automation_dock_action)
-
-        self.pitch_curve_editor_action = QAction(
-            icon("pitch_curve"), " ノートのピッチカーブ編集", self
-        )
-        self.pitch_curve_editor_action.setToolTip(
-            "ピアノロールでノートを1つ選択して、そのノートのピッチカーブを編集します"
-        )
-        self.pitch_curve_editor_action.triggered.connect(self.on_edit_selected_pitch_curve)
-        self.editor_toolbar.addAction(self.pitch_curve_editor_action)
 
         # オートチューン
         auto_tune_action = QAction(icon("auto_tune"), " UTAU P2P3 自動調声", self)
