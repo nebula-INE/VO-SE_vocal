@@ -193,6 +193,7 @@ class TimelineWidget(QWidget):
         self._pitch_curve_note_target: Optional[Any] = None
         self._pitch_curve_note_events: List[Any] = []
         self._pitch_curve_note_shapes: List[str] = []
+        self._pitch_curve_note_semitone_range: float = 2.0
         self.show_parameter_overlay: bool = True
         self.PITCH_AUTOMATION_SEMITONE_RANGE: float = 2.0
 
@@ -329,10 +330,17 @@ class TimelineWidget(QWidget):
                     if len(controls) < 2:
                         controls = [(0.0, 0.0), (duration_ms, 0.0)]
                         shapes = ["s"]
-                    start_seconds = float(getattr(note, "start_time", 0.0) or 0.0)
-                    scale = 8191.0 / max(
-                        0.001, float(self.PITCH_AUTOMATION_SEMITONE_RANGE)
+                    self._pitch_curve_note_semitone_range = min(
+                        24.0,
+                        max(
+                            2.0,
+                            math.ceil(
+                                max(abs(float(value)) for _time, value in controls) / 2.0
+                            ) * 2.0,
+                        ),
                     )
+                    start_seconds = float(getattr(note, "start_time", 0.0) or 0.0)
+                    scale = 8191.0 / self._pitch_curve_note_semitone_range
                     self._pitch_curve_note_events = [
                         PitchEvent(
                             time=start_seconds + float(time_ms) / 1000.0,
@@ -369,7 +377,7 @@ class TimelineWidget(QWidget):
             from modules.gui.pitch_curve_dialog import serialize_pitch_points
 
             start_seconds = float(getattr(note, "start_time", 0.0) or 0.0)
-            scale = max(0.001, float(self.PITCH_AUTOMATION_SEMITONE_RANGE)) / 8191.0
+            scale = max(0.001, float(self._pitch_curve_note_semitone_range)) / 8191.0
             points = [
                 (
                     (float(point.time) - start_seconds) * 1000.0,
@@ -453,10 +461,15 @@ class TimelineWidget(QWidget):
         absolute_pitch = 127.0 - (
             (float(pos.y()) + float(self.scroll_y_offset)) / key_height
         )
+        pitch_range = (
+            self._pitch_curve_note_semitone_range
+            if target_note is not None
+            else self.PITCH_AUTOMATION_SEMITONE_RANGE
+        )
         pitch_value = (
             (absolute_pitch - base_note)
             * 8191.0
-            / max(0.001, float(self.PITCH_AUTOMATION_SEMITONE_RANGE))
+            / max(0.001, float(pitch_range))
         )
         return time_sec, max(-8192.0, min(8191.0, pitch_value))
 
@@ -591,10 +604,15 @@ class TimelineWidget(QWidget):
             max(-start_time for _point, start_time, _value in self._pitch_curve_drag_points),
         )
         key_height = max(1.0, float(self.key_height_pixels))
+        pitch_range = (
+            self._pitch_curve_note_semitone_range
+            if self._pitch_curve_note_target is not None
+            else self.PITCH_AUTOMATION_SEMITONE_RANGE
+        )
         delta_value = (
             -(float(pos.y()) - float(origin.y()))
             * 8191.0
-            / (key_height * max(0.001, float(self.PITCH_AUTOMATION_SEMITONE_RANGE)))
+            / (key_height * max(0.001, float(pitch_range)))
         )
         # Clamp one shared delta against every selected point. Independent
         # clamps would distort the relative pitch shape at the bend limits.
@@ -1846,7 +1864,12 @@ class TimelineWidget(QWidget):
                 if target_note is not None
                 else self._get_note_pitch_at_time(time_sec, note_starts)
             )
-            semitone_offset = (value / 8191.0) * self.PITCH_AUTOMATION_SEMITONE_RANGE
+            pitch_range = (
+                self._pitch_curve_note_semitone_range
+                if target_note is not None
+                else self.PITCH_AUTOMATION_SEMITONE_RANGE
+            )
+            semitone_offset = (value / 8191.0) * pitch_range
             absolute_pitch = base_note + semitone_offset
             return (127.0 - absolute_pitch) * self.key_height_pixels - self.scroll_y_offset
 
