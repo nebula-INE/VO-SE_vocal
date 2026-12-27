@@ -9,6 +9,8 @@ from modules.gui.main_window import (
     _build_playback_render_signature,
     _is_valid_playback_cache,
     _playback_cache_path,
+    _prune_playback_cache,
+    _voicebank_cache_fingerprint,
 )
 
 
@@ -195,3 +197,51 @@ def test_play_request_waits_for_latest_edit_prerender_then_starts():
     assert "self._playback_prerender_thread" in source.split(
         "def closeEvent(self, event):", 1
     )[1].split("audio_command_worker", 1)[0]
+
+
+def test_voicebank_content_changes_invalidate_persistent_render_signature(tmp_path):
+    voicebank = tmp_path / "voicebank"
+    voicebank.mkdir()
+    oto = voicebank / "oto.ini"
+    oto.write_text("a.wav=a,0,0,0,0,0\\n", encoding="utf-8")
+    notes = [SimpleNamespace(to_dict=lambda: {"lyric": "あ", "note_number": 60})]
+    parameters = {
+        "Pitch": [440.0], "Gender": [], "Tension": [], "Breath": []
+    }
+
+    before = _build_playback_render_signature(
+        notes, parameters, "voice-A", str(voicebank), 120.0
+    )
+    oto.write_text("a.wav=a,10,0,0,0,0\\n", encoding="utf-8")
+    after = _build_playback_render_signature(
+        notes, parameters, "voice-A", str(voicebank), 120.0
+    )
+
+    assert _voicebank_cache_fingerprint(str(voicebank)) != "missing"
+    assert before != after
+
+
+def test_playback_cache_eviction_preserves_paths_referenced_by_tracks(
+    monkeypatch, tmp_path
+):
+    import modules.gui.main_window as main_window_module
+
+    monkeypatch.setattr(
+        main_window_module.tempfile, "gettempdir", lambda: str(tmp_path)
+    )
+    cache_dir = tmp_path / "vose_playback_cache"
+    cache_dir.mkdir()
+    protected = cache_dir / "protected.wav"
+    old_a = cache_dir / "old-a.wav"
+    old_b = cache_dir / "old-b.wav"
+    for path in (protected, old_a, old_b):
+        _write_test_wav(path)
+
+    _prune_playback_cache(
+        max_bytes=1,
+        max_files=1,
+        protected_paths={str(protected)},
+    )
+
+    assert protected.is_file()
+    assert len(list(cache_dir.glob("*.wav"))) == 1
