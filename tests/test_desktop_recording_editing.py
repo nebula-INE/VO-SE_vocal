@@ -670,3 +670,30 @@ def test_selected_note_ust_pitch_curve_uses_piano_roll_editor_and_preserves_glob
 
     timeline.close()
     graph.close()
+
+
+def test_ust_pitch_curve_shape_changes_are_undoable(qapp):
+    from modules.data.data_models import NoteEvent
+    from modules.gui.timeline_widget import TimelineWidget
+
+    timeline = TimelineWidget()
+    note = NoteEvent(note_number=60, start_time=0.0, duration=0.5, lyric="a")
+    note._ust_pbs = "0;0"
+    note._ust_pbw = "250"
+    note._ust_pby = "10"
+    note._ust_pbm = "s"
+    note._ust_has_pbs = True
+    timeline.set_notes([note])
+
+    commits = []
+    timeline.edit_committed_signal.connect(
+        lambda before, after, description: commits.append((before, after, description))
+    )
+    before = timeline._snapshot_notes()
+    note._ust_pbm = "r"
+    timeline._commit_edit(before, "USTピッチカーブ補間形状変更")
+
+    assert len(commits) == 1
+    assert commits[0][0][0]._ust_pbm == "s"
+    assert commits[0][1][0]._ust_pbm == "r"
+    timeline.close()
