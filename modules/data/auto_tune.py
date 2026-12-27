@@ -171,6 +171,9 @@ def apply_p2p3_autotune(notes: Iterable[Any], tempo_bpm: float) -> int:
             setattr(note, "_ust_pbs", "0;0")
             setattr(note, "_ust_pbw", "")
             setattr(note, "_ust_pby", "")
+            setattr(note, "_ust_has_pbs", True)
+            setattr(note, "_ust_has_pbw", True)
+            setattr(note, "_ust_has_pby", True)
             changed += 1
             continue
 
@@ -191,6 +194,9 @@ def apply_p2p3_autotune(notes: Iterable[Any], tempo_bpm: float) -> int:
         setattr(note, "_ust_pbs", pbs)
         setattr(note, "_ust_pbw", pbw)
         setattr(note, "_ust_pby", pby)
+        setattr(note, "_ust_has_pbs", True)
+        setattr(note, "_ust_has_pbw", True)
+        setattr(note, "_ust_has_pby", True)
         changed += 1
 
     return changed

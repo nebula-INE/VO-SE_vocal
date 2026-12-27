@@ -861,13 +861,8 @@ def has_explicit_ust_portamento(note) -> bool:
     pbw = str(_get_note_field(note, "_ust_pbw", "pbw", default="") or "").strip()
     pby = str(_get_note_field(note, "_ust_pby", "pby", default="") or "").strip()
 
-    has_pbs = _get_note_field(note, "_ust_has_pbs", "has_pbs", "hasPbs", default=None)
-    has_pbw = _get_note_field(note, "_ust_has_pbw", "has_pbw", "hasPbw", default=None)
-    has_pby = _get_note_field(note, "_ust_has_pby", "has_pby", "hasPby", default=None)
-
-    if has_pbs is True or has_pbw is True or has_pby is True:
-        return bool(pbw or pby or ";" in pbs)
-
+    # _ust_has_* records whether the source UST contained each key. It does
+    # not make neutral defaults (PBS=0;0, PBW=50, PBY=0) an actual user bend.
     if (
         pbs in ("", "0;0")
         and pbw in ("", "50")
