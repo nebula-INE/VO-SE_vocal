@@ -1,35 +1,97 @@
+# VO-SE vocal
 
-VO-SE vocal は、Python による高度なGUIと、C言語による高速な信号処理を組み合わせた、次世代ハイブリッド型音声合成プラットフォームです。
+日本語の歌声を作るための音声合成エディタです。Python (PySide6) のGUIと C++20 の合成エンジンで構成され、ブラウザで動くWeb版（React + WebAssembly）も開発しています。
 
-🚀 3つのコア・テクノロジー
-1. ハイブリッド・パフォーマンス
+## 主な機能
 
-ロジック制御と複雑な解析には柔軟な Python を、レイテンシが命となる音声信号処理には C言語 (C++20) を採用。 DLL/dylib 連携により、業界トップクラスの「動作の軽快さ」と「データ軽量化」を両立しました。
+- ピアノロールでのノート・歌詞編集、ピッチカーブ編集
+- 歌詞の一括入力（小書き仮名・長音のモーラ分割に対応）
+- UTAU形式の音源（oto.ini）を使った合成
+- 複数のボーカルトラックとWAVトラック、ミキサー、エフェクト
+- トラックごとの音源切り替え
+- UST / VSQX / SVP / MIDI などの外部形式に対応
 
+Web版とデスクトップ版の対応状況は [PLATFORM_PARITY.md](docs/PLATFORM_PARITY.md) を参照してください。
 
-GitHub Actions による CI/CD パイプラインを構築。 Windows (.exe) だけでなく、macOS (.app) 環境やLinux系にも対応。アドホック署名を自動適用し、最新の Apple Silicon Mac でも動作可能なバイナリを提供します。
+## インストール
 
+[Releases](https://github.com/nebula-INE/VO-SE_vocal/releases) から、OSに合ったファイルをダウンロードします。
 
+| OS | ファイル |
+|---|---|
+| Windows | `VO-SE_vocal_Win.exe` |
+| macOS (Apple Silicon) | `VO-SE_vocal_Mac_AppleSilicon.dmg` |
+| macOS (Intel) | `VO-SE_vocal_Mac_Intel.dmg` |
+| Ubuntu / Linux Mint (amd64) | `vo-se-vocal_amd64.deb` |
 
+### Windows
 
+ダウンロードした `.exe` を実行します。
 
-【Macユーザーの方へ】 開発者が中学生の為Apple Developer登録料（年間99ドル）の捻出が難しく、現在は「未認証（アドホック署名）」での配布となっています。初回起動時に警告が出ますが、ご了承お願いします。
+### macOS
 
+`.dmg` を開き、アプリを「アプリケーション」フォルダにコピーします。
 
+現在は Apple の公証を受けていないアドホック署名で配布しているため、初回起動時に警告が出ます。一度起動を試したあと、「システム設定」→「プライバシーとセキュリティ」→「このまま開く」を選んでください（古いmacOSでは、アプリを右クリック →「開く」）。
 
-📦 インストール
-[release] から、OSに合ったファイルをダウンロード。
+### Linux
 
-Windows: .exe を実行。
+`.deb` をダブルクリックし、ソフトウェアマネージャーでインストールします。依存ライブラリは自動で導入されます。インストール後はアプリケーションメニューの **VO-SE vocal** から起動できます。
 
-Mac: .zip を解凍し、アプリを 右クリック > 開く で実行。
+## ソースから実行する
 
+### デスクトップ版
 
-Linux（Ubuntu / Linux Mint、64-bit amd64）:
+Python 3.10、CMake、C++20対応コンパイラが必要です。
 
-- Linux版は **`vo-se-vocal_amd64.deb`** を使用してください。
-- ダウンロードした `.deb` ファイルをダブルクリックし、表示された「ソフトウェア」または「ソフトウェアマネージャー」でインストールします。
-- 必要な Qt/XCB・音声ランタイム依存ライブラリ（PulseAudio、ALSA、libsndfile、PortAudio など）は、OSのパッケージ管理機能が自動的に導入します。端末コマンドや `requirements.txt` の手動インストールは不要です。
-- インストール後はアプリケーションメニューの **VO-SE vocal** から起動できます。デスクトップエントリーもパッケージに含まれます。
+```bash
+git clone https://github.com/nebula-INE/VO-SE_vocal.git
+cd VO-SE_vocal
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-desktop.txt
 
-Linuxの通常リリースでは、依存関係を自動解決できない単体バイナリ／tar.gz は配布しません。
+# 合成エンジンのビルド
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target vose_core
+
+python main.py
+```
+
+AIによる音声適応・学習ツール（`modules/ai`）を使う場合は、`requirements-training.txt` も追加でインストールしてください。
+
+### Web版
+
+Node.js が必要です。
+
+```bash
+npm install
+npm run dev   # http://127.0.0.1:3000
+```
+
+## テスト
+
+```bash
+pytest        # Python
+npm test      # Web
+```
+
+## 構成
+
+| パス | 内容 |
+|---|---|
+| `main.py` | デスクトップ版の起動ファイル |
+| `modules/` | GUI、音声処理、データ形式などのPythonコード |
+| `assets/src/` | C++エンジンとWeb版のソース |
+| `include/` | C++ヘッダ |
+| `server.js` | Web版のサーバー |
+| `juce_plugin/` | JUCEプラグイン（開発中） |
+| `docs/` | 仕様書 |
+| `tests/` | テスト |
+
+## ドキュメント
+
+- [.vos プロジェクト形式](docs/VOS_FORMAT.md)
+- [ローカルプロジェクト保存](docs/LOCAL_PROJECT_STORAGE.md)
+- [Google Drive連携](docs/GOOGLE_DRIVE.md)
+- [Lint方針](docs/LINT_POLICY.md)
