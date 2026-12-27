@@ -6584,8 +6584,8 @@ class MainWindow(
 
         if cached_count:
             self.statusBar().showMessage(
-                "再生音源の準備が完了しました。次回の再生はレンダリング待ちなしで開始できます。",
-                4500,
+                "選択中トラックの再生音源を準備しました。",
+                3500,
             )
 
     @Slot(object)
@@ -8076,6 +8076,7 @@ class MainWindow(
         if prerender_timer is not None:
             prerender_timer.stop()
         self._playback_prerender_pending = False
+        self._playback_start_after_prerender = False
 
         worker = getattr(self, "current_worker", None)
         if worker is not None:
