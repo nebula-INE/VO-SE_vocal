@@ -88,12 +88,13 @@ def test_bind_all_preserves_legacy_process_voice_signature_when_exported():
 
 
 def test_python_note_event_abi_fingerprint_matches_native_contract():
-    assert ctypes.sizeof(CNoteEvent) == 128
+    assert ctypes.sizeof(CNoteEvent) == 136
     assert CNoteEvent.start_time_ms.offset == 104
     assert CNoteEvent.preutterance_ms.offset == 112
     assert CNoteEvent.overlap_ms.offset == 120
+    assert CNoteEvent.formant_curve.offset == 128
     assert note_event_abi_signature() == (
-        (128 << 48) | (104 << 32) | (112 << 16) | 120
+        (136 << 48) | (104 << 32) | (112 << 16) | 120
     )
 
 
