@@ -2138,7 +2138,7 @@ class ProjectIOMixin:
                 if not isinstance(raw_parameters, dict):
                     raise ValueError("parameters はオブジェクトである必要があります。")
                 restored_parameters = {}
-                for name in ("Pitch", "Gender", "Tension", "Breath"):
+                for name in ("Pitch", "Gender", "Tension", "Breath", "Formant"):
                     raw_events = raw_parameters.get(name, [])
                     if not isinstance(raw_events, list):
                         raise ValueError(f"{name} オートメーションは配列である必要があります。")
@@ -2775,7 +2775,7 @@ class ProjectIOMixin:
                 }
                 for event in (all_parameters.get(name, []) or [])
             ]
-            for name in ("Pitch", "Gender", "Tension", "Breath")
+            for name in ("Pitch", "Gender", "Tension", "Breath", "Formant")
         }
         current_voice_id = str(getattr(self, "current_voice_id", "NONE") or "NONE")
         if current_voice_id == "NONE":
