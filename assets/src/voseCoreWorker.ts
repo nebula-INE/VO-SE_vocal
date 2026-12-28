@@ -102,9 +102,10 @@ self.onunhandledrejection = (e: PromiseRejectionEvent) => {
 //   start_time_ms:          offset 64  (8B, double)
 //   preutterance_ms:        offset 72  (8B, double)
 //   overlap_ms:             offset 80  (8B, double)
-//   合計88バイト (sizeof(NoteEvent) = 88)
+//   formant_curve:          offset 88  (4B, double*)
+//   合計96バイト (sizeof(NoteEvent) = 96)
 // ------------------------------------------------------------
-const NOTE_EVENT_SIZE = 88;
+const NOTE_EVENT_SIZE = 96;
 const OFF_WAV_PATH = 0;
 const OFF_PITCH_CURVE = 4;
 const OFF_PITCH_LENGTH = 8;
@@ -121,6 +122,7 @@ const OFF_MODULATION = 56;
 const OFF_START_TIME_MS = 64;
 const OFF_PREUTTERANCE_MS = 72;
 const OFF_OVERLAP_MS = 80;
+const OFF_FORMANT_CURVE = 88;
 
 // ------------------------------------------------------------
 // OtoEntry構造体レイアウト (vose_core.h より。wasm32前提)
@@ -563,6 +565,7 @@ self.onmessage = async (ev: MessageEvent<RenderRequestMsg>) => {
       mod.setValue(base + OFF_START_TIME_MS, effStartTimeMs, 'double');
       mod.setValue(base + OFF_PREUTTERANCE_MS, effPreutteranceMs, 'double');
       mod.setValue(base + OFF_OVERLAP_MS, effOverlapMs, 'double');
+      mod.setValue(base + OFF_FORMANT_CURVE, 0, 'i32');
     }
 
     (self as unknown as Worker).postMessage({
