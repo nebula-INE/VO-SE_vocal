@@ -68,22 +68,25 @@ def test_linux_build_script_verifies_ctypes_load():
     assert "ctypes.CDLL(engine_path)" in content
 
 
+@pytest.mark.smoke
 @pytest.mark.skipif(sys.platform != 'linux', reason="Linux固有のABIテストのため")
 def test_python_note_event_contains_absolute_timing_fields():
     """The appended NoteEvent fields preserve the timing contract."""
     from modules.ffi.vose_types import CNoteEvent
 
     field_names = [field[0] for field in CNoteEvent._fields_]
-    assert field_names[-3:] == [
+    assert field_names[-4:] == [
         "start_time_ms",
         "preutterance_ms",
         "overlap_ms",
+        "formant_curve",
     ]
     if ctypes.sizeof(ctypes.c_void_p) == 8:
-        assert ctypes.sizeof(CNoteEvent) == 128
+        assert ctypes.sizeof(CNoteEvent) == 136
         assert CNoteEvent.start_time_ms.offset == 104
         assert CNoteEvent.preutterance_ms.offset == 112
         assert CNoteEvent.overlap_ms.offset == 120
+        assert CNoteEvent.formant_curve.offset == 128
 
 
 def test_python_note_event_matches_cpp_linux_engine_abi():
