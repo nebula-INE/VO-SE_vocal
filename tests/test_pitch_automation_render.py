@@ -1,5 +1,7 @@
 """Desktop pitch automation must reach the rendered F0 curve."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -104,3 +106,50 @@ def test_invalid_optional_ust_pitch_curve_does_not_break_render_preparation():
     curve = engine._get_render_pitch_curve([], note, 5)
 
     assert np.allclose(curve, _base_hz(60), rtol=1e-6)
+
+
+def test_gender_tension_and_breath_curves_change_the_sampled_note_parameters():
+    engine = _engine()
+    note = NoteEvent(note_number=60, start_time=0.0, duration=1.0)
+
+    for parameter_name in ("Gender", "Tension", "Breath"):
+        low = [
+            PitchEvent(time=0.0, value=0.2),
+            PitchEvent(time=1.0, value=0.2),
+        ]
+        high = [
+            PitchEvent(time=0.0, value=0.8),
+            PitchEvent(time=1.0, value=0.8),
+        ]
+        low_curve = engine._get_sampled_curve(
+            low, note, 5, default=0.0 if parameter_name == "Breath" else None
+        )
+        high_curve = engine._get_sampled_curve(
+            high, note, 5, default=0.0 if parameter_name == "Breath" else None
+        )
+
+        assert np.allclose(low_curve, 0.2)
+        assert np.allclose(high_curve, 0.8)
+        assert not np.allclose(low_curve, high_curve), parameter_name
+
+
+def test_detail_automation_curves_are_passed_to_and_used_by_the_native_renderer():
+    root = Path(__file__).resolve().parents[1]
+    patch_source = (root / "modules" / "audio" / "vo_se_engine_patch.py").read_text(
+        encoding="utf-8"
+    )
+    core_source = (root / "assets" / "src" / "vose_core.cpp").read_text(
+        encoding="utf-8"
+    )
+
+    for parameter_name, curve_name in (
+        ("Gender", "gender_curve"),
+        ("Tension", "tension_curve"),
+        ("Breath", "breath_curve"),
+    ):
+        assert f'parameters["{parameter_name}"]' in patch_source
+        assert f"c_notes_array[i].{curve_name} =" in patch_source
+        assert f"n.{curve_name}" in core_source
+
+    assert "apply_gender_shift(sr, spec_bins, gender" in core_source
+    assert "apply_tension_breath(sr, ar, spec_bins, tension, breath)" in core_source
