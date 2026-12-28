@@ -22,35 +22,76 @@ def install_update_notification_patch(main_window_class) -> None:
     if getattr(main_window_class, "_vose_update_notification_patch_installed", False):
         return
 
-    def _check_for_updates(self) -> None:
+    def _check_for_updates(self, force: bool = False) -> None:
         enabled_values = {"1", "true", "yes", "on"}
         # Smoke tests validate startup stability, not network access or modal
-        # dialogs. Avoid an external request while their event loop is running.
-        if any(
+        # dialogs. Manual checks are still available in normal app sessions.
+        if not force and any(
             os.environ.get(flag, "").lower() in enabled_values
             for flag in ("VOSE_SKIP_UPDATE_CHECK", "VOSE_STARTUP_SMOKE_TEST")
         ):
             return
+
+        current = getattr(self, "_update_checker", None)
+        if current is not None:
+            try:
+                if current.isRunning():
+                    if force:
+                        self._manual_update_check = True
+                        self.statusBar().showMessage("アップデートを確認中です...", 3000)
+                    return
+            except RuntimeError:
+                self._update_checker = None
 
         try:
             from modules.updater.update_checker import UpdateChecker
 
             application = _get_application_instance()
             if application is None:
-                return
+                raise RuntimeError("QApplication が初期化されていません。")
 
             # Parent the worker to QApplication, not MainWindow. The window may
             # be closed while the network request is still running.
             checker = UpdateChecker(application)
             checker.result_ready.connect(self._on_update_result)
+            checker.check_failed.connect(self._on_update_check_failed)
             self._update_checker = checker
+            self._manual_update_check = bool(force)
 
             application.aboutToQuit.connect(
                 lambda checker=checker: checker.wait()
             )
             checker.start()
-        except Exception:
-            logger.debug("Could not start VO-SE update check", exc_info=True)
+            if force:
+                self.statusBar().showMessage("GitHub Releasesで更新を確認しています...", 0)
+        except Exception as exc:
+            logger.exception("Could not start VO-SE update check")
+            self._on_update_check_failed(str(exc) or exc.__class__.__name__)
+
+    def _check_for_updates_manually(self) -> None:
+        """Run the same verified update flow from the Tools menu."""
+        self._check_for_updates(force=True)
+
+    def _on_update_check_failed(self, message: str) -> None:
+        manual = bool(getattr(self, "_manual_update_check", False))
+        self._manual_update_check = False
+        detail = str(message or "原因不明の通信エラー")
+        if manual:
+            QMessageBox.warning(
+                self,
+                "アップデートを確認できませんでした",
+                (
+                    f"GitHub Releasesへの接続に失敗しました。\n\n{detail}\n\n"
+                    "インターネット接続を確認してから、もう一度お試しください。"
+                ),
+            )
+        else:
+            try:
+                self.statusBar().showMessage(
+                    f"アップデート確認に失敗しました: {detail}", 8000
+                )
+            except Exception:
+                pass
 
     def _on_update_result(
         self,
@@ -59,7 +100,15 @@ def install_update_notification_patch(main_window_class) -> None:
         page_url: str,
         _download_url: str,
     ) -> None:
+        manual = bool(getattr(self, "_manual_update_check", False))
+        self._manual_update_check = False
         if not has_update or not page_url:
+            if manual:
+                QMessageBox.information(
+                    self,
+                    "アップデートの確認",
+                    "現在のVO-SE Proは最新の公開バージョンです。",
+                )
             return
 
         self._pending_update = (latest_version, page_url)
@@ -210,6 +259,8 @@ def install_update_notification_patch(main_window_class) -> None:
     # Replacing these class methods before construction is important: MainWindow
     # schedules _check_for_updates with a bound callback during __init__.
     main_window_class._check_for_updates = _check_for_updates
+    main_window_class._check_for_updates_manually = _check_for_updates_manually
+    main_window_class._on_update_check_failed = _on_update_check_failed
     main_window_class._on_update_result = _on_update_result
     main_window_class._show_update_dialog = _show_update_dialog
     main_window_class._start_update_download = _start_update_download

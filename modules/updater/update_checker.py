@@ -23,7 +23,7 @@ LATEST_RELEASE_API = (
 TAG_REF_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/ref/tags"
 COMPARE_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/compare"
 RELEASE_PAGE_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases/tag/latest"
-REQUEST_TIMEOUT_SECONDS = 3
+REQUEST_TIMEOUT_SECONDS = 10
 
 # release.yml replaces this value with the exact commit SHA used for packaging.
 # Local/source builds do not perform release notifications.
@@ -124,11 +124,14 @@ class UpdateChecker(QThread):
     """Runs the release check off the GUI thread and emits a Qt-safe result."""
 
     result_ready = Signal(bool, str, str, str)
+    check_failed = Signal(str)
 
     def run(self) -> None:
         try:
             result = check_for_update()
-        except Exception:
-            logger.debug("VO-SE update check failed", exc_info=True)
+        except Exception as exc:
+            message = str(exc).strip() or exc.__class__.__name__
+            logger.warning("VO-SE update check failed: %s", message, exc_info=True)
+            self.check_failed.emit(message)
             result = (False, "", RELEASE_PAGE_URL, "")
         self.result_ready.emit(*result)

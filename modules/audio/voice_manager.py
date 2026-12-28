@@ -330,6 +330,128 @@ class VoiceManager:
         return False
 
     
+    @staticmethod
+    def _case_insensitive_child(directory: str, name: str) -> Optional[str]:
+        """Find one direct child without assuming the bank filename casing."""
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    if entry.name.casefold() == name.casefold():
+                        return entry.path
+        except OSError:
+            return None
+        return None
+
+    @classmethod
+    def find_voicebank_icon(cls, voicebank_dir: str) -> str:
+        """Resolve UTAU artwork from character.txt, then common icon filenames.
+
+        Voice scanning indexes the directory containing oto.ini, which may be
+        nested below the actual bank root. UTAU character.txt image paths are
+        relative to that bank root. Resolved images must stay inside the bank.
+        """
+        raw_path = str(voicebank_dir or "").strip()
+        if not raw_path or raw_path.startswith("__INTERNAL__"):
+            return ""
+
+        lexical_path = os.path.abspath(os.path.expanduser(raw_path))
+        voice_dir = os.path.realpath(lexical_path)
+        if not os.path.isdir(voice_dir) or os.path.islink(lexical_path):
+            return ""
+
+        ancestors = [voice_dir]
+        current = voice_dir
+        for _ in range(4):
+            parent = os.path.dirname(current)
+            if parent == current:
+                break
+            ancestors.append(parent)
+            current = parent
+
+        def resolve_relative_image(root: str, relative: str) -> str:
+            normalized = relative.strip().strip(chr(34)).strip(chr(39)).replace(chr(92), "/")
+            if (
+                not normalized
+                or normalized.startswith("/")
+                or (len(normalized) >= 2 and normalized[1] == ":")
+            ):
+                return ""
+            parts = [part for part in normalized.split("/") if part not in ("", ".")]
+            if not parts or any(part == ".." for part in parts):
+                return ""
+
+            candidate = root
+            for part in parts:
+                child = cls._case_insensitive_child(candidate, part)
+                if child is None or os.path.islink(child):
+                    return ""
+                candidate = child
+
+            resolved = os.path.realpath(candidate)
+            try:
+                inside_root = os.path.commonpath([root, resolved]) == root
+            except ValueError:
+                inside_root = False
+            return resolved if inside_root and os.path.isfile(resolved) else ""
+
+        metadata_root = ""
+        character_file = ""
+        for directory in ancestors:
+            candidate = cls._case_insensitive_child(directory, "character.txt")
+            if candidate and os.path.isfile(candidate) and not os.path.islink(candidate):
+                metadata_root = directory
+                character_file = candidate
+                break
+
+        if character_file:
+            try:
+                with open(character_file, "rb") as metadata_file:
+                    raw = metadata_file.read()
+                character_text = None
+                for encoding in ("utf-8-sig", "cp932", "utf-8"):
+                    try:
+                        character_text = raw.decode(encoding, errors="strict")
+                        break
+                    except UnicodeDecodeError:
+                        continue
+                if character_text is None:
+                    character_text = raw.decode("cp932", errors="replace")
+                for line in character_text.splitlines():
+                    stripped = line.strip()
+                    if not stripped or stripped.startswith((";", "#")) or "=" not in stripped:
+                        continue
+                    key, value = stripped.split("=", 1)
+                    if key.strip().casefold() == "image":
+                        image_path = resolve_relative_image(metadata_root, value)
+                        if image_path:
+                            return image_path
+                        break
+            except OSError:
+                logging.debug("UTAU character.txt image metadata could not be read: %s", character_file)
+
+        common_names = (
+            "icon.png", "character.png", "portrait.png", "image.png",
+            "icon.jpg", "icon.jpeg", "character.jpg", "character.jpeg",
+            "portrait.jpg", "icon.webp", "character.webp", "icon.bmp",
+        )
+        search_roots = ([metadata_root] if metadata_root else []) + ancestors[:3]
+        seen_roots = set()
+        for root in search_roots:
+            if root in seen_roots:
+                continue
+            seen_roots.add(root)
+            for filename in common_names:
+                candidate = cls._case_insensitive_child(root, filename)
+                if not candidate or os.path.islink(candidate) or not os.path.isfile(candidate):
+                    continue
+                resolved = os.path.realpath(candidate)
+                try:
+                    inside_root = os.path.commonpath([root, resolved]) == root
+                except ValueError:
+                    inside_root = False
+                if inside_root:
+                    return resolved
+        return ""
     def parse_oto_ini(self, voice_dir):
         """
         指定された音源フォルダの oto.ini を解析。

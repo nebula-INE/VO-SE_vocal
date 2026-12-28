@@ -35,6 +35,21 @@ jobs:
         shell: bash
         run: npm install --no-audit --no-fund
 
+      - name: Set up Emscripten for current-source Web regression
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+
+      - name: Build and stage the current WebAssembly engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/build_wasm.sh build/wasm
+          mkdir -p public/wasm assets/src/wasm
+          cp build/wasm/vose_core.js public/wasm/vose_core.js
+          cp build/wasm/vose_core.js assets/src/wasm/vose_core.js
+          cp build/wasm/vose_core.wasm public/wasm/vose_core.wasm
+
       - name: Run the full Web regression suite on Windows
         shell: bash
         run: npm run test:web
