@@ -93,6 +93,7 @@ def test_automation_editor_is_optional_instead_of_taking_piano_roll_space():
     assert '("Gender", "gender")' in source
     assert '("Tension", "tension")' in source
     assert '("Breath", "breath")' in source
+    assert '("Formant", "formant")' in source
 
 
 @pytest.fixture(scope="module")
@@ -148,7 +149,7 @@ def test_graph_blank_click_creates_points_in_each_edit_mode(qapp):
     widget.show()
     qapp.processEvents()
 
-    for mode in ("Pitch", "Gender", "Tension", "Breath"):
+    for mode in ("Pitch", "Gender", "Tension", "Breath", "Formant"):
         widget.set_mode(mode)
         QTest.mouseClick(
             widget,

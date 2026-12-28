@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from modules.data.data_models import NoteEvent
+from modules.data.data_models import NoteEvent, PitchEvent
 from modules.gui.mixins.project_io_mixin import ProjectIOMixin
 from modules.utils.project_autosave import (
     AutosaveError,
@@ -176,7 +176,7 @@ class _AutosaveWindow(ProjectIOMixin):
         self.graph_editor_widget = type(
             "Graph",
             (),
-            {"all_parameters": {"Pitch": [], "Gender": [], "Tension": [], "Breath": []}},
+            {"all_parameters": {"Pitch": [], "Gender": [], "Tension": [], "Breath": [], "Formant": []}},
         )()
         self.current_playback_time = 0.0
         self.current_voice_id = "voice-test"
@@ -194,6 +194,9 @@ class _AutosaveWindow(ProjectIOMixin):
 
 def test_project_mixin_autosaves_only_changed_project_data(tmp_path):
     window = _AutosaveWindow()
+    window.graph_editor_widget.all_parameters["Formant"] = [
+        PitchEvent(time=0.25, value=0.8)
+    ]
     store = ProjectAutosaveStore(tmp_path / "recovery.json")
     window._project_autosave_store = store
     window._project_autosave_export = ProjectAutosaveExport(
@@ -218,6 +221,9 @@ def test_project_mixin_autosaves_only_changed_project_data(tmp_path):
     assert len(record["project"]["tracks"][0]["notes"]) == 2
     assert record["project"]["tempo"] == 120.0
     assert record["project"]["current_voice_id"] == "voice-test"
+    assert record["project"]["parameters"]["Formant"] == [
+        {"time": 0.25, "value": 0.8}
+    ]
 
 
 def test_project_mixin_skips_autosave_while_transport_is_active(tmp_path):

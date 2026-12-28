@@ -3614,7 +3614,7 @@ class MainWindow(
         self._graph_container_layout.setSpacing(4)
 
         automation_help = QLabel(
-            "Pitch / Gender / Tension / Breath は合成WAVに反映されます。"
+            "Pitch / Gender / Tension / Breath / Formant は合成WAVに反映されます。"
             "編集中の再生音には自動反映されないため、変更後にプレビューしてください。"
         )
         automation_help.setWordWrap(True)
@@ -3800,6 +3800,7 @@ class MainWindow(
             ("Gender", "gender"),
             ("Tension", "tension"),
             ("Breath", "breath"),
+            ("Formant", "formant"),
         ]
         
         for name, color_key in param_list:
@@ -3812,6 +3813,7 @@ class MainWindow(
                 "Gender": "声質・フォルマント位置。0.5が中立、低いほど太く、高いほど細い声になります。",
                 "Tension": "声の張り。0.5が中立で、高域のスペクトルバランスを調整します。",
                 "Breath": "息成分。0.5が中立で、非周期成分と高域の息感を調整します。",
+                "Formant": "フォルマント位置。0.5が中立で、低いほど低い共鳴、高いほど高い共鳴になります。",
             }
             btn.setToolTip(
                 parameter_help.get(name, f"{name}カーブを編集します。")
@@ -6161,6 +6163,7 @@ class MainWindow(
             "Gender": list(all_params.get("Gender", [])),
             "Tension": list(all_params.get("Tension", [])),
             "Breath": list(all_params.get("Breath", [])),
+            "Formant": list(all_params.get("Formant", [])),
         }
 
     def _render_vocal_track_for_playback(self, track: Any, track_index: int) -> str:
@@ -8887,6 +8890,7 @@ class MainWindow(
             "Gender": list(all_params.get("Gender", [])),
             "Tension": list(all_params.get("Tension", [])),
             "Breath": list(all_params.get("Breath", [])),
+            "Formant": list(all_params.get("Formant", [])),
         }
         self._start_async_render(
             raw_notes,

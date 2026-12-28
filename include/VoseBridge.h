@@ -58,6 +58,7 @@ struct NoteEvent {
     double      start_time_ms;
     double      preutterance_ms;
     double      overlap_ms;
+    double*     formant_curve;
 };
 
 #pragma pack(pop)

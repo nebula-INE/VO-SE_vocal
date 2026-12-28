@@ -38,7 +38,8 @@ class GraphEditorWidget(QWidget):
             "Pitch": [],
             "Gender": [],
             "Tension": [],
-            "Breath": []
+            "Breath": [],
+            "Formant": []
         }
 
         # Note-local UST Mode 2 bends are shown as a separate preview layer.
@@ -50,7 +51,8 @@ class GraphEditorWidget(QWidget):
             "Pitch": QColor(*PITCH_CURVE_RGB),
             "Gender": QColor(231, 76, 60),
             "Tension": QColor(46, 204, 113),
-            "Breath": QColor(241, 196, 15)
+            "Breath": QColor(241, 196, 15),
+            "Formant": QColor(155, 89, 182)
         }
 
         self.editing_point_index: Optional[int] = None

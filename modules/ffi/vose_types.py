@@ -39,6 +39,7 @@ class CNoteEvent(ctypes.Structure):
         ("start_time_ms", ctypes.c_double),
         ("preutterance_ms", ctypes.c_double),
         ("overlap_ms", ctypes.c_double),
+        ("formant_curve", ctypes.POINTER(ctypes.c_double)),
     ]
 
 
@@ -57,7 +58,7 @@ def validate_note_event_layout() -> None:
             f"pointer size is {pointer_size}"
         )
 
-    expected_size = 128
+    expected_size = 136
     actual_size = ctypes.sizeof(CNoteEvent)
     if actual_size != expected_size:
         raise RuntimeError(
@@ -69,6 +70,7 @@ def validate_note_event_layout() -> None:
         "start_time_ms": 104,
         "preutterance_ms": 112,
         "overlap_ms": 120,
+        "formant_curve": 128,
     }
     actual_offsets = {
         field_name: getattr(CNoteEvent, field_name).offset

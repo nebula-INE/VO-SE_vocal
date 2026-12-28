@@ -51,6 +51,7 @@ def test_toolbar_render_prompts_for_wav_destination_and_exports_file(monkeypatch
                 "Gender": [0.5],
                 "Tension": [0.5],
                 "Breath": [0.0],
+                "Formant": [0.8],
             }
         ),
         _start_async_render=fake_start_render,
@@ -64,6 +65,7 @@ def test_toolbar_render_prompts_for_wav_destination_and_exports_file(monkeypatch
     assert exported_notes == notes
     assert parameters["Pitch"] == [440.0]
     assert parameters["Breath"] == [0.0]
+    assert parameters["Formant"] == [0.8]
     assert output_path == str(selected_path) + ".wav"
     assert play_after_success is False
 

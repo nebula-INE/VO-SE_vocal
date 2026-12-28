@@ -562,7 +562,7 @@ test('Compiled WASM vocal synthesis passes boundary continuity, F0 smoothness, a
 
   assert.equal(typeof mod._get_note_event_abi, 'function');
   assert.equal(typeof mod._get_oto_entry_abi, 'function');
-  assert.equal(Number((mod._get_note_event_abi() >> 48n) & 0xffffn), 88);
+  assert.equal(Number((mod._get_note_event_abi() >> 48n) & 0xffffn), 96);
   assert.equal(Number((mod._get_oto_entry_abi() >> 48n) & 0xffffn), 632);
 
   const defs = [
@@ -622,7 +622,7 @@ test('Compiled WASM vocal synthesis passes boundary continuity, F0 smoothness, a
     { key: 'a', midi: 67, startMs: 7365, durMs: 900 },
   ];
 
-  const NOTE_SIZE = 88;
+  const NOTE_SIZE = 96;
   const notesPtr = mod._malloc(timeline.length * NOTE_SIZE);
   mod.HEAPU8.fill(0, notesPtr, notesPtr + timeline.length * NOTE_SIZE);
   const toFree = [notesPtr];
@@ -820,7 +820,7 @@ test('Compiled WASM PreUtterance pitch timing alignment lands transition midpoin
     { key: 'a', note: proj.notes[0], next: proj.notes[1], startMs: 0, preMs: 0, ovlMs: 0 },
     { key: 'ka', note: proj.notes[1], next: null, startMs: 500, preMs: 50, ovlMs: 15 },
   ];
-  const NOTE_SIZE = 88;
+  const NOTE_SIZE = 96;
   const notesPtr = mod._malloc(items.length * NOTE_SIZE);
   mod.HEAPU8.fill(0, notesPtr, notesPtr + items.length * NOTE_SIZE);
   const toFree = [notesPtr];
@@ -1022,7 +1022,8 @@ test('pitch-aware formant tracking stays subtle and works with neutral Gender', 
   assert.ok(fn.includes('clamp(f0_ratio, 0.5, 2.0)'));
   assert.ok(fn.includes('constexpr double kPitchFormantFollow = 0.10;'));
   assert.ok(fn.includes('std::exp2(pitch_octaves * kPitchFormantFollow)'));
-  assert.ok(fn.includes('const double shift_ratio = gender_shift_ratio * pitch_shift_ratio'));
+  assert.ok(fn.includes('const double formant_shift_ratio = std::exp((safe_formant - 0.5) * 0.8 * std::log(2.0));'));
+  assert.ok(fn.includes('const double shift_ratio = gender_shift_ratio * formant_shift_ratio * pitch_shift_ratio'));
 
   const pitchScale = (ratio) =>
     Math.pow(2, Math.max(-1, Math.min(1, Math.log2(ratio))) * 0.10);
