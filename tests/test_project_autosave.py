@@ -176,7 +176,7 @@ class _AutosaveWindow(ProjectIOMixin):
         self.graph_editor_widget = type(
             "Graph",
             (),
-            {"all_parameters": {"Pitch": [], "Gender": [], "Tension": [], "Breath": []}},
+            {"all_parameters": {"Pitch": [], "Gender": [], "Tension": [], "Breath": [], "Formant": []}},
         )()
         self.current_playback_time = 0.0
         self.current_voice_id = "voice-test"
