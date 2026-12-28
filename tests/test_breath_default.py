@@ -94,6 +94,7 @@ def test_v2_render_defaults_empty_breath_to_zero_but_keeps_ust_b_flag(
         "Gender": [],
         "Tension": [],
         "Breath": [],
+        "Formant": [],
     }
 
     result = _render_to_wav_v2(
@@ -105,7 +106,7 @@ def test_v2_render_defaults_empty_breath_to_zero_but_keeps_ust_b_flag(
     )
 
     assert result == str(output_path.resolve())
-    assert curve_defaults == [None, None, None, 0.0]
+    assert curve_defaults == [None, None, None, 0.0, 0.5]
     assert len(captured_breath) == 1
     np.testing.assert_allclose(
         captured_breath[0],
