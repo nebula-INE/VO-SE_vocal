@@ -2,11 +2,14 @@
 
 from pathlib import Path
 
+import ctypes
+
 import numpy as np
 import pytest
 
 from modules.audio.vo_se_engine import VO_SE_Engine
 from modules.data.data_models import NoteEvent, PitchEvent
+from modules.ffi.vose_types import CNoteEvent
 
 pytestmark = pytest.mark.smoke
 
@@ -112,7 +115,7 @@ def test_gender_tension_and_breath_curves_change_the_sampled_note_parameters():
     engine = _engine()
     note = NoteEvent(note_number=60, start_time=0.0, duration=1.0)
 
-    for parameter_name in ("Gender", "Tension", "Breath"):
+    for parameter_name in ("Gender", "Tension", "Breath", "Formant"):
         low = [
             PitchEvent(time=0.0, value=0.2),
             PitchEvent(time=1.0, value=0.2),
@@ -146,10 +149,18 @@ def test_detail_automation_curves_are_passed_to_and_used_by_the_native_renderer(
         ("Gender", "gender_curve"),
         ("Tension", "tension_curve"),
         ("Breath", "breath_curve"),
+        ("Formant", "formant_curve"),
     ):
         assert f'parameters["{parameter_name}"]' in patch_source
         assert f"c_notes_array[i].{curve_name} =" in patch_source
         assert f"n.{curve_name}" in core_source
 
-    assert "apply_gender_shift(sr, spec_bins, gender" in core_source
+    assert "const double formant = n.formant_curve" in core_source
+    assert "apply_gender_shift(sr, spec_bins, gender, formant" in core_source
     assert "apply_tension_breath(sr, ar, spec_bins, tension, breath)" in core_source
+
+
+
+def test_formant_curve_is_appended_to_the_native_note_event_abi():
+    assert ctypes.sizeof(CNoteEvent) == 136
+    assert CNoteEvent.formant_curve.offset == 128
