@@ -29,6 +29,7 @@ struct VoseNoteInput
     std::vector<double> genderCurve;   // 0..1
     std::vector<double> tensionCurve;  // 0..1
     std::vector<double> breathCurve;   // 0..1
+    std::vector<double> formantCurve;  // 0..1, 0.5 = neutral
 
     // ネイティブ対応分。execute_render(NoteEvent)専用 —
     // ストリーミングAPI(VoseStreamNote)には同等フィールドが無いため渡せない
@@ -129,6 +130,8 @@ private:
             cNotes[i].gender_curve         = const_cast<double*> (n.genderCurve.data());
             cNotes[i].tension_curve        = const_cast<double*> (n.tensionCurve.data());
             cNotes[i].breath_curve         = const_cast<double*> (n.breathCurve.data());
+            cNotes[i].formant_curve        = n.formantCurve.empty()
+                                              ? nullptr : const_cast<double*> (n.formantCurve.data());
 
             // ネイティブ対応（vose_core.cpp 1070-1080行目で実際に使われているのを確認済み）。
             // ただし apply_vibrato() 自体は「ノート後半50%固定・フェードアウト無し・
