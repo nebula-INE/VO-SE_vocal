@@ -2996,6 +2996,56 @@ class MainWindow(
             total = self._get_project_duration_seconds()
             label.setText(f"{self._format_timecode(seconds)} / {self._format_timecode(total)}")
 
+    @Slot()
+    def preview_automation_changes(self) -> None:
+        """Re-render the selected vocal track with current curves and audition it."""
+        tracks = list(getattr(self, "tracks", []) or [])
+        try:
+            current_index = int(getattr(self, "current_track_idx", 0))
+        except (TypeError, ValueError, OverflowError):
+            current_index = -1
+        if not 0 <= current_index < len(tracks):
+            self.statusBar().showMessage("プレビューするボーカルトラックを選択してください。", 4000)
+            return
+
+        track = tracks[current_index]
+        if str(getattr(track, "track_type", "")).lower() != "vocal":
+            self.statusBar().showMessage("詳細パラメータのプレビューにはボーカルトラックを選択してください。", 4000)
+            return
+        timeline = getattr(self, "timeline_widget", None)
+        notes = list(getattr(timeline, "notes_list", []) or []) if timeline is not None else list(getattr(track, "notes", []) or [])
+        if not notes:
+            self.statusBar().showMessage("プレビューするノートがありません。", 4000)
+            return
+        if getattr(self, "current_worker", None) is not None:
+            self.statusBar().showMessage("別のレンダリングが完了してからプレビューしてください。", 4000)
+            return
+
+        command_worker = getattr(self, "_audio_mixer_command_thread", None)
+        if command_worker is not None:
+            try:
+                if command_worker.isRunning():
+                    self.statusBar().showMessage("音声デバイス処理が完了してからプレビューしてください。", 4000)
+                    return
+            except (AttributeError, RuntimeError):
+                pass
+
+        self._playback_start_after_prerender = True
+        mixer = getattr(self, "audio_mixer", None)
+        if bool(getattr(self, "is_playing", False)) or bool(
+            getattr(mixer, "is_playing", False)
+        ):
+            if not self._start_audio_mixer_command("pause"):
+                self._playback_start_after_prerender = False
+                self.statusBar().showMessage("再生を一時停止できなかったため、プレビューを開始できません。", 4000)
+                return
+            self.statusBar().showMessage("再生位置を保持してパラメータを再合成します...", 3000)
+            return
+
+        # Paused/stopped: preserve current_playback_time and render a fresh cache.
+        self._schedule_vocal_playback_prerender()
+        self.statusBar().showMessage("最新の詳細パラメータでプレビューを準備しています...", 3000)
+
     def setup_voice_gallery(self):
         """ボイスギャラリーを初期化する。"""
         self.voice_gallery = VoiceCardGallery(self.voice_manager)
@@ -3554,6 +3604,22 @@ class MainWindow(
         self._graph_container_layout = QVBoxLayout(graph_container)
         self._graph_container_layout.setContentsMargins(0, 4, 0, 0)
         self._graph_container_layout.setSpacing(4)
+
+        automation_help = QLabel(
+            "Pitch / Gender / Tension / Breath は合成WAVに反映されます。"
+            "編集中の再生音には自動反映されないため、変更後にプレビューしてください。"
+        )
+        automation_help.setWordWrap(True)
+        automation_help.setObjectName("MutedDescription")
+        self._graph_container_layout.addWidget(automation_help)
+
+        self.automation_preview_button = QPushButton("変更を適用してプレビュー")
+        self.automation_preview_button.setObjectName("PrimaryButton")
+        self.automation_preview_button.setToolTip(
+            "現在の再生位置を保ち、選択中のボーカルトラックを最新のパラメータで再合成して再生します。"
+        )
+        self.automation_preview_button.clicked.connect(self.preview_automation_changes)
+        self._graph_container_layout.addWidget(self.automation_preview_button)
         self._graph_container_layout.addWidget(self.graph_editor_widget, 1)
         self.graph_editor_widget.setMinimumHeight(150)
 
@@ -3733,10 +3799,16 @@ class MainWindow(
             btn.setCheckable(True)
             btn.setProperty("role", "paramToggle")
             btn.setProperty("paramColor", color_key)
+            parameter_help = {
+                "Pitch": "音程カーブ。ピアノロール表示と同じく基準音程から最大±2半音を調整します。",
+                "Gender": "声質・フォルマント位置。0.5が中立、低いほど太く、高いほど細い声になります。",
+                "Tension": "声の張り。0.5が中立で、高域のスペクトルバランスを調整します。",
+                "Breath": "息成分。0.5が中立で、非周期成分と高域の息感を調整します。",
+            }
             btn.setToolTip(
-                f"{name}カーブを編集します。空白をクリックして点を追加、"
-                "点をドラッグして移動、右クリックで削除できます。"
-                "ペンモードではドラッグで連続描画できます。"
+                parameter_help.get(name, f"{name}カーブを編集します。")
+                + " 空白をクリックして点を追加、点をドラッグして移動、"
+                "右クリックで削除できます。ペンモードではドラッグで連続描画できます。"
             )
 
             # 動的プロパティを使ったQSSセレクタはtoggle時に自動で再評価されない場合が
@@ -6354,7 +6426,13 @@ class MainWindow(
             if status_lbl is not None:
                 status_lbl.setText("一時停止しました")
             self._refresh_transport_button_states()
-            self.statusBar().showMessage("再生を一時停止しました", 3000)
+            if bool(getattr(self, "_playback_start_after_prerender", False)):
+                self._schedule_vocal_playback_prerender()
+                self.statusBar().showMessage(
+                    "最新の詳細パラメータで再合成しています...", 3000
+                )
+            else:
+                self.statusBar().showMessage("再生を一時停止しました", 3000)
             return
 
         if operation == "stop":
@@ -6393,6 +6471,10 @@ class MainWindow(
             self._set_mixer_transport_busy(False)
             if self.is_playing:
                 self.playback_timer.start()
+        if operation == "pause" and bool(
+            getattr(self, "_playback_start_after_prerender", False)
+        ):
+            self._playback_start_after_prerender = False
         status_lbl = getattr(self, "status_label", None)
         if status_lbl is not None:
             status_lbl.setText(f"再生エラー: {error_message}")
@@ -6687,6 +6769,11 @@ class MainWindow(
         details = failure if isinstance(failure, dict) else {}
         message = str(details.get("message") or "再生キャッシュの更新に失敗しました。")
         print(f"[Playback Cache] {message}")
+        if bool(getattr(self, "_playback_start_after_prerender", False)):
+            self._playback_start_after_prerender = False
+            self.statusBar().showMessage(
+                f"詳細パラメータのプレビューに失敗しました: {message}", 6000
+            )
 
     @Slot()
     def _on_vocal_playback_prerender_thread_finished(self) -> None:
