@@ -2959,6 +2959,8 @@ class MainWindow(
             # Read the callback-driven mixer clock so UI time follows consumed audio frames.
             mixer_position = getattr(mixer, "position_sec", None) if mixer is not None else None
             try:
+                if mixer_position is None:
+                    raise TypeError("mixer position is unavailable")
                 current_time = float(mixer_position)
                 if not math.isfinite(current_time):
                     raise ValueError("non-finite mixer position")
