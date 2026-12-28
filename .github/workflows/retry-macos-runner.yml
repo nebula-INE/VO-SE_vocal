@@ -47,7 +47,6 @@ jobs:
                 .jobs[]
                 | select(.name | test("macos"; "i"))
                 | select(.conclusion == "cancelled")
-                | select(.started_at == null)
                 | select((.steps // []) | length == 0)
                 | select(.created_at != null and .completed_at != null)
                 | select(
@@ -61,7 +60,7 @@ jobs:
 
           if [ "${#job_ids[@]}" -eq 0 ]; then
             echo "No macOS jobs matched the runner-startup cancellation criteria."
-            echo "A job must be cancelled without starting any steps and remain queued for at least 10 minutes."
+            echo "A job must be cancelled without executing any steps and remain pending for at least 10 minutes."
             exit 0
           fi
 
