@@ -1298,7 +1298,7 @@ class VoiceCardWidget(QFrame):
             pixmap.fill(QColor(base_color).darker(150))
 
         self.icon_label.setPixmap(pixmap.scaled(
-            110, 110,
+            self.icon_label.width(), self.icon_label.height(),
             Qt.AspectRatioMode.KeepAspectRatioByExpanding,
             Qt.TransformationMode.SmoothTransformation
         ))
@@ -1879,7 +1879,12 @@ class VoiceCardGallery(QWidget):
                 card_color = "#3A3A4A"
                 category = "official"
             else:
-                icon_path = os.path.join(internal_id, "icon.png")
+                icon_resolver = getattr(self.manager, "find_voicebank_icon", None)
+                icon_path = (
+                    icon_resolver(internal_id)
+                    if callable(icon_resolver)
+                    else ""
+                ) or os.path.join(internal_id, "icon.png")
                 card_color = "#2D2D2D"
                 category = "utau"
 
@@ -4063,6 +4068,14 @@ class MainWindow(
         oto_inspector_action = QAction("UTAU 原音設定 (oto.ini)...", self)
         oto_inspector_action.triggered.connect(self.open_oto_inspector)
         tools_menu.addAction(oto_inspector_action)
+        tools_menu.addSeparator()
+        update_action = QAction("アップデートを確認...", self)
+        update_action.setToolTip("GitHub ReleasesでVO-SE Proの新しいバージョンを確認します。")
+        update_action.triggered.connect(
+            lambda _checked=False: self._check_for_updates_manually()
+        )
+        tools_menu.addAction(update_action)
+        self.update_check_action = update_action
 
     def setup_connections(self):
         """
