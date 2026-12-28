@@ -6,3 +6,9 @@ __pycache__/
 modules/utils/_google_oauth_client_config.py
 
 assets/generated/
+
+# Local caches and temporary files
+.pytest_cache/
+cache/
+temp/
+tmp/
