@@ -202,3 +202,4 @@ def test_playhead_follow_uses_a_fixed_scroll_anchor_without_easing_drift():
     assert "playback_px - self.width() * 0.7" in handler
     assert "self.scroll_x_offset = target_offset" in handler
     assert "diff * 0.1" not in handler
+    assert "_invalidate_note_rects()" not in handler
