@@ -68,6 +68,9 @@ struct NoteEvent {
     double  start_time_ms;
     double  preutterance_ms;
     double  overlap_ms;
+
+    // 独立したフォルマント位置カーブ（0.5 = 中立）。既存フィールドのoffsetを保つため末尾に追加。
+    double* formant_curve;
 };
 #pragma pack(pop)
 
