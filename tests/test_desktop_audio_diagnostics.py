@@ -194,6 +194,19 @@ def test_seek_restarts_audio_in_background_and_updates_transport_state():
     assert 'seek_requested_signal.connect(self._on_timeline_seek_requested)' in source
 
 
+def test_loop_boundary_restarts_mixer_clock_asynchronously():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    handler = source.split("def update_playback_ui(self):", 1)[1].split(
+        "def _format_timecode", 1
+    )[0]
+    loop_branch = handler.split("if end_time > 0.0 and current_time >= end_time:", 1)[1].split(
+        "self._set_transport_time(current_time)", 1
+    )[0]
+    assert 'self._start_audio_mixer_command("seek", start_sec=0.0)' in loop_branch
+    assert "self._set_transport_time(0.0)" in loop_branch
+    assert "self.mixer.set_position(" not in loop_branch
+
+
 def test_playhead_follow_uses_a_fixed_scroll_anchor_without_easing_drift():
     source = (ROOT / "modules" / "gui" / "timeline_widget.py").read_text(encoding="utf-8")
     handler = source.split("def set_playback_time(self, t: float) -> None:", 1)[1].split(
