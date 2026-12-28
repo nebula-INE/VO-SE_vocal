@@ -157,3 +157,62 @@ def test_buffer_slider_updates_the_unified_mixer_instead_of_legacy_audio_output(
         "class MainWindow", 1
     )[0]
     assert "self.mixer.set_block_size(self.block_size)" in worker
+
+
+def test_playhead_uses_audio_clock_and_sixty_hz_ui_updates():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    timer_setup = source.split("self.playback_timer = QTimer(self)", 1)[1].split("# ロック", 1)[0]
+    update_handler = source.split("def update_playback_ui(self):", 1)[1].split(
+        "def _format_timecode", 1
+    )[0]
+    assert "self.playback_timer.setInterval(16)" in timer_setup
+    assert 'getattr(mixer, "position_sec", None)' in update_handler
+    assert "is_seeking_playhead" in update_handler
+
+
+def test_timeline_supports_playhead_drag_and_alt_click_scrubbing():
+    source = (ROOT / "modules" / "gui" / "timeline_widget.py").read_text(encoding="utf-8")
+    assert "seek_requested_signal = Signal(float)" in source
+    assert 'self.edit_mode = "seek_playhead"' in source
+    assert "Qt.KeyboardModifier.AltModifier" in source
+    assert "self.seek_requested_signal.emit(target_time)" in source
+    assert "self._set_seek_preview_time(float(pos_f.x()))" in source
+
+
+def test_seek_restarts_audio_in_background_and_updates_transport_state():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    worker = source.split("class _AudioMixerCommandThread", 1)[1].split(
+        "class MainWindow", 1
+    )[0]
+    completion = source.split("def _on_audio_mixer_command_completed", 1)[1].split(
+        "def _on_audio_mixer_command_failed", 1
+    )[0]
+    assert 'elif self.operation == "seek":' in worker
+    assert "self.mixer.set_position(" in worker
+    assert 'if operation == "seek":' in completion
+    assert "self.playback_timer.start()" in completion
+    assert 'seek_requested_signal.connect(self._on_timeline_seek_requested)' in source
+
+
+def test_loop_boundary_restarts_mixer_clock_asynchronously():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    handler = source.split("def update_playback_ui(self):", 1)[1].split(
+        "def _format_timecode", 1
+    )[0]
+    loop_branch = handler.split("if end_time > 0.0 and current_time >= end_time:", 1)[1].split(
+        "self._set_transport_time(current_time)", 1
+    )[0]
+    assert 'self._start_audio_mixer_command("seek", start_sec=0.0)' in loop_branch
+    assert "self._set_transport_time(0.0)" in loop_branch
+    assert "self.mixer.set_position(" not in loop_branch
+
+
+def test_playhead_follow_uses_a_fixed_scroll_anchor_without_easing_drift():
+    source = (ROOT / "modules" / "gui" / "timeline_widget.py").read_text(encoding="utf-8")
+    handler = source.split("def set_playback_time(self, t: float) -> None:", 1)[1].split(
+        "def set_vertical_offset", 1
+    )[0]
+    assert "playback_px - self.width() * 0.7" in handler
+    assert "self.scroll_x_offset = target_offset" in handler
+    assert "diff * 0.1" not in handler
+    assert "_invalidate_note_rects()" not in handler
