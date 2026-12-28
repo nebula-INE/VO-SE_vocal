@@ -1110,10 +1110,6 @@ class TimelineWidget(QWidget):
                     {"time": cast(Any, ev).time, "value": cast(Any, ev).value} 
                     for ev in self.parameters.get("Breath", [])
                 ],
-                "formant": [
-                    {"time": cast(Any, ev).time, "value": cast(Any, ev).value}
-                    for ev in self.parameters.get("Formant", [])
-                ],
             },
         }
 
