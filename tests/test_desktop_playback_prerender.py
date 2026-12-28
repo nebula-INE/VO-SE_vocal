@@ -286,7 +286,7 @@ def test_automation_preview_rebuilds_and_restarts_from_the_current_position():
     assert "self._schedule_vocal_playback_prerender()" in preview
     assert "self._schedule_vocal_playback_prerender()" in pause_completion
     assert "self.on_play_pause_toggled()" in prerender_completion
-    assert "self.current_playback_time" in preview
+    assert "self.current_playback_time = max(0.0, float(position_sec))" in pause_completion
 
 
 def test_automation_dock_explains_apply_timing_and_offers_preview_action():
