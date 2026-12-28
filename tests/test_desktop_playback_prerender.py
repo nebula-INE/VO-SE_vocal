@@ -250,13 +250,14 @@ def test_playback_cache_eviction_preserves_paths_referenced_by_tracks(
 def test_playback_cache_signature_changes_when_detail_curves_change():
     notes = [SimpleNamespace(to_dict=lambda: {"lyric": "あ", "note_number": 60})]
     base_parameters = {
-        "Pitch": [], "Gender": [], "Tension": [], "Breath": []
+        "Pitch": [], "Gender": [], "Tension": [], "Breath": [], "Formant": []
     }
     changed_parameters = {
         "Pitch": [],
-        "Gender": [SimpleNamespace(time=0.0, value=0.9)],
+        "Gender": [],
         "Tension": [],
         "Breath": [],
+        "Formant": [SimpleNamespace(time=0.0, value=0.9)],
     }
 
     base_signature = _build_playback_render_signature(
