@@ -824,6 +824,9 @@ def _render_to_wav_v2(
         g_curve = self._get_sampled_curve(parameters["Gender"], note, res).astype(np.float64)
         t_curve = self._get_sampled_curve(parameters["Tension"], note, res).astype(np.float64)
         b_curve = self._get_sampled_curve(parameters["Breath"], note, res, default=0.0).astype(np.float64)
+        formant_curve = self._get_sampled_curve(
+            parameters.get("Formant", []), note, res, default=0.5
+        ).astype(np.float64)
         flag_gender, flag_tension, flag_breath, flag_pitch_cents = parse_ust_flag_overrides(
             str(getattr(note, "_ust_flags", "") or "")
         )
@@ -945,7 +948,7 @@ def _render_to_wav_v2(
             portamento_arr = None
             portamento_len = 0
 
-        self._temp_refs.extend([p_curve, g_curve, t_curve, b_curve, vib_depth, vib_rate])
+        self._temp_refs.extend([p_curve, g_curve, t_curve, b_curve, formant_curve, vib_depth, vib_rate])
         if portamento_arr is not None:
             self._temp_refs.append(portamento_arr)
 
@@ -958,6 +961,7 @@ def _render_to_wav_v2(
         c_notes_array[i].gender_curve = g_curve.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
         c_notes_array[i].tension_curve = t_curve.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
         c_notes_array[i].breath_curve = b_curve.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
+        c_notes_array[i].formant_curve = formant_curve.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
         c_notes_array[i].vibrato_depth_curve = vib_depth.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
         c_notes_array[i].vibrato_rate_curve = vib_rate.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
         c_notes_array[i].pitch_length = res
