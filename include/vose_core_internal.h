@@ -125,7 +125,7 @@ double map_time(double t_out_ms, const OtoEntry& oto,
 double resample_curve(const double* curve, int src_len, int dst_idx, int dst_len);
 
 // スペクトル DSP
-void apply_gender_shift(double* sr, int spec_bins, double gender,
+void apply_gender_shift(double* sr, int spec_bins, double gender, double formant,
                         double* tmp, double f0_ratio = 1.0);
 void apply_tension_breath(double* sr, double* ar, int spec_bins,
                           double tension, double breath);
