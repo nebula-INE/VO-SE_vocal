@@ -104,3 +104,25 @@ def test_resolve_annotated_tag(monkeypatch):
     monkeypatch.setattr(update_checker.urllib.request, "urlopen", fake_urlopen)
 
     assert update_checker._resolve_tag_commit("v1.2.3") == commit_sha
+
+
+
+def test_update_checker_emits_connection_failure_instead_of_silent_no_update(monkeypatch):
+    from modules.updater.update_checker import UpdateChecker
+
+    def fail_request():
+        raise TimeoutError("release API timed out")
+
+    monkeypatch.setattr(update_checker, "check_for_update", fail_request)
+    worker = UpdateChecker()
+    failures = []
+    results = []
+    worker.check_failed.connect(failures.append)
+    worker.result_ready.connect(lambda *values: results.append(values))
+
+    # Call run directly to exercise the worker error path without scheduling a thread.
+    worker.run()
+
+    assert failures == ["release API timed out"]
+    assert len(results) == 1
+    assert results[0][0] is False
