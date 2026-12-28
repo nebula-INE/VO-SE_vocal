@@ -2975,6 +2975,13 @@ class MainWindow(
 
             if end_time > 0.0 and current_time >= end_time:
                 if getattr(self, 'is_looping', False):
+                    if mixer is not None:
+                        # Reset the mixer clock as well as the visible playhead.
+                        # set_position() restarts an active producer, so keep it off
+                        # the GUI thread just like user-requested scrubbing.
+                        self._set_transport_time(0.0)
+                        self._start_audio_mixer_command("seek", start_sec=0.0)
+                        return
                     current_time = 0.0
                     self.playback_start_time = 0.0
                     self.playback_started_monotonic = time.monotonic()
