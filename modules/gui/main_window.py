@@ -1879,12 +1879,17 @@ class VoiceCardGallery(QWidget):
                 card_color = "#3A3A4A"
                 category = "official"
             else:
+                voicebank_path = internal_id if isinstance(internal_id, str) else ""
                 icon_resolver = getattr(self.manager, "find_voicebank_icon", None)
                 icon_path = (
-                    icon_resolver(internal_id)
-                    if callable(icon_resolver)
+                    icon_resolver(voicebank_path)
+                    if callable(icon_resolver) and voicebank_path
                     else ""
-                ) or os.path.join(internal_id, "icon.png")
+                ) or (
+                    os.path.join(voicebank_path, "icon.png")
+                    if voicebank_path
+                    else ""
+                )
                 card_color = "#2D2D2D"
                 category = "utau"
 
