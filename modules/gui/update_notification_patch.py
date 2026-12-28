@@ -80,7 +80,7 @@ def install_update_notification_patch(main_window_class) -> None:
                 self,
                 "アップデートを確認できませんでした",
                 (
-                    f"GitHub Releasesへの接続に失敗しました。\\n\\n{detail}\\n\\n"
+                    f"GitHub Releasesへの接続に失敗しました。\n\n{detail}\n\n"
                     "インターネット接続を確認してから、もう一度お試しください。"
                 ),
             )
