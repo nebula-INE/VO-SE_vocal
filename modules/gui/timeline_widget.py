@@ -2955,7 +2955,6 @@ class TimelineWidget(QWidget):
             if target_offset > self.scroll_x_offset + 0.5:
                 self.scroll_x_offset = target_offset
                 self._invalidate_grid()
-                self._invalidate_note_rects()
 
         self.update()
 
