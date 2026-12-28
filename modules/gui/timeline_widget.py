@@ -141,6 +141,7 @@ class TimelineWidget(QWidget):
 
     notes_changed_signal = Signal()
     scroll_synced_signal = Signal(int)
+    seek_requested_signal = Signal(float)
     # Undo/Redo用: ノート編集が確定したタイミングで
     # (操作前のnotes_list, 操作後のnotes_list, 操作の説明文) を渡す。
     # notes_changed_signal は描画更新やエンジン同期など高頻度に発火するのに対し、
@@ -247,6 +248,7 @@ class TimelineWidget(QWidget):
         self.setMinimumSize(400, 200)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
+        self.setToolTip("再生位置を変更: 赤い再生ヘッドをドラッグ、または Alt+クリック")
 
         self._transient_flashes = []  # トランジェント（一時的）なエフェクト管理用
 
@@ -2041,6 +2043,21 @@ class TimelineWidget(QWidget):
         event.accept()
         return True
 
+    @property
+    def is_seeking_playhead(self) -> bool:
+        return self.edit_mode == "seek_playhead"
+
+    def _set_seek_preview_time(self, x_px: float) -> None:
+        """Update the visible playhead while the user drags to scrub."""
+        try:
+            target_time = float(self.x_to_time(float(x_px)))
+        except (TypeError, ValueError, OverflowError):
+            return
+        if not math.isfinite(target_time):
+            return
+        self._current_playback_time = max(0.0, target_time)
+        self.update()
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event is None:
             return
@@ -2119,6 +2136,20 @@ class TimelineWidget(QWidget):
                     if not additive:
                         self._set_pitch_curve_selection([])
                     self.edit_mode = "pitch_curve_select"
+                event.accept()
+                return
+
+        # Seeking takes priority only when the red playhead is grabbed, or Alt is held.
+        # Pitch-curve editing above keeps its existing mouse gesture semantics.
+        if event.button() == Qt.MouseButton.LeftButton:
+            seek_by_modifier = bool(
+                event.modifiers() & Qt.KeyboardModifier.AltModifier
+            )
+            playhead_x = self.time_to_x(self._current_playback_time)
+            grabbed_playhead = abs(float(pos_f.x()) - playhead_x) <= 8.0
+            if seek_by_modifier or grabbed_playhead:
+                self.edit_mode = "seek_playhead"
+                self._set_seek_preview_time(float(pos_f.x()))
                 event.accept()
                 return
 
@@ -2219,6 +2250,13 @@ class TimelineWidget(QWidget):
             event.accept()
             return
 
+        if self.edit_mode == "seek_playhead" and (
+            event.buttons() & Qt.MouseButton.LeftButton
+        ):
+            self._set_seek_preview_time(float(pos_f.x()))
+            event.accept()
+            return
+
         if self.drag_start_pos is None:
             return
 
@@ -2315,6 +2353,15 @@ class TimelineWidget(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self.edit_mode == "seek_playhead":
+            target_time = max(0.0, float(self._current_playback_time))
+            self.edit_mode = None
+            self.drag_start_pos = None
+            self.seek_requested_signal.emit(target_time)
+            self.update()
+            event.accept()
+            return
+
         if self.pitch_curve_edit_enabled and self.edit_mode == "pitch_curve_select":
             self._pitch_curve_selection_start = None
             self._pitch_curve_selection_rect = None
@@ -2890,28 +2937,26 @@ class TimelineWidget(QWidget):
 
     @Slot(float)
     def set_playback_time(self, t: float) -> None:
-        """[UX: 官能的スクロール] 再生ヘッドに合わせて背景を滑らかに動かす"""
-        self._current_playback_time = t
-        
-        # 追従設定がONの場合のみ実行
+        """Sync the playhead and keep it at a stable point while auto-following."""
+        try:
+            target_time = float(t)
+        except (TypeError, ValueError, OverflowError):
+            return
+        if not math.isfinite(target_time):
+            return
+        self._current_playback_time = max(0.0, target_time)
+
         if getattr(self, "auto_scroll_enabled", True):
-            # 現在の再生位置(px)
-            playback_px = self.time_to_x(t) + self.scroll_x_offset
-            vw = self.width()
-            
-            # 再生ヘッドが画面の70%を越えたらスクロール開始
-            threshold = vw * 0.7
-            if playback_px > self.scroll_x_offset + threshold:
-                # ターゲットのオフセット（ヘッドを画面の30%位置に保つ）
-                target_offset = playback_px - (vw * 0.3)
-                
-                # 直接代入せず、少しずつ近づけることで「ヌルヌル」感を出す（イージング）
-                # 0.1 は追従の速さ。数値を上げるとキビキビ動きます
-                diff = target_offset - self.scroll_x_offset
-                self.scroll_x_offset += diff * 0.1
-                
-                self._invalidate_grid() # グリッド更新
-        
+            # Keep the playhead at the 70% guide after it reaches that point.
+            # The previous easing chased a moving target and made the red line
+            # appear to wobble while the viewport was catching up.
+            playback_px = self.time_to_x(self._current_playback_time) + self.scroll_x_offset
+            target_offset = max(0.0, playback_px - self.width() * 0.7)
+            if target_offset > self.scroll_x_offset + 0.5:
+                self.scroll_x_offset = target_offset
+                self._invalidate_grid()
+                self._invalidate_note_rects()
+
         self.update()
 
     @Slot(int)
