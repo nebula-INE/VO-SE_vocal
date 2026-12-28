@@ -2365,6 +2365,21 @@ class _AudioMixerCommandThread(QThread):
             elif self.operation == "pause":
                 self.mixer.pause()
                 self.completed.emit(self.operation, {})
+            elif self.operation == "seek":
+                was_playing = bool(getattr(self.mixer, "is_playing", False))
+                if was_playing:
+                    self.mixer.set_position(int(round(max(0.0, self.start_sec) * 1000.0)))
+                position_sec = (
+                    float(getattr(self.mixer, "position_sec", self.start_sec))
+                    if was_playing else self.start_sec
+                )
+                self.completed.emit(
+                    self.operation,
+                    {
+                        "position_sec": max(0.0, position_sec),
+                        "is_playing": bool(getattr(self.mixer, "is_playing", False)),
+                    },
+                )
             elif self.operation == "stop":
                 self.mixer.stop()
                 self.completed.emit(self.operation, {})
@@ -2667,9 +2682,8 @@ class MainWindow(
         # タイマーはここで実体化させる (Noneアクセスを未然に防ぐ)
         self.render_timer = QTimer(self)
         self.playback_timer = QTimer(self)
-        # 再生位置UIは約30fpsで十分。start()単体だと既定の0ms間隔になり、
-        # イベントループを不必要に占有するため明示的に設定する。
-        self.playback_timer.setInterval(33)
+        # 60 Hzで再生位置を更新。0msタイマーは使わず、イベントループの負荷を制御する。
+        self.playback_timer.setInterval(16)
         
         # ロック
         import threading
@@ -2915,6 +2929,10 @@ class MainWindow(
 
     def update_playback_ui(self):
         """再生位置・時間表示・タイムラインのプレイヘッドを同期する。"""
+        timeline = getattr(self, "timeline_widget", None)
+        if bool(getattr(timeline, "is_seeking_playhead", False)):
+            return
+
         if getattr(self, 'is_playing', False):
             mixer = getattr(self, "audio_mixer", None)
             if mixer is not None:
@@ -2938,8 +2956,19 @@ class MainWindow(
                 self.stop_and_clear_playback()
                 return
 
-            elapsed = max(0.0, time.monotonic() - float(getattr(self, 'playback_started_monotonic', 0.0)))
-            current_time = float(getattr(self, 'playback_start_time', 0.0)) + elapsed
+            # Read the callback-driven mixer clock so UI time follows consumed audio frames.
+            mixer_position = getattr(mixer, "position_sec", None) if mixer is not None else None
+            try:
+                current_time = float(mixer_position)
+                if not math.isfinite(current_time):
+                    raise ValueError("non-finite mixer position")
+                current_time = max(0.0, current_time)
+            except (TypeError, ValueError, OverflowError):
+                elapsed = max(
+                    0.0,
+                    time.monotonic() - float(getattr(self, "playback_started_monotonic", 0.0)),
+                )
+                current_time = float(getattr(self, "playback_start_time", 0.0)) + elapsed
             end_time = max(float(getattr(self, 'playback_end_time', 0.0)), self._get_project_duration_seconds())
 
             if end_time > 0.0 and current_time >= end_time:
@@ -2995,6 +3024,36 @@ class MainWindow(
         if label is not None:
             total = self._get_project_duration_seconds()
             label.setText(f"{self._format_timecode(seconds)} / {self._format_timecode(total)}")
+
+    @Slot(float)
+    def _on_timeline_seek_requested(self, seconds: float) -> None:
+        """Move the transport to a user-selected time without blocking the GUI."""
+        try:
+            target_time = float(seconds)
+        except (TypeError, ValueError, OverflowError):
+            return
+        if not math.isfinite(target_time):
+            return
+        target_time = max(0.0, target_time)
+        self.current_playback_time = target_time
+        self.playback_start_time = target_time
+        self.playback_started_monotonic = time.monotonic()
+        self._set_transport_time(target_time)
+
+        mixer = getattr(self, "audio_mixer", None)
+        if bool(getattr(self, "is_playing", False)) and mixer is not None:
+            if not self._start_audio_mixer_command("seek", start_sec=target_time):
+                actual_position = getattr(mixer, "position_sec", target_time)
+                try:
+                    self._set_transport_time(max(0.0, float(actual_position)))
+                except (TypeError, ValueError, OverflowError):
+                    pass
+                self.statusBar().showMessage("音声デバイス処理中のため、再生位置を変更できません。", 3000)
+            return
+
+        self.statusBar().showMessage(
+            f"再生位置を設定しました: {self._format_timecode(target_time)}", 2000
+        )
 
     def setup_voice_gallery(self):
         """ボイスギャラリーを初期化する。"""
@@ -4031,6 +4090,7 @@ class MainWindow(
         if self.timeline_widget:
             # ノートが動いたときにメインウィンドウ側で受け取る
             self.timeline_widget.notes_changed_signal.connect(self.on_timeline_updated)
+            self.timeline_widget.seek_requested_signal.connect(self._on_timeline_seek_requested)
             # タイムラインからグラフエディタへ通知（ピッチ描画の基準更新）
             if self.graph_editor_widget is not None:
                 self.timeline_widget.notes_changed_signal.connect(
@@ -6339,6 +6399,27 @@ class MainWindow(
             self._refresh_transport_button_states()
             return
 
+        if operation == "seek":
+            mixer = getattr(self, "audio_mixer", None)
+            position_sec = max(0.0, float(details.get("position_sec", self.current_playback_time)))
+            self.current_playback_time = position_sec
+            self.playback_start_time = position_sec
+            self.playback_started_monotonic = time.monotonic()
+            self.is_playing = bool(
+                details.get("is_playing", getattr(mixer, "is_playing", False))
+            )
+            self._set_transport_time(position_sec)
+            if self.is_playing:
+                self.playback_timer.start()
+            else:
+                self.playback_timer.stop()
+            self._set_mixer_transport_busy(False)
+            self._refresh_transport_button_states()
+            self.statusBar().showMessage(
+                f"再生位置を移動しました: {self._format_timecode(position_sec)}", 2000
+            )
+            return
+
         if operation == "pause":
             mixer = getattr(self, "audio_mixer", None)
             position_sec = getattr(mixer, "position_sec", None)
@@ -6393,6 +6474,14 @@ class MainWindow(
             self._set_mixer_transport_busy(False)
             if self.is_playing:
                 self.playback_timer.start()
+        if operation == "seek":
+            position_sec = getattr(mixer, "position_sec", None)
+            if position_sec is not None:
+                try:
+                    self.current_playback_time = max(0.0, float(position_sec))
+                    self._set_transport_time(self.current_playback_time)
+                except (TypeError, ValueError, OverflowError):
+                    pass
         status_lbl = getattr(self, "status_label", None)
         if status_lbl is not None:
             status_lbl.setText(f"再生エラー: {error_message}")
@@ -6466,6 +6555,8 @@ class MainWindow(
                 self.statusBar().showMessage("音声出力バッファを安全に再設定中...", 0)
             elif operation == "configure_audio":
                 self.statusBar().showMessage("音声デバイスを安全に再初期化中...", 0)
+            elif operation == "seek":
+                self.statusBar().showMessage("再生位置を移動中...", 0)
             else:
                 self.statusBar().showMessage("音声出力を停止中...", 0)
         worker.start()
