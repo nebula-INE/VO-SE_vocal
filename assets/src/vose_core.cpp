@@ -1371,7 +1371,7 @@ static void apply_crossfade(std::vector<double>& dst, int64_t dst_size,
 //   ここでF0比に応じて引き伸ばすことで自然な声質を維持する。
 // ============================================================
 
-void apply_gender_shift(double* sr, int spec_bins, double gender,
+void apply_gender_shift(double* sr, int spec_bins, double gender, double formant,
                         double* tmp, double f0_ratio)
 {
     if (!sr || !tmp || spec_bins <= 0) return;
@@ -1388,7 +1388,10 @@ void apply_gender_shift(double* sr, int spec_bins, double gender,
 
     // gender ∈ [0.0, 1.0] (0.5=無変更, <0.5=太い声, >0.5=細い声)
     const double gender_shift_ratio = std::exp((gender - 0.5) * 0.4 * std::log(2.0));
-    const double shift_ratio = gender_shift_ratio * pitch_shift_ratio;
+    const double safe_formant = std::isfinite(formant) ? clamp(formant, 0.0, 1.0) : 0.5;
+    // Formant has its own neutral-centered range; ±0.5 changes the envelope by up to ~32%.
+    const double formant_shift_ratio = std::exp((safe_formant - 0.5) * 0.8 * std::log(2.0));
+    const double shift_ratio = gender_shift_ratio * formant_shift_ratio * pitch_shift_ratio;
     if (!std::isfinite(shift_ratio) || std::abs(shift_ratio - 1.0) < 1e-4) return;
 
     constexpr double kFloor = 1e-12;
@@ -2280,6 +2283,9 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
         const double gender  = n.gender_curve
             ? resample_curve(n.gender_curve, n.pitch_length,
                              std::min(curve_idx, curve_frames - 1), curve_frames) : 0.5;
+        const double formant = n.formant_curve
+            ? resample_curve(n.formant_curve, n.pitch_length,
+                             std::min(curve_idx, curve_frames - 1), curve_frames) : 0.5;
         const double tension = n.tension_curve
             ? resample_curve(n.tension_curve, n.pitch_length,
                              std::min(curve_idx, curve_frames - 1), curve_frames) : 0.5;
@@ -2304,7 +2310,7 @@ void synthesize_note_impl(const SynthNoteParams& p, std::vector<double>& note_bu
         // ---- 4. フォルマント追従とテンション・ブレス ----
         const double f0_ratio = (base_f0 > 0.0) ? base_f0_val / base_f0 : 1.0;
         f0_ratio_sum += f0_ratio;
-        apply_gender_shift(sr, spec_bins, gender, tl_scratch.spec_tmp.data(), f0_ratio);
+        apply_gender_shift(sr, spec_bins, gender, formant, tl_scratch.spec_tmp.data(), f0_ratio);
         apply_tension_breath(sr, ar, spec_bins, tension, breath);
 
         // ---- 5. 非周期性(ar)の最適クランプ（ピッチシフト時の高域ノイズ・ヒスノイズを徹底除去） ----
