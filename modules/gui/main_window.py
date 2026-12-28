@@ -2937,6 +2937,10 @@ class MainWindow(
 
     def update_playback_ui(self):
         """再生位置・時間表示・タイムラインのプレイヘッドを同期する。"""
+        timeline = getattr(self, "timeline_widget", None)
+        if bool(getattr(timeline, "is_seeking_playhead", False)):
+            return
+
         if getattr(self, 'is_playing', False):
             mixer = getattr(self, "audio_mixer", None)
             if mixer is not None:
