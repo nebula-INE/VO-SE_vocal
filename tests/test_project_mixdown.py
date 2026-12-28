@@ -65,6 +65,7 @@ def test_project_mixdown_snapshots_notes_from_every_track_and_uses_selected_row(
     class FakeWorker:
         def __init__(self, engine, tracks, parameters, tempo, output_path, **kwargs):
             self.tracks = tracks
+            self.parameters = parameters
             self.progress = Signal()
             self.completed = Signal()
             self.failed = Signal()
@@ -125,7 +126,9 @@ def test_project_mixdown_snapshots_notes_from_every_track_and_uses_selected_row(
 
     window = SimpleNamespace(
         timeline_widget=SimpleNamespace(notes_list=[second_live_note]),
-        graph_editor_widget=SimpleNamespace(all_parameters={}),
+        graph_editor_widget=SimpleNamespace(all_parameters={
+            "Formant": [SimpleNamespace(time=0.0, value=0.8)]
+        }),
         tracks=[first_track, second_track],
         current_track_idx=0,  # Intentionally stale; the visible row is track 2.
         track_list_widget=TrackList(),
@@ -152,6 +155,7 @@ def test_project_mixdown_snapshots_notes_from_every_track_and_uses_selected_row(
     assert len(worker.tracks) == 2
     assert worker.tracks[0].notes == [first_note]
     assert worker.tracks[1].notes == [second_live_note]
+    assert worker.parameters["Formant"][0].value == 0.8
     assert first_track.notes == [first_note]
     assert second_track.notes == [second_live_note]
 
