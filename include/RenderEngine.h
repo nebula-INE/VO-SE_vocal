@@ -29,7 +29,6 @@ struct VoseNoteInput
     std::vector<double> genderCurve;   // 0..1
     std::vector<double> tensionCurve;  // 0..1
     std::vector<double> breathCurve;   // 0..1
-    std::vector<double> formantCurve;  // 0..1, 0.5 = neutral
 
     // ネイティブ対応分。execute_render(NoteEvent)専用 —
     // ストリーミングAPI(VoseStreamNote)には同等フィールドが無いため渡せない
@@ -37,6 +36,7 @@ struct VoseNoteInput
     std::vector<double> portamentoOffsetsCents; // セント単位。pitchCurveと同じ解像度
     std::vector<double> vibratoDepthCurve;      // 1.0 = デフォルト深さ（vose_core既定）
     std::vector<double> vibratoRateCurve;       // Hz
+    std::vector<double> formantCurve;            // 0..1, 0.5 = neutral
 };
 
 class RenderEngine : private juce::Thread
