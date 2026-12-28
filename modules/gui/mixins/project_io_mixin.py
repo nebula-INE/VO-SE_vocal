@@ -3290,6 +3290,7 @@ class ProjectIOMixin:
             "Gender": list(all_params.get("Gender", [])),
             "Tension": list(all_params.get("Tension", [])),
             "Breath": list(all_params.get("Breath", [])),
+            "Formant": list(all_params.get("Formant", [])),
         }
 
         playback_worker = getattr(self, "_playback_prepare_thread", None)
@@ -3519,6 +3520,7 @@ class ProjectIOMixin:
             "Gender": list(all_params.get("Gender", [])),
             "Tension": list(all_params.get("Tension", [])),
             "Breath": list(all_params.get("Breath", [])),
+            "Formant": list(all_params.get("Formant", [])),
         }
         try:
             tempo = float(getattr(timeline, "tempo", 120.0))
