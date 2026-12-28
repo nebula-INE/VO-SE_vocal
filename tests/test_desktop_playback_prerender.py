@@ -245,3 +245,52 @@ def test_playback_cache_eviction_preserves_paths_referenced_by_tracks(
 
     assert protected.is_file()
     assert len(list(cache_dir.glob("*.wav"))) == 1
+
+
+def test_playback_cache_signature_changes_when_detail_curves_change():
+    notes = [SimpleNamespace(to_dict=lambda: {"lyric": "あ", "note_number": 60})]
+    base_parameters = {
+        "Pitch": [], "Gender": [], "Tension": [], "Breath": []
+    }
+    changed_parameters = {
+        "Pitch": [],
+        "Gender": [SimpleNamespace(time=0.0, value=0.9)],
+        "Tension": [],
+        "Breath": [],
+    }
+
+    base_signature = _build_playback_render_signature(
+        notes, base_parameters, "voice-A", "/voicebanks/voice-A", 120.0
+    )
+    changed_signature = _build_playback_render_signature(
+        notes, changed_parameters, "voice-A", "/voicebanks/voice-A", 120.0
+    )
+
+    assert base_signature != changed_signature
+
+
+def test_automation_preview_rebuilds_and_restarts_from_the_current_position():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    preview = source.split("def preview_automation_changes(self) -> None:", 1)[1].split(
+        "def setup_voice_gallery", 1
+    )[0]
+    pause_completion = source.split("if operation == \"pause\":", 1)[1].split(
+        "if operation == \"stop\":", 1
+    )[0]
+    prerender_completion = source.split(
+        "def _on_vocal_playback_prerender_thread_finished", 1
+    )[1].split("def on_play_pause_toggled", 1)[0]
+
+    assert "self._playback_start_after_prerender = True" in preview
+    assert 'self._start_audio_mixer_command("pause")' in preview
+    assert "self._schedule_vocal_playback_prerender()" in preview
+    assert "self._schedule_vocal_playback_prerender()" in pause_completion
+    assert "self.on_play_pause_toggled()" in prerender_completion
+    assert "self.current_playback_time" in preview
+
+
+def test_automation_dock_explains_apply_timing_and_offers_preview_action():
+    source = (ROOT / "modules" / "gui" / "main_window.py").read_text(encoding="utf-8")
+    assert "変更を適用してプレビュー" in source
+    assert "編集中の再生音には自動反映されない" in source
+    assert "self.automation_preview_button.clicked.connect(self.preview_automation_changes)" in source
