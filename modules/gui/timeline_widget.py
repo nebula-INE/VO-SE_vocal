@@ -1110,6 +1110,10 @@ class TimelineWidget(QWidget):
                     {"time": cast(Any, ev).time, "value": cast(Any, ev).value} 
                     for ev in self.parameters.get("Breath", [])
                 ],
+                "formant": [
+                    {"time": cast(Any, ev).time, "value": cast(Any, ev).value}
+                    for ev in self.parameters.get("Formant", [])
+                ],
             },
         }
 
@@ -2612,6 +2616,7 @@ class TimelineWidget(QWidget):
             Qt.Key.Key_2.value: "Gender",     # 
             Qt.Key.Key_3.value: "Tension",    # 
             Qt.Key.Key_4.value: "Breath",     #
+            Qt.Key.Key_5.value: "Formant",    #
         }
 
         main_window = self.window()
