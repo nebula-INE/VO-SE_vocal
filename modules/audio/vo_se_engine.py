@@ -471,11 +471,14 @@ class VO_SE_Engine:
                 b_curve = self._get_sampled_curve(
                     parameters.get("Breath", []), note, res, default=0.0
                 ).astype(np.float64)
+                formant_curve = self._get_sampled_curve(
+                    parameters.get("Formant", []), note, res, default=0.5
+                ).astype(np.float64)
                 vibrato_depth_curve = np.zeros(res, dtype=np.float64)
                 vibrato_rate_curve = np.zeros(res, dtype=np.float64)
 
                 keep_alive.extend([
-                    p_curve, g_curve, t_curve, b_curve,
+                    p_curve, g_curve, t_curve, b_curve, formant_curve,
                     vibrato_depth_curve, vibrato_rate_curve,
                 ])
 
@@ -507,6 +510,9 @@ class VO_SE_Engine:
                     ctypes.POINTER(ctypes.c_double)
                 )
                 c_notes_array[i].breath_curve = b_curve.ctypes.data_as(
+                    ctypes.POINTER(ctypes.c_double)
+                )
+                c_notes_array[i].formant_curve = formant_curve.ctypes.data_as(
                     ctypes.POINTER(ctypes.c_double)
                 )
                 c_notes_array[i].vibrato_depth_curve = vibrato_depth_curve.ctypes.data_as(
