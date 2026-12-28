@@ -37,6 +37,7 @@ def install_update_notification_patch(main_window_class) -> None:
             try:
                 if current.isRunning():
                     if force:
+                        self._manual_update_check = True
                         self.statusBar().showMessage("アップデートを確認中です...", 3000)
                     return
             except RuntimeError:
