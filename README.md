@@ -1,4 +1,4 @@
-# VO-SE vocal
+# VO-SE vocal © 2026 SEKOIA. All rights reserved. 無断での複製・改変・再配布を禁止します。
 
 日本語の歌声を作るための音声合成エディタです。Python (PySide6) のGUIと C++20 の合成エンジンで構成され、ブラウザで動くWeb版（React + WebAssembly）も開発しています。
 
