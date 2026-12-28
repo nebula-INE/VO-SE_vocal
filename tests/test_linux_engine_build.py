@@ -68,6 +68,7 @@ def test_linux_build_script_verifies_ctypes_load():
     assert "ctypes.CDLL(engine_path)" in content
 
 
+@pytest.mark.smoke
 @pytest.mark.skipif(sys.platform != 'linux', reason="Linux固有のABIテストのため")
 def test_python_note_event_contains_absolute_timing_fields():
     """The appended NoteEvent fields preserve the timing contract."""
