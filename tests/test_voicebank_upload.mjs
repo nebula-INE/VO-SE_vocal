@@ -99,6 +99,29 @@ test('Web ZIP import indexes nested UTF-16 oto.ini and rejects archives without 
     utf16Oto
   );
 
+  // A valid installed voicebank can be removed from the Web library.
+  const removed = await fetch(
+    'http://127.0.0.1:' + port + '/api/py/voicebanks?name=' + encodeURIComponent(goodName),
+    { method: 'DELETE' }
+  );
+  const removedBody = await removed.json();
+  assert.equal(removed.status, 200, JSON.stringify(removedBody));
+  assert.equal(removedBody.success, true);
+  await assert.rejects(access(path.join(VOICEBANKS, goodName)));
+
+  const refreshedList = await fetch('http://127.0.0.1:' + port + '/api/py/voicebanks').then((r) => r.json());
+  assert.equal(refreshedList.success, true);
+  assert.equal(refreshedList.voicebanks.some((voicebank) => voicebank.name === goodName), false);
+
+  // The delete route must reject traversal and leave files outside the library untouched.
+  const invalidDelete = await fetch(
+    'http://127.0.0.1:' + port + '/api/py/voicebanks?name=' + encodeURIComponent('../package.json'),
+    { method: 'DELETE' }
+  );
+  assert.equal(invalidDelete.status, 400);
+  assert.equal((await invalidDelete.json()).success, false);
+  await access(path.join(ROOT, 'package.json'));
+
   const noOto = await upload(port, missingName, makeVoicebankZip());
   assert.equal(noOto.status, 400);
   assert.match(noOto.body.error, /oto\.ini/i);

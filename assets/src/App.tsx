@@ -876,6 +876,7 @@ export default function App() {
   const [customVoicebanks, setCustomVoicebanks] = useState<
     { name: string; aliasCount: number; hasVcv: boolean; aliases: string[]; entries: any[] }[]
   >([]);
+  const [deletingVoicebank, setDeletingVoicebank] = useState<string | null>(null);
   const [selectedVbDetails, setSelectedVbDetails] = useState<{
     name: string;
     aliasCount: number;
@@ -1115,36 +1116,58 @@ export default function App() {
   };
 
   const deleteVoicebank = async (vbName: string) => {
+    const referencingTracks = tracks.filter(
+      (track) =>
+        track.type === 'vocal' &&
+        (track.voicebank === vbName || track.voicebankId === vbName)
+    );
+    if (referencingTracks.length > 0) {
+      const trackNames = referencingTracks.map((track) => track.name).join('、');
+      setToast({
+        type: 'error',
+        title: '音源を削除できません',
+        desc: `「${vbName}」は ${trackNames} で使用中です。先に別の音源へ切り替えてください。`
+      });
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `音源「${vbName}」をVO-SEのWebライブラリから削除します。\n\n` +
+      '削除されるのはWeb版の保存領域にあるコピーだけです。元のZIPやPC上の別フォルダは削除されません。\n' +
+      '削除後はWebライブラリから復元できません。本当に削除しますか？'
+    );
+    if (!confirmed || deletingVoicebank !== null) return;
+
+    setDeletingVoicebank(vbName);
     try {
       setToast({
         type: 'info',
         title: '音源削除中...',
-        desc: `「${vbName}」をライブラリから削除しています...`
+        desc: `「${vbName}」をWebライブラリから削除しています...`
       });
       const res = await fetch(`/api/py/voicebanks?name=${encodeURIComponent(vbName)}`, {
         method: 'DELETE'
       });
       const data = await res.json();
-      if (data.success) {
-        setToast({
-          type: 'success',
-          title: '音源削除完了',
-          desc: `「${vbName}」を削除しました。`
-        });
-        await fetchVoicebanks();
-        if (selectedVoicebank === vbName) {
-          const remaining = customVoicebanks.filter(v => v.name !== vbName);
-          setSelectedVoicebank(remaining.length > 0 ? remaining[0].name : '');
-        }
-      } else {
+      if (!res.ok || !data.success) {
         throw new Error(data.error || '削除失敗');
       }
+
+      setToast({
+        type: 'success',
+        title: '音源削除完了',
+        desc: `「${vbName}」を削除しました。`
+      });
+      setSelectedVbDetails((current) => current?.name === vbName ? null : current);
+      await fetchVoicebanks();
     } catch (e: any) {
       setToast({
         type: 'error',
         title: '削除エラー',
-        desc: e.message
+        desc: e.message || '音源を削除できませんでした。'
       });
+    } finally {
+      setDeletingVoicebank(null);
     }
   };
 
@@ -5431,6 +5454,8 @@ export default function App() {
                 customVoicebanks={customVoicebanks}
                 onUploadZip={handleVoicebankZipUpload}
                 isUploading={isUploadingVb}
+                onDeleteVoicebank={deleteVoicebank}
+                deletingVoicebank={deletingVoicebank}
               />
 
               {/* 3. Note Inspector Sheet (Mobile) */}
@@ -5798,7 +5823,8 @@ export default function App() {
 
                             <button
                               onClick={() => deleteVoicebank(vb.name)}
-                              className="p-1.5 bg-[#ff453a]/20 hover:bg-[#ff453a]/30 text-[#ff453a] rounded-lg transition border border-[#ff453a]/40"
+                              disabled={deletingVoicebank !== null || isUploadingVb}
+                              className="p-1.5 bg-[#ff453a]/20 hover:bg-[#ff453a]/30 text-[#ff453a] rounded-lg transition border border-[#ff453a]/40 disabled:opacity-40 disabled:cursor-not-allowed"
                               title="ライブラリから削除"
                             >
                               <Trash2 className="w-3.5 h-3.5" />

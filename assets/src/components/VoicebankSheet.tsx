@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Plus, Upload, Library, Sparkles, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Upload, Library, Trash2, Loader2 } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 
 interface VoicebankSheetProps {
@@ -11,6 +11,8 @@ interface VoicebankSheetProps {
   onUploadZip: (e: React.ChangeEvent<HTMLInputElement>) => void;
   isUploading: boolean;
   onOpenVoicebankTab?: () => void;
+  onDeleteVoicebank: (vbName: string) => void;
+  deletingVoicebank?: string | null;
 }
 
 export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
@@ -22,6 +24,8 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
   onUploadZip,
   isUploading,
   onOpenVoicebankTab,
+  onDeleteVoicebank,
+  deletingVoicebank = null,
 }) => {
   const content = (
     <div className="space-y-4 text-xs">
@@ -65,39 +69,54 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
             </div>
           ) : (
             customVoicebanks.map((vb) => {
-            const isSelected = vb.name === selectedVoicebank;
-            return (
-              <button
-                type="button"
-                key={vb.name}
-                onClick={() => onSelectVoicebank(vb.name)}
-                className={`w-full text-left p-3 rounded-xl border flex items-center justify-between gap-2 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vose-bg-panel)] ${
-
-                  isSelected
-                    ? 'bg-[#86efac]/20 border-[#86efac] shadow-sm shadow-[#86efac]/20'
-                    : 'bg-[var(--vose-bg-base)] hover:bg-[var(--vose-bg-elevated)] border-[var(--vose-border)] text-[#d5d5da]'
-                }`}
-              >
-                <div className="flex items-center space-x-2.5 min-w-0 flex-1">
-                  <div className={`w-3 h-3 shrink-0 rounded-full ${isSelected ? 'bg-[#86efac] shadow-sm shadow-[#86efac]' : 'bg-[#3a3a40]'}`} />
-                  <div className="min-w-0">
-                    <div className="font-bold text-[var(--vose-text-primary)] text-xs truncate">{vb.name}</div>
-                    <div className="text-[10px] text-[var(--vose-text-secondary)]">
-                      {vb.aliasCount} 音素エイリアス {vb.hasVcv ? '・連続音 (VCV)' : '・単独音'}
+              const isSelected = vb.name === selectedVoicebank;
+              const isDeleting = deletingVoicebank === vb.name;
+              const deletionBusy = isUploading || deletingVoicebank !== null;
+              return (
+                <div
+                  key={vb.name}
+                  className={`flex items-center gap-2 p-2 rounded-xl border transition ${
+                    isSelected
+                      ? 'bg-[#86efac]/20 border-[#86efac] shadow-sm shadow-[#86efac]/20'
+                      : 'bg-[var(--vose-bg-base)] border-[var(--vose-border)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectVoicebank(vb.name)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left p-1 rounded-lg cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#86efac]"
+                  >
+                    <div className={`w-3 h-3 shrink-0 rounded-full ${
+                      isSelected ? 'bg-[#86efac] shadow-sm shadow-[#86efac]' : 'bg-[#3a3a40]'
+                    }`} />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-[var(--vose-text-primary)] text-xs truncate">{vb.name}</div>
+                      <div className="text-[10px] text-[var(--vose-text-secondary)]">
+                        {vb.aliasCount} 音素エイリアス {vb.hasVcv ? '・連続音 (VCV)' : '・単独音'}
+                      </div>
                     </div>
-                  </div>
+                    {isSelected && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40 font-medium whitespace-nowrap shrink-0">
+                        選択中
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteVoicebank(vb.name)}
+                    disabled={deletionBusy}
+                    aria-label={`音源「${vb.name}」を削除`}
+                    title={isDeleting ? '削除中...' : 'ライブラリから削除'}
+                    className="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-[#ff6259] bg-[#ff453a]/10 border border-[#ff453a]/30 hover:bg-[#ff453a]/20 transition disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff6259]"
+                  >
+                    {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  </button>
                 </div>
-
-                {isSelected && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#86efac]/20 text-[#86efac] border border-[#86efac]/40 font-medium whitespace-nowrap shrink-0">
-                    選択中
-                  </span>
-                )}
-              </button>
-            );
-          })
+              );
+            })
           )}
         </div>
+        <p className="mt-2 text-[10px] leading-4 text-[var(--vose-text-muted)]">トラックで使用中の音源は削除できません。削除するのはWeb版ライブラリ内のコピーだけです。</p>
       </div>
 
       {/* Zip Upload Button */}
