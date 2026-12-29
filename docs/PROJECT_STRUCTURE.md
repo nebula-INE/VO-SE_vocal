@@ -42,7 +42,7 @@ files or rewrite working subsystems.
   existing mixins. Do not delete behavior based on the filename.
 - `modules/gui/update_notification_patch.py`: integrate update methods into
   the existing window/update ownership path without changing startup timing.
-- `modules/audio/vo_se_engine_patch.py`: move the renderer methods into
+- `modules/audio/vo_se_engine_patch.py (互換窓口。実装は vo_se_engine.py に統合)`: move the renderer methods into
   `VO_SE_Engine` in a behavior-preserving change. Keep shared helper functions
   and native-render locking semantics intact.
 - `modules/gui/app_main.py`: confirm whether this secondary launcher is still
