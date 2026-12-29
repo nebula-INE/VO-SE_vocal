@@ -11,7 +11,9 @@ files or rewrite working subsystems.
 | `main.py` | Official desktop startup entry point and application bootstrap |
 | `modules/gui/` | Desktop UI, window orchestration, and UI-specific behavior |
 | `modules/gui/mixins/` | Existing cohesive MainWindow capabilities, including project I/O |
-| `modules/audio/` | Python audio engine, voicebank resolution, and render coordination |
+| `modules/audio/vo_se_engine.py` | Canonical Python audio engine and desktop render implementation |
+| `modules/audio/vo_se_engine_patch.py` | Compatibility exports for older imports; no runtime method injection |
+| `modules/audio/` | Voicebank resolution, audio coordination, and render helpers |
 | `modules/data/` | UST/OTO parsing, project data, and MIDI input |
 | `modules/ffi/` and `modules/bridge/` | Python/native boundary and pipeline bridge |
 | `assets/src/` | Native C++ synthesis/rendering implementation |
@@ -35,25 +37,25 @@ files or rewrite working subsystems.
    voicebank resolution, playback, pitch automation, and rendering after changes.
 6. Keep generated artifacts and local state out of source directories.
 
-## Follow-up integration targets
+## Remaining integration targets
 
 - `modules/gui/main_window_patch.py`: gradually move the remaining active
   compatibility behavior into the existing `MainWindow` implementation or
   existing mixins. Do not delete behavior based on the filename.
 - `modules/gui/update_notification_patch.py`: integrate update methods into
   the existing window/update ownership path without changing startup timing.
-- `modules/audio/vo_se_engine_patch.py (互換窓口。実装は vo_se_engine.py に統合)`: move the renderer methods into
-  `VO_SE_Engine` in a behavior-preserving change. Keep shared helper functions
-  and native-render locking semantics intact.
 - `modules/gui/app_main.py`: confirm whether this secondary launcher is still
   required before changing or removing it; keep startup behavior consistent
   until that is proven.
 
-## Scope of this first step
+## Completed work in PR #241
 
-The project I/O patch was redundant: `MainWindow` already inherits
-`ProjectIOMixin`. The patch module previously attempted to attach those same
-methods to each instance only when they were not already present. That no-op
-injection has been removed; the existing mixin remains the source of truth.
-No synthesis, UTAU resolution, playback, pitch, or rendering implementation was
-changed in this step.
+- Removed redundant project-I/O method injection because `MainWindow` already
+  inherits `ProjectIOMixin`.
+- Moved the active desktop render path into `VO_SE_Engine`: voice-library
+  refresh, UST loading, VCV/CVVC resolution, UST Flags/VBR/portamento handling,
+  atomic WAV export, native render callbacks, and WAV validation.
+- Kept `vo_se_engine_patch.py` as a small compatibility facade for existing
+  imports. It no longer changes classes at runtime.
+- No source files were split, and the native C++ synthesis implementation was
+  not changed in this integration.
