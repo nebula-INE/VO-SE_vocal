@@ -151,7 +151,6 @@ def test_detail_automation_curves_are_passed_to_and_used_by_the_native_renderer(
         ("Breath", "breath_curve"),
         ("Formant", "formant_curve"),
     ):
-        if parameter_name == "Formant":
         assert f'parameters.get("{parameter_name}", [])' in renderer_source
         assert f"c_notes_array[i].{curve_name} =" in renderer_source
         assert f"n.{curve_name}" in core_source
