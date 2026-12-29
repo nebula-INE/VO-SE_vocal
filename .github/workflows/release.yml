@@ -1637,7 +1637,7 @@ jobs:
                 fi
               fi
             fi
-          done < <(find plugin_artifacts -type f -executable -print0)
+          done < <(find plugin_artifacts -type f -print0)
 
           if [[ "$INTEL_MACHO_FOUND" -ne 1 ]]; then
             echo "::error::No executable Mach-O binary found in the Intel plugin artifact"
