@@ -5,10 +5,11 @@ import pytest
 from pathlib import Path
 from typing import Any, Callable, cast
 
-from modules.audio import vo_se_engine_patch
+from modules.audio import vo_se_engine
+from modules.audio.vo_se_engine import VO_SE_Engine
 
 
-def test_apply_patch_serializes_atomic_v2_render_calls(monkeypatch, tmp_path):
+def test_builtin_engine_serializes_atomic_v2_render_calls(monkeypatch, tmp_path):
     state = {"active": 0, "max_active": 0}
     state_lock = threading.Lock()
 
@@ -24,14 +25,8 @@ def test_apply_patch_serializes_atomic_v2_render_calls(monkeypatch, tmp_path):
             with state_lock:
                 state["active"] -= 1
 
-    monkeypatch.setattr(vo_se_engine_patch, "_render_to_wav_v2", fake_render)
-
-    class FakeEngine:
-        _render_lock: Any
-        export_to_wav_v2: Callable[..., str]
-
-    vo_se_engine_patch.apply_patch(FakeEngine)
-    engines = [FakeEngine(), FakeEngine()]
+    monkeypatch.setattr(VO_SE_Engine, "_render_to_wav_v2", fake_render)
+    engines = [VO_SE_Engine.__new__(VO_SE_Engine), VO_SE_Engine.__new__(VO_SE_Engine)]
     for engine in engines:
         engine._render_lock = threading.RLock()
 
@@ -45,10 +40,7 @@ def test_apply_patch_serializes_atomic_v2_render_calls(monkeypatch, tmp_path):
         with result_lock:
             results.append(value)
 
-    workers = [
-        threading.Thread(target=render, args=(index,))
-        for index in range(8)
-    ]
+    workers = [threading.Thread(target=render, args=(index,)) for index in range(8)]
     for worker in workers:
         worker.start()
     for worker in workers:
@@ -58,7 +50,6 @@ def test_apply_patch_serializes_atomic_v2_render_calls(monkeypatch, tmp_path):
     assert results == [str(destination)] * 8
     assert state["max_active"] == 1
     assert destination.read_bytes() == b"test-wav"
-
 
 
 def test_load_ust_project_replaces_voice_root_under_native_render_lock(
@@ -97,21 +88,21 @@ def test_load_ust_project_replaces_voice_root_under_native_render_lock(
 
     refresh_calls = []
 
-    monkeypatch.setattr(vo_se_engine_patch, "_NATIVE_ENGINE_LOCK", native_lock)
-    monkeypatch.setattr(vo_se_engine_patch, "UstParser", FakeParser)
+    monkeypatch.setattr(vo_se_engine, "_NATIVE_ENGINE_LOCK", native_lock)
+    monkeypatch.setattr(vo_se_engine, "UstParser", FakeParser)
     monkeypatch.setattr(
-        vo_se_engine_patch.UstConverter,
+        vo_se_engine.UstConverter,
         "to_note_dicts",
         staticmethod(lambda _project: []),
     )
     monkeypatch.setattr(
-        vo_se_engine_patch,
+        vo_se_engine,
         "_refresh_voice_library_v2_unlocked",
         lambda engine: refresh_calls.append(engine.voice_lib_path),
     )
 
     engine = FakeEngine()
-    result = vo_se_engine_patch._load_ust_project(engine, str(tmp_path / "test.ust"))
+    result = VO_SE_Engine.load_ust_project(engine, str(tmp_path / "test.ust"))
 
     assert result == []
     assert engine.voice_lib_path == str(voice_dir)
@@ -132,7 +123,7 @@ def test_voice_library_refresh_keeps_previous_state_on_resource_limit(tmp_path, 
         def load_voice_dir(self, *_args, **_kwargs):
             raise VoicebankResourceLimitError("too many entries")
 
-    monkeypatch.setattr(vo_se_engine_patch, "OtoParser", FailingParser)
+    monkeypatch.setattr(vo_se_engine, "OtoParser", FailingParser)
     old_parser = object()
     old_map = {"old": "/old.wav"}
     old_loaded_paths = ("old/oto.ini",)
@@ -150,7 +141,7 @@ def test_voice_library_refresh_keeps_previous_state_on_resource_limit(tmp_path, 
     )
 
     with pytest.raises(VoicebankResourceLimitError):
-        vo_se_engine_patch._refresh_voice_library_v2_unlocked(engine)
+        vo_se_engine._refresh_voice_library_v2_unlocked(engine)
 
     assert engine.oto_parser is old_parser
     assert engine.oto_map is old_map
