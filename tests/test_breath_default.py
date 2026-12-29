@@ -33,7 +33,7 @@ def test_sampled_curve_accepts_an_explicit_zero_default_for_breath():
 def test_v2_render_defaults_empty_breath_to_zero_but_keeps_ust_b_flag(
     tmp_path, monkeypatch, flags, expected_breath
 ):
-    from modules.audio import vo_se_engine_patch
+    from modules.audio import vo_se_engine
 
     sample_path = tmp_path / "あ.wav"
     sample_path.write_bytes(b"sample")
@@ -75,7 +75,7 @@ def test_v2_render_defaults_empty_breath_to_zero_but_keeps_ust_b_flag(
             Path(encoded_path.decode("utf-8")).write_bytes(b"fake-rendered-wav")
 
     monkeypatch.setattr(
-        vo_se_engine_patch,
+        vo_se_engine,
         "_validate_rendered_wav",
         lambda *_args: None,
     )
