@@ -63,19 +63,23 @@ a = Analysis(
     binaries=[],
     datas=added_files,
     hiddenimports=[
-        'pyopenjtalk', 
-        'numpy', 
+        'pyopenjtalk',
+        'numpy',
         'PySide6',
         'rtmidi',
-        'mido',              # 🔥 mido本体を追加
-        'mido.backends',     # 🔥 バックエンド全体を追加
+        'mido',              # mido本体
+        'mido.backends',     # バックエンド全体
         'mido.backends.rtmidi',
+        # main.py loads these entry points through importlib / runtime imports.
+        # PyInstaller cannot reliably discover those imports by static analysis.
+        'modules.gui.main_window',
+        'modules.gui.update_notification_patch',
+        'modules.gui.main_window_patch',
         'modules.gui.mixins._mixin_base',
         'keyring',
         *keyring_hiddenimports,
         *secretstorage_hiddenimports,
     ],
-    # 🔥 さらに collect-all でサブモジュールを強制収集
     hookspath=[],
     hooksconfig={
         'mido': {
