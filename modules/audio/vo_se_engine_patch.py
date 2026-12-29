@@ -31,6 +31,33 @@ from modules.audio.vo_se_engine import (
     UstVibratoParams,
 )
 
+__all__ = (
+    "VO_SE_Engine",
+    "_NATIVE_ENGINE_LOCK",
+    "_build_native_render_callbacks",
+    "_refresh_voice_library_v2_unlocked",
+    "_note_duration_frames",
+    "_phoneme_sequence_aliases",
+    "_lookup_oto_map_fallback",
+    "_expected_render_duration_sec",
+    "_validate_rendered_wav",
+    "_read_native_render_error",
+    "_log_native_render_worker_count",
+    "voice_library_transaction",
+    "build_vibrato_curves",
+    "parse_ust_flag_overrides",
+    "build_portamento_curve",
+    "ensure_desktop_export_ready",
+    "UstParser",
+    "UstConverter",
+    "UstVibratoParams",
+    "_refresh_voice_library_v2",
+    "_render_to_wav_v2",
+    "_export_to_wav_v2",
+    "_load_ust_project",
+    "apply_patch",
+)
+
 logger = logging.getLogger(__name__)
 
 
