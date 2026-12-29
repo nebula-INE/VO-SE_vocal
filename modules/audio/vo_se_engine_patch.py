@@ -65,11 +65,11 @@ def _refresh_voice_library_v2(engine: Any) -> None:
     return engine.refresh_voice_library_v2()
 
 
-def _render_to_wav_v2(engine: VO_SE_Engine, *args: Any, **kwargs: Any) -> str:
+def _render_to_wav_v2(engine: Any, *args: Any, **kwargs: Any) -> str:
     return VO_SE_Engine._render_to_wav_v2(engine, *args, **kwargs)
 
 
-def _export_to_wav_v2(engine: VO_SE_Engine, *args: Any, **kwargs: Any) -> str:
+def _export_to_wav_v2(engine: Any, *args: Any, **kwargs: Any) -> str:
     return VO_SE_Engine.export_to_wav_v2(engine, *args, **kwargs)
 
 
