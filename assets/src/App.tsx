@@ -1132,8 +1132,8 @@ export default function App() {
     }
 
     const confirmed = window.confirm(
-      `音源「${vbName}」をVO-SEのWebライブラリから削除します。\\n\\n` +
-      '削除されるのはWeb版の保存領域にあるコピーだけです。元のZIPやPC上の別フォルダは削除されません。\\n' +
+      `音源「${vbName}」をVO-SEのWebライブラリから削除します。\n\n` +
+      '削除されるのはWeb版の保存領域にあるコピーだけです。元のZIPやPC上の別フォルダは削除されません。\n' +
       '削除後はWebライブラリから復元できません。本当に削除しますか？'
     );
     if (!confirmed || deletingVoicebank !== null) return;
