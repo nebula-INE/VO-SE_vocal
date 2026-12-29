@@ -80,6 +80,7 @@ def test_ensure_desktop_export_ready_uses_builtin_methods_and_refreshes_once(mon
     assert callable(engine.export_to_wav_v2)
     assert callable(engine.load_ust_project)
 
+
 def test_ensure_desktop_export_ready_rejects_non_vose_engine():
     with pytest.raises(TypeError, match="VO_SE_Engine が必要"):
         vo_se_engine_patch.ensure_desktop_export_ready(object())
