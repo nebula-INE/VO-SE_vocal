@@ -1,14 +1,13 @@
 # modules/gui/main_window_patch.py
 """
-VO-SE Vocal — MainWindow への優先度1・2機能の統合パッチ
+VO-SE Vocal — MainWindow の互換ブリッジ（既存Mixinを除く補助接続）
 
-このファイルを app_main.py の VO_SE_Engine 生成直後に呼び出すことで、
-既存の main_window.py を書き換えずに以下を有効化する。
+このファイルは、エンジン互換接続・歌詞入力・MIDI・メニューなど、
+既存の MainWindow / ProjectIOMixin にまだ組み込まれていない補助接続だけを扱う。
 
 優先度1 (致命的) の対応:
   [P1-1] VCV 連音: VcvResolver を engine に統合
   [P1-2] Oto.ini 先行発声: align_vocal_timing が oto_parser を参照するよう接続
-  [P1-3] UST 完全対応: load_ust_file / export_as_ust を MainWindow に追加
 
 優先度2 (重要) の対応:
   [P2-1] ビブラートカーブ: export_to_wav_v2 で NoteEvent/UST VBR を反映
@@ -38,7 +37,6 @@ def patch_main_window(window) -> None:
         window: MainWindow のインスタンス
     """
     _patch_engine(window)
-    _patch_file_io(window)
     _patch_lyric_input(window)
     _patch_midi_realtime(window)
     _patch_menus(window)
@@ -99,39 +97,8 @@ def _patch_engine(window) -> None:
     logger.info("エンジンパッチ: VCV + 先行発声 + ビブラートカーブ 適用")
 
 
-# ---------------------------------------------------------------------------
-# [P1-3] ファイル IO: UST 読み込み / 書き出し
-# ---------------------------------------------------------------------------
-
-def _patch_file_io(window) -> None:
-    """load_ust_file / export_as_ust を window に追加する"""
-    from modules.gui.mixins.project_io_mixin import ProjectIOMixin
-    import types
-
-    # ProjectIOMixin のメソッドを window に動的に追加
-    for method_name in (
-        "load_ust_file",
-        "export_as_ust",
-        "import_external_project",
-        "load_external_project_async",
-        "load_file_from_path",
-        "save_file_dialog_and_save_midi",
-        "load_json_project",
-        "load_midi_file_from_path",
-        "save_oto_ini",
-        "_load_vsqx",
-        "export_project_mixdown",
-        "_on_project_mixdown_progress",
-        "_on_project_mixdown_completed",
-        "_on_project_mixdown_failed",
-        "_on_project_mixdown_thread_finished",
-    ):
-        method = getattr(ProjectIOMixin, method_name, None)
-        if method is not None and not hasattr(window, method_name):
-            setattr(window, method_name, types.MethodType(method, window))
-
-    logger.info("ファイルIOパッチ: UST/MIDI/JSON 読み書き 適用")
-
+# ProjectIOMixin is inherited directly by MainWindow. Keep UST/MIDI/JSON
+# project I/O on that class instead of injecting methods into each instance.
 
 # ---------------------------------------------------------------------------
 # [P2-2] 歌詞入力: 漢字→ひらがな自動変換

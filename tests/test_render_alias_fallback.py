@@ -113,7 +113,7 @@ def test_render_keeps_resolved_notes_and_skips_unresolved_multi_phoneme_fallback
 ):
     from pathlib import Path
 
-    from modules.audio import vo_se_engine_patch
+    from modules.audio import vo_se_engine
 
     resolved_sample = tmp_path / "あ.wav"
     resolved_sample.write_bytes(b"sample")
@@ -154,7 +154,7 @@ def test_render_keeps_resolved_notes_and_skips_unresolved_multi_phoneme_fallback
         return np.zeros(resolution, dtype=np.float32)
 
     monkeypatch.setattr(
-        vo_se_engine_patch,
+        vo_se_engine,
         "_validate_rendered_wav",
         lambda *_args: None,
     )
@@ -213,7 +213,7 @@ def test_render_resolves_reported_five_note_sequence_from_cv_aliases(tmp_path, m
 
     from modules.audio.vcv_resolver import VcvResolver
     from modules.data.oto_parser import OtoParser
-    from modules.audio import vo_se_engine_patch
+    from modules.audio import vo_se_engine
 
     voice_dir = tmp_path / "voice"
     voice_dir.mkdir()
@@ -276,7 +276,7 @@ def test_render_resolves_reported_five_note_sequence_from_cv_aliases(tmp_path, m
         return np.zeros(resolution, dtype=np.float32)
 
     monkeypatch.setattr(
-        vo_se_engine_patch,
+        vo_se_engine,
         "_validate_rendered_wav",
         lambda *_args: None,
     )

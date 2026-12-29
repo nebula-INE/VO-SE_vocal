@@ -138,7 +138,7 @@ def test_gender_tension_and_breath_curves_change_the_sampled_note_parameters():
 
 def test_detail_automation_curves_are_passed_to_and_used_by_the_native_renderer():
     root = Path(__file__).resolve().parents[1]
-    patch_source = (root / "modules" / "audio" / "vo_se_engine_patch.py").read_text(
+    renderer_source = (root / "modules" / "audio" / "vo_se_engine.py").read_text(
         encoding="utf-8"
     )
     core_source = (root / "assets" / "src" / "vose_core.cpp").read_text(
@@ -151,11 +151,8 @@ def test_detail_automation_curves_are_passed_to_and_used_by_the_native_renderer(
         ("Breath", "breath_curve"),
         ("Formant", "formant_curve"),
     ):
-        if parameter_name == "Formant":
-            assert 'parameters.get("Formant"' in patch_source
-        else:
-            assert f'parameters["{parameter_name}"]' in patch_source
-        assert f"c_notes_array[i].{curve_name} =" in patch_source
+        assert f'parameters.get("{parameter_name}", [])' in renderer_source
+        assert f"c_notes_array[i].{curve_name} =" in renderer_source
         assert f"n.{curve_name}" in core_source
 
     assert "const double formant = n.formant_curve" in core_source

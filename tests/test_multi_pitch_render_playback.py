@@ -72,10 +72,8 @@ def test_multi_pitch_render_generates_wav_and_playback_uses_it(
 ) -> None:
     from modules.audio import vo_se_engine as engine_module
     from modules.audio.vo_se_engine import VO_SE_Engine
-    from modules.audio.vo_se_engine_patch import apply_patch
 
     engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
-    apply_patch(type(engine))
     engine.refresh_voice_library_v2()
 
     # First verify the exact resolver decision independently of rendering.
@@ -177,12 +175,9 @@ def test_eight_second_timeline_renders_with_safe_default_worker_count(
 ) -> None:
     """Regression: long, moving timelines must finish through the desktop native renderer."""
     from modules.audio.vo_se_engine import VO_SE_Engine
-    from modules.audio.vo_se_engine_patch import apply_patch
-
     # Do not inherit a developer's opt-in parallelism override in this regression.
     monkeypatch.delenv("VOSE_RENDER_WORKERS", raising=False)
     engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
-    apply_patch(type(engine))
     engine.refresh_voice_library_v2()
 
     notes = [
@@ -241,11 +236,8 @@ def test_large_note_batch_keeps_native_worker_memory_bounded(
 ) -> None:
     """Exercise many independent WORLD note jobs through the desktop native core."""
     from modules.audio.vo_se_engine import VO_SE_Engine
-    from modules.audio.vo_se_engine_patch import apply_patch
-
     monkeypatch.setenv("VOSE_RENDER_WORKERS", "2")
     engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
-    apply_patch(type(engine))
     engine.refresh_voice_library_v2()
 
     notes = [
@@ -302,13 +294,10 @@ def test_341_note_export_uses_safe_per_note_world_path(
 ) -> None:
     """Stress the desktop native renderer at the note count from the crash log."""
     from modules.audio.vo_se_engine import VO_SE_Engine
-    from modules.audio.vo_se_engine_patch import apply_patch
-
     monkeypatch.delenv("VOSE_RENDER_WORKERS", raising=False)
     monkeypatch.delenv("VOSE_CONTINUOUS_LEGATO_RUNS", raising=False)
 
     engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
-    apply_patch(type(engine))
     engine.refresh_voice_library_v2()
 
     notes = [
@@ -623,10 +612,7 @@ def test_invalid_pitch_curve_falls_back_to_voice_base_frequency(
 ) -> None:
     """Invalid upstream F0 values must stay voiced instead of exciting WORLD noise."""
     from modules.audio.vo_se_engine import VO_SE_Engine
-    from modules.audio.vo_se_engine_patch import apply_patch
-
     engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
-    apply_patch(type(engine))
     engine.refresh_voice_library_v2()
 
     original_sampler = engine._get_sampled_curve
