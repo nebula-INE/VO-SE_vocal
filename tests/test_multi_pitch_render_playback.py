@@ -72,10 +72,8 @@ def test_multi_pitch_render_generates_wav_and_playback_uses_it(
 ) -> None:
     from modules.audio import vo_se_engine as engine_module
     from modules.audio.vo_se_engine import VO_SE_Engine
-    from modules.audio.vo_se_engine_patch import apply_patch
 
     engine = VO_SE_Engine(voice_lib_dir=str(multi_pitch_voicebank))
-    apply_patch(type(engine))
     engine.refresh_voice_library_v2()
 
     # First verify the exact resolver decision independently of rendering.
