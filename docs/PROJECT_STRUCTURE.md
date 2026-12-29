@@ -18,8 +18,12 @@ files or rewrite working subsystems.
 | `modules/ffi/` and `modules/bridge/` | Python/native boundary and pipeline bridge |
 | `assets/src/` | Native C++ synthesis/rendering implementation |
 | `assets/` | Web application source and packaged frontend resources |
-| `tests/` | Regression tests for desktop, audio, import, and serialization behavior |
+| `tests/` | Automated regression tests for desktop, audio, import, and serialization behavior |
+| `tests/manual/` | Optional local diagnostics that are not part of normal CI |
+| `tests/fixtures/legacy/` | Preserved generated artifacts not used by the current runtime |
+| `scripts/` | Maintainer, build, setup, and validation scripts |
 | `.github/workflows/` | CI and release automation |
+| `docs/archive/` | Historical guides and UI snippets retained for reference |
 | `docs/` and `plans/` | Maintainer documentation and implementation plans |
 
 ## Integration rules
@@ -36,6 +40,24 @@ files or rewrite working subsystems.
 5. Preserve the public renderer API and test desktop startup, UTAU/UST import,
    voicebank resolution, playback, pitch automation, and rendering after changes.
 6. Keep generated artifacts and local state out of source directories.
+
+## Root-level file policy
+
+Keep application entry points and tool-discovered configuration at the
+repository root. In particular, `main.py`, `server.js`, `package.json`,
+`CMakeLists.txt`, `vite.config.ts`, and dependency/configuration files remain
+in place.
+
+Some root files have external path assumptions and are intentionally not moved:
+`render_cli.py` is explicitly listed by `.vercelignore` and
+`tests/test_vercel_deployment_config.mjs`; `render_driver.cpp` remains at the
+root until its native build integration is verified.
+
+One-off diagnostics belong in `tests/manual/`, generated legacy artifacts in
+`tests/fixtures/legacy/`, setup scripts in `scripts/setup/`, and obsolete
+server-mutation helpers in `scripts/legacy/`. Historical implementation notes
+belong in `docs/archive/`. These moves preserve the files; they do not change
+the active desktop or Web runtime.
 
 ## Remaining integration targets
 
