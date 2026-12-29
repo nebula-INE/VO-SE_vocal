@@ -1638,7 +1638,7 @@ class VO_SE_Engine:
                 ),
             )
 
-    def load_ust_project(self, ust_path: str) -> List[Dict[str, Any]]:
+    def load_ust_project(self: Any, ust_path: str) -> List[Dict[str, Any]]:
         """UST ファイルをネイティブパーサーで読み込み、NoteEvent 互換辞書リストを返す。"""
         parser = UstParser()
         project = parser.load(ust_path)
