@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Upload, Library, AlertCircle, Trash2, Loader2 } from 'lucide-react';
+import { CheckCircle2, Upload, Library, Trash2, Loader2 } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 
 interface VoicebankSheetProps {
@@ -116,6 +116,7 @@ export const VoicebankSheet: React.FC<VoicebankSheetProps> = ({
             })
           )}
         </div>
+        <p className="mt-2 text-[10px] leading-4 text-[var(--vose-text-muted)]">トラックで使用中の音源は削除できません。削除するのはWeb版ライブラリ内のコピーだけです。</p>
       </div>
 
       {/* Zip Upload Button */}
