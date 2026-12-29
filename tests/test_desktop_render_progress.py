@@ -15,7 +15,7 @@ def test_native_cancelable_render_api_is_exposed():
 
 
 def test_desktop_progress_stays_monotonic_across_native_boundary():
-    patch = (ROOT / "modules" / "audio" / "vo_se_engine_patch.py").read_text(encoding="utf-8")
+    patch = (ROOT / "modules" / "audio" / "vo_se_engine.py").read_text(encoding="utf-8")
 
     # Python-side NoteEvent preparation ends at 20%, then native 2..100%
     # is mapped into 20..100%, avoiding the old 90% -> 2% regression.
@@ -27,7 +27,7 @@ def test_desktop_progress_stays_monotonic_across_native_boundary():
 
 
 def test_desktop_render_checks_output_after_native_completion():
-    patch = (ROOT / "modules" / "audio" / "vo_se_engine_patch.py").read_text(encoding="utf-8")
+    patch = (ROOT / "modules" / "audio" / "vo_se_engine.py").read_text(encoding="utf-8")
 
     assert 'if not os.path.exists(output_path_abs):' in patch
     assert 'raise RuntimeError("レンダリング結果の WAV が生成されませんでした。")' in patch
@@ -35,7 +35,7 @@ def test_desktop_render_checks_output_after_native_completion():
 
 
 def test_desktop_v2_render_retries_direct_oto_alias_before_silence():
-    source = Path("modules/audio/vo_se_engine_patch.py").read_text(encoding="utf-8")
+    source = Path("modules/audio/vo_se_engine.py").read_text(encoding="utf-8")
     assert "direct_entry = oto_parser.resolve_alias(" in source
     assert 'getattr(oto_parser, "_db", {}).get(' in source
     assert "resolved_voice_count = 0" in source
@@ -52,7 +52,7 @@ def test_desktop_native_note_failure_cannot_be_converted_to_silence_success():
 
 
 def test_desktop_render_rejects_stale_output_and_validates_audio():
-    source = (ROOT / "modules" / "audio" / "vo_se_engine_patch.py").read_text(encoding="utf-8")
+    source = (ROOT / "modules" / "audio" / "vo_se_engine.py").read_text(encoding="utf-8")
 
     assert "os.remove(output_path_abs)" in source
     assert "_expected_render_duration_sec(notes)" in source
