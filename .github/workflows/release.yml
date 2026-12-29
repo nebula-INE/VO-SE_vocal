@@ -1521,7 +1521,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, ubuntu-22.04, windows-latest]
+        # Test macOS artifacts on the stable Apple Silicon runner; Intel artifacts are downloaded below.
+        os: [macos-15, ubuntu-22.04, windows-latest]
 
     steps:
       - name: Checkout code
@@ -1532,6 +1533,16 @@ jobs:
         with:
           name: VO-SE-vocal-JUCEPlugin-${{ matrix.os }}
           path: ./plugin_artifacts
+
+      # Keep building the Intel release artifact on its native runner, but
+      # inspect it from the Apple Silicon runner to avoid a second Intel-hosted
+      # job whose startup can be cancelled before any test step runs.
+      - name: Download Intel Mac plugin artifact for cross-host inspection
+        if: matrix.os == 'macos-15'
+        uses: actions/download-artifact@v4
+        with:
+          name: VO-SE-vocal-JUCEPlugin-macos-15-intel
+          path: ./plugin_artifacts/intel
 
       - name: 🧪 Verify VST3 Structure (all platforms)
         shell: bash
@@ -1608,13 +1619,30 @@ jobs:
         run: |
           set -euo pipefail
           echo "=== Checking Binary Architectures ==="
-          
-          for binary in $(find plugin_artifacts -type f -executable); do
+
+          INTEL_MACHO_FOUND=0
+          while IFS= read -r -d '' binary; do
             if file "$binary" | grep -q "Mach-O"; then
               echo "Binary: $binary"
               lipo -info "$binary"
+
+              # The Intel artifact must still contain an x86_64 executable,
+              # even though this inspection runs on an Apple Silicon host.
+              if [[ "$binary" == plugin_artifacts/intel/* ]]; then
+                INTEL_MACHO_FOUND=1
+                ARCHS="$(lipo -archs "$binary")"
+                if [[ " $ARCHS " != *" x86_64 "* ]]; then
+                  echo "::error::Intel plugin binary is missing x86_64: $binary ($ARCHS)"
+                  exit 1
+                fi
+              fi
             fi
-          done
+          done < <(find plugin_artifacts -type f -executable -print0)
+
+          if [[ "$INTEL_MACHO_FOUND" -ne 1 ]]; then
+            echo "::error::No executable Mach-O binary found in the Intel plugin artifact"
+            exit 1
+          fi
 
       - name: 🧪 Dependency Check (Linux)
         if: matrix.os == 'ubuntu-22.04'
