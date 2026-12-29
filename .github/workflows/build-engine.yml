@@ -236,19 +236,29 @@ jobs:
       - name: "📦 [Step 8] Package Integrated Executable (PyInstaller)"
         shell: bash
         run: |
+          # main.py imports the GUI entry point through importlib, so PyInstaller
+          # cannot discover it from static analysis. Keep this list on every OS
+          # build (the vose_pro.spec file is not used by this workflow).
+          GUI_HIDDEN_IMPORTS=(
+            --hidden-import modules.gui.main_window
+            --hidden-import modules.gui.update_notification_patch
+            --hidden-import modules.gui.main_window_patch
+            --hidden-import modules.gui.mixins._mixin_base
+          )
+
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            pyinstaller --noconsole --onefile \
+            pyinstaller --noconsole --onefile "${GUI_HIDDEN_IMPORTS[@]}" \
               --add-data "bin/vose_core.dll;bin" \
               --add-data "assets;assets" \
               --distpath ./dist_out --name "VO-SE_PRO_Win" main.py
           elif [ "${{ matrix.os }}" = "macos-15" ]; then
-            pyinstaller --noconsole --windowed \
+            pyinstaller --noconsole --windowed "${GUI_HIDDEN_IMPORTS[@]}" \
               --add-data "bin/libvose_core.dylib:bin" \
               --add-data "assets:assets" \
               --distpath ./dist_out --name "VO-SE_PRO_Mac" main.py
             cd dist_out && zip -r VO-SE_PRO_Mac.zip VO-SE_PRO_Mac.app && cd ..
-           else
-            pyinstaller --noconsole --onefile \
+          else
+            pyinstaller --noconsole --onefile "${GUI_HIDDEN_IMPORTS[@]}" \
               --add-data "bin/libvose_core.so:bin" \
               --add-data "assets:assets" \
               --distpath ./dist_out --name "VO-SE_PRO_Linux" main.py
