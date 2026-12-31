@@ -491,6 +491,8 @@ jobs:
     name: "🚀 Publish GitHub Release"
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      contents: write
     steps:
       - name: "📥 Download all build artifacts"
         uses: actions/download-artifact@v4
@@ -602,7 +604,7 @@ jobs:
 
       - name: "🧹 Remove stale Linux single-file release assets"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -636,4 +638,4 @@ jobs:
           make_latest: true
           append_body: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
